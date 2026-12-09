@@ -1,10 +1,12 @@
-// cuenta del titular detrás del gate: perfil y preferencias (/api/me) y sus sesiones de login (/api/sessions)
+// cuenta del titular detrás del gate: perfil y preferencias (/api/me), sus sesiones de login (/api/sessions) y sus
+// consentimientos (/api/consents)
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { toSessionInfos } from '@platform/auth';
-import { LOCALES, UNITS, type MeResponse, type SessionsResponse } from '@jevi/contracts';
+import { CONSENT_KINDS, CONSENT_VERSION, LOCALES, SHA256_HEX_LENGTH, UNITS, type MeResponse, type SessionsResponse } from '@jevi/contracts';
 import { recordAudit } from '../queries/audit.js';
+import { grantConsent } from '../queries/consents.js';
 import { updateUserPrefs } from '../queries/users.js';
 import { deleteOtherSessions, listSessions, toPublicUser } from '../services/auth.js';
 import { API_ERRORS, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
@@ -27,6 +29,15 @@ const prefsSchema = z
   })
   .strict()
   .refine((prefs) => Object.keys(prefs).length > 0);
+
+// el titular consiente la versión vigente del texto que vio (su sha256, en su idioma)
+const consentSchema = z
+  .object({
+    kind: z.enum(CONSENT_KINDS),
+    version: z.literal(CONSENT_VERSION),
+    textSha256: z.string().regex(new RegExp(`^[0-9a-f]{${SHA256_HEX_LENGTH}}$`)),
+  })
+  .strict();
 
 const account = new Hono<AppEnv>();
 
@@ -51,6 +62,13 @@ account.post('/sessions/logout-others', (c) => {
   const deleted = deleteOtherSessions(userId, getCookie(c, SESSION_COOKIE) ?? '');
   recordAudit(userId, 'sessions.logout_others');
   return c.json({ deleted });
+});
+
+account.post('/consents', async (c) => {
+  const parsed = consentSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
+  grantConsent(c.get('user').id, parsed.data);
+  return c.body(null, HTTP_STATUS.noContent);
 });
 
 export default account;

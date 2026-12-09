@@ -1,0 +1,196 @@
+// rutas de hevy contra la api entera y el hevy falso: oauth (consentimiento, state atado a la sesión, cuenta ya
+// enlazada y re-enlace), webhook firmado (hmac, dedupe, 200 sin esperar a hevy), estado, entrenos y desconexión
+// con purga completa de lo marcado hevy_derived
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { after, test } from 'node:test';
+import { eq } from 'drizzle-orm';
+import { CONSENT_VERSION, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
+import app from '../app.js';
+import { getDb } from '../db/connection.js';
+import { authSession, deletionLedger, hevyConnection } from '../db/schema.js';
+import { getHevyConnection } from '../queries/hevy.js';
+import { hevySyncIdle } from '../services/hevy/sync.js';
+import { hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
+import { makeWorkout } from '../testing/fake-hevy.js';
+import { HEVY_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
+
+const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
+after(cleanup);
+
+const DAY = 86_400_000;
+const now = Date.now();
+const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
+const session = (token: string) => `${SESSION_COOKIE}=${token}`;
+const locationOf = (res: Response) => new URL(res.headers.get('location') ?? '', TEST_ORIGIN);
+
+async function start(token: string, query = '') {
+  const res = await app.request(`/api/hevy/oauth/start${query}`, { headers: { cookie: session(token) } });
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith(`${HEVY_STATE_COOKIE}=`)) ?? '';
+  return { res, state: locationOf(res).searchParams.get('state') ?? '', cookie: cookie.split(';')[0]! };
+}
+
+const callback = (cookie: string, query: Record<string, string>) =>
+  app.request(`/api/hevy/oauth/callback?${new URLSearchParams(query)}`, { headers: { cookie } });
+
+// flujo completo start → hevy → callback con la cuenta falsa `hevyUser`
+async function connect(token: string, hevyUser: string, query = '') {
+  const { state, cookie } = await start(token, query);
+  const res = await callback(`${session(token)}; ${cookie}`, { code: fake.code(hevyUser), state });
+  await hevySyncIdle();
+  return locationOf(res);
+}
+
+const sign = (body: string, secret = TEST_CLIENT.secret) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+const webhook = (body: string, headers: Record<string, string> = { 'hevy-signature': sign(body) }) =>
+  app.request('/api/hevy/webhook', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+
+test('start pide el consentimiento de salud y una sesión que escriba; luego redirige a hevy con state en una cookie __Host-', async () => {
+  const noConsent = testUser('start-noconsent', { consent: false });
+  assert.equal(locationOf((await start(noConsent.token)).res).search, '?error=consent');
+
+  const readonly = testUser('start-readonly');
+  getDb().update(authSession).set({ readonly: true }).where(eq(authSession.token, readonly.token)).run();
+  assert.equal(locationOf((await start(readonly.token)).res).search, '?error=readonly');
+
+  const { token } = testUser('start-sub');
+  const { res, state } = await start(token);
+  assert.equal(res.status, 302);
+  const url = locationOf(res);
+  assert.equal(`${url.origin}${url.pathname}`, 'https://hevy.com/oauth/authorize');
+  assert.equal(url.searchParams.get('client_id'), TEST_CLIENT.id);
+  assert.equal(url.searchParams.get('redirect_uri'), `${TEST_ORIGIN}/api/hevy/oauth/callback`);
+  assert.ok(state.length >= 43);
+  const setCookie = res.headers.getSetCookie().find((c) => c.startsWith(`${HEVY_STATE_COOKIE}=`)) ?? '';
+  [`${HEVY_STATE_COOKIE}=`, 'Path=/', 'Secure', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600'].forEach((part) => assert.ok(setCookie.includes(part), part));
+  assert.ok(!/domain=/i.test(setCookie));
+});
+
+test('callback: state distinto o ausente, sesión distinta, sin sesión o denegado no enlazan nada', async () => {
+  fake.addUser('h-mismatch');
+  const a = testUser('mismatch-a');
+  const b = testUser('mismatch-b');
+  const { state, cookie } = await start(a.token);
+  const code = fake.code('h-mismatch');
+
+  assert.equal(locationOf(await callback(`${session(a.token)}; ${cookie}`, { code, state: 'otro' })).search, '?error=state');
+  assert.equal(locationOf(await callback(session(a.token), { code, state })).search, '?error=state');
+  assert.equal(locationOf(await callback(`${session(b.token)}; ${cookie}`, { code, state })).search, '?error=session');
+  assert.equal(locationOf(await callback(cookie, { code, state })).pathname, '/login');
+  assert.equal(locationOf(await callback(`${session(a.token)}; ${cookie}`, { error: 'access_denied', state })).search, '?error=denied');
+  assert.equal(getHevyConnection(a.userId), null);
+  assert.equal(getHevyConnection(b.userId), null);
+});
+
+test('callback: enlaza con los tokens sellados y el hevy_user_id del perfil, y arranca el backfill', async () => {
+  fake.addUser('h-ok', 'lifter');
+  fake.putWorkout('h-ok', makeWorkout('ok1', now - DAY));
+  const { userId, token } = testUser('ok-sub');
+  assert.equal((await connect(token, 'h-ok')).search, '?connected=1');
+  const conn = getHevyConnection(userId)!;
+  assert.deepEqual([conn.hevyUserId, conn.username, conn.status], ['h-ok', 'lifter', 'active']);
+  assert.ok(conn.accessEnc.startsWith('k1.') && !conn.accessEnc.includes('at-') && !conn.refreshEnc.includes('rt-'));
+  assert.ok(conn.eventsWatermark);
+
+  const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
+  assert.equal(status.available && status.healthConsent, true);
+  assert.equal(status.connection?.username, 'lifter');
+  const { workouts } = (await (await app.request('/api/hevy/workouts', { headers: { cookie: session(token) } })).json()) as HevyWorkoutsResponse;
+  assert.equal(workouts[0]?.id, 'ok1');
+  assert.deepEqual(workouts[0]?.exercises, ['bench', 'squat']);
+  assert.equal(workouts[0]?.url, 'https://hevy.com/workout/ok1');
+});
+
+test('una cuenta de hevy enlazada a otro titular pide confirmar; al confirmar se mueve y el anterior pierde sus datos', async () => {
+  fake.addUser('h-shared');
+  fake.putWorkout('h-shared', makeWorkout('sh1', now - DAY));
+  const first = testUser('shared-first');
+  const second = testUser('shared-second');
+  await connect(first.token, 'h-shared');
+  assert.ok(totalOf(hevyDerivedCounts(first.userId)) > 1);
+
+  assert.equal((await connect(second.token, 'h-shared')).search, '?error=linked_elsewhere');
+  assert.equal(getHevyConnection(first.userId)?.hevyUserId, 'h-shared');
+  assert.equal(getHevyConnection(second.userId), null);
+
+  assert.equal((await connect(second.token, 'h-shared', '?relink=1')).search, '?connected=1');
+  assert.equal(getHevyConnection(second.userId)?.hevyUserId, 'h-shared');
+  assert.equal(totalOf(hevyDerivedCounts(first.userId)), 0);
+  assert.ok(getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${first.userId}`)).get());
+});
+
+test('webhook: hmac bueno → 200 sin esperar a hevy y el entreno entra; malo o ausente → 401; repetido → una sola descarga', async () => {
+  fake.addUser('h-hook');
+  const { userId, token } = testUser('hook-sub');
+  await connect(token, 'h-hook');
+  fake.putWorkout('h-hook', makeWorkout('hk1', now - DAY));
+  const body = JSON.stringify({ type: 'workout.created', workoutId: 'hk1', userId: 'h-hook' });
+
+  assert.equal((await webhook(body, {})).status, 401);
+  assert.equal((await webhook(body, { 'hevy-signature': sign(body, 'otro secreto') })).status, 401);
+  assert.equal((await webhook(body, { 'hevy-signature': sign(`${body} `) })).status, 401);
+
+  fake.state.workoutDelayMs = 1_000;
+  const started = performance.now();
+  const ok = await webhook(body);
+  assert.equal(ok.status, 200);
+  assert.ok(performance.now() - started < 500, 'responde antes de que hevy conteste');
+  assert.equal((await webhook(body)).status, 200);
+  await hevySyncIdle();
+  fake.state.workoutDelayMs = 0;
+  assert.equal(fake.count('GET /api.hevyapp.com/v1/workouts/hk1'), 1);
+  assert.equal(getDb().select().from(hevyConnection).where(eq(hevyConnection.userId, userId)).get()?.lastActiveAt instanceof Date, true);
+  const { workouts } = (await (await app.request('/api/hevy/workouts', { headers: { cookie: session(token) } })).json()) as HevyWorkoutsResponse;
+  assert.ok(workouts.some((workout) => workout.id === 'hk1'));
+
+  // firmado pero desconocido, o de una cuenta sin enlazar: 200 y nada que hacer
+  const unknown = JSON.stringify({ type: 'workout.deleted', workoutId: 'hk1', userId: 'h-hook' });
+  assert.equal((await webhook(unknown)).status, 200);
+  const stranger = JSON.stringify({ type: 'workout.created', workoutId: 'x', userId: 'h-nadie' });
+  assert.equal((await webhook(stranger)).status, 200);
+  await hevySyncIdle();
+  assert.equal(fake.count('GET /api.hevyapp.com/v1/workouts/x'), 0);
+});
+
+test('desconectar purga toda fila hevy_derived del titular en la petición, aunque haya una sync en vuelo', async () => {
+  fake.addUser('h-purge');
+  fake.putWorkout('h-purge', makeWorkout('p1', now - DAY));
+  fake.setMeasurements('h-purge', [{ date: new Date(now).toISOString().slice(0, 10), weight_kg: 81 }]);
+  const { userId, token } = testUser('purge-sub');
+  const other = testUser('purge-other');
+  fake.addUser('h-purge-other');
+  fake.putWorkout('h-purge-other', makeWorkout('po1', now - DAY));
+  await connect(token, 'h-purge');
+  await connect(other.token, 'h-purge-other');
+  assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 5);
+
+  // un webhook deja una sync esperando a hevy mientras llega la desconexión
+  fake.putWorkout('h-purge', makeWorkout('p2', now));
+  fake.state.workoutDelayMs = 200;
+  const body = JSON.stringify({ type: 'workout.created', workoutId: 'p2', userId: 'h-purge' });
+  assert.equal((await webhook(body)).status, 200);
+
+  assert.equal((await app.request('/api/hevy/disconnect', { method: 'POST', headers: { cookie: session(token) } })).status, 403);
+  const res = await app.request('/api/hevy/disconnect', { method: 'POST', headers: { cookie: session(token), ...SAME_ORIGIN } });
+  assert.equal(res.status, 204);
+  await hevySyncIdle();
+  fake.state.workoutDelayMs = 0;
+
+  assert.deepEqual(Object.entries(hevyDerivedCounts(userId)).filter(([, n]) => n > 0), []);
+  assert.equal(getHevyConnection(userId), null);
+  assert.ok(totalOf(hevyDerivedCounts(other.userId)) > 0, 'lo de otro titular sigue');
+  assert.ok(getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${userId}`)).get());
+  const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
+  assert.equal(status.connection, null);
+});
+
+test('consentir exige la versión vigente y un sha256; después el estado lo refleja', async () => {
+  const { token } = testUser('consent-sub', { consent: false });
+  const post = (body: unknown) =>
+    app.request('/api/consents', { method: 'POST', headers: { cookie: session(token), ...SAME_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await post({ kind: 'health_data', version: 'otra', textSha256: 'a'.repeat(64) })).status, 400);
+  assert.equal((await post({ kind: 'health_data', version: CONSENT_VERSION, textSha256: 'xyz' })).status, 400);
+  assert.equal((await post({ kind: 'health_data', version: CONSENT_VERSION, textSha256: 'b'.repeat(64) })).status, 204);
+  const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
+  assert.equal(status.healthConsent, true);
+});

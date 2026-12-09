@@ -99,7 +99,8 @@ export function installFakeHevy() {
 
   const app = new Hono();
   app.use('*', async (c, next) => {
-    calls.push(`${c.req.method} ${new URL(c.req.url).pathname}`);
+    const url = new URL(c.req.url);
+    calls.push(`${c.req.method} ${url.pathname}${url.search}`);
     const status = failures.shift();
     return status ? c.body(null, status as 429) : next();
   });

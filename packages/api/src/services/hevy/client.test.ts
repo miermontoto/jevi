@@ -2,14 +2,13 @@
 // sobres contra el hevy falso
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { installFakeHevy, makeWorkout } from '../../testing/fake-hevy.js';
+import { makeWorkout } from '../../testing/fake-hevy.js';
+import { hevyTestEnv } from '../../testing/hevy-env.js';
 import { HEVY_BUDGET } from '../../constants.js';
 import { createHevyApi, createRequestBudget, HevyBusyError, HevyHttpError, requestHevyTokens, type Clock } from './client.js';
 
-process.env.HEVY_CLIENT_ID = 'client';
-process.env.HEVY_CLIENT_SECRET = 'secret';
-const fake = installFakeHevy();
-after(() => fake.restore());
+const { fake, cleanup } = hevyTestEnv('jevi-hevy-client-');
+after(cleanup);
 
 const { requests: LIMIT, windowMs: WINDOW } = HEVY_BUDGET;
 
