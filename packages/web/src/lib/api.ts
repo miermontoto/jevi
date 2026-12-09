@@ -1,11 +1,12 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { createHttp } from '@platform/ui/http';
-import type { MeResponse, PrefsPatch, SessionsResponse } from '@jevi/contracts';
+import type { ConsentRequest, HevyStatusResponse, HevyWorkoutsResponse, MeResponse, PrefsPatch, SessionsResponse } from '@jevi/contracts';
 
 export { ApiError } from '@platform/ui/http';
 
 // vacía en web (mismo origen); el dominio público en los builds nativos
-const { get, post, patch } = createHttp({ base: import.meta.env.VITE_API_BASE ?? '' });
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
+const { get, post, patch } = createHttp({ base: API_BASE });
 
 export const api = {
   me: () => get<MeResponse>('/api/me'),
@@ -13,4 +14,8 @@ export const api = {
   sessions: () => get<SessionsResponse>('/api/sessions'),
   logoutOtherSessions: () => post<{ deleted: number }>('/api/sessions/logout-others'),
   logout: () => post<void>('/api/auth/logout'),
+  grantConsent: (consent: ConsentRequest) => post<void>('/api/consents', consent),
+  hevy: () => get<HevyStatusResponse>('/api/hevy'),
+  hevyWorkouts: () => get<HevyWorkoutsResponse>('/api/hevy/workouts'),
+  disconnectHevy: () => post<void>('/api/hevy/disconnect'),
 };
