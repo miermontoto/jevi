@@ -295,6 +295,14 @@ export const upsertHevyWeights = (userId: number, hevyUserId: string, weights: H
     if (state) tx.update(hevyConnection).set(state).where(eq(hevyConnection.userId, userId)).run();
   });
 
+// el entreno ya está, vivo o como lápida
+export const hasHevyWorkout = (userId: number, id: string): boolean =>
+  getDb()
+    .select({ id: hevyWorkout.id })
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), eq(hevyWorkout.id, id)))
+    .get() !== undefined;
+
 export const listHevyWorkouts = (userId: number, limit: number) =>
   getDb()
     .select({ id: hevyWorkout.id, title: hevyWorkout.title, startTime: hevyWorkout.startTime, endTime: hevyWorkout.endTime, payloadJson: hevyWorkout.payloadJson })

@@ -158,6 +158,7 @@ test('una cuenta de hevy enlazada a otro titular pide confirmar; al confirmar se
 
 test('webhook: hmac bueno → 200 sin esperar a hevy y el entreno entra; malo o ausente → 401; repetido → una sola descarga', async () => {
   fake.addUser('h-hook');
+  fake.putWorkout('h-hook', makeWorkout('hk0', now - 2 * DAY));
   const { userId, token } = testUser('hook-sub');
   await connect(token, 'h-hook');
   fake.putWorkout('h-hook', makeWorkout('hk1', now - DAY));
@@ -179,6 +180,11 @@ test('webhook: hmac bueno → 200 sin esperar a hevy y el entreno entra; malo o 
   assert.equal(getDb().select().from(hevyConnection).where(eq(hevyConnection.userId, userId)).get()?.lastActiveAt instanceof Date, true);
   const { workouts } = (await (await app.request('/api/hevy/workouts', { headers: { cookie: session(token) } })).json()) as HevyWorkoutsResponse;
   assert.ok(workouts.some((workout) => workout.id === 'hk1'));
+
+  // un created de un entreno que ya trajo la sync (o una entrega repetida tras un reinicio) no vuelve a pedirse
+  assert.equal((await webhook(JSON.stringify({ type: 'workout.created', workoutId: 'hk0', userId: 'h-hook' }))).status, 200);
+  await hevySyncIdle();
+  assert.equal(fake.count('GET /api.hevyapp.com/v1/workouts/hk0'), 0);
 
   // firmado pero desconocido, o de una cuenta sin enlazar: 200 y nada que hacer
   const unknown = JSON.stringify({ type: 'workout.deleted', workoutId: 'hk1', userId: 'h-hook' });

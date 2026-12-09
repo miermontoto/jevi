@@ -11,6 +11,7 @@ import {
   applyHevyWorkouts,
   findHevyConnectionByHevyUser,
   getHevyConnection,
+  hasHevyWorkout,
   HevyUnlinkedError,
   listDueHevyConnections,
   missingHevyTemplateIds,
@@ -228,10 +229,11 @@ export const syncHevy = (userId: number): Promise<void> =>
     setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
   });
 
-/** un entreno concreto (webhook workout.created); sin backfill hecho, ya lo traerá él */
+/** un entreno concreto (webhook workout.created); sin backfill hecho, ya lo traerá él. created es alta: si ya está
+ * (una entrega repetida, o lo trajo la sync), no se vuelve a pedir; las ediciones llegan por los eventos */
 export const syncHevyWorkout = (userId: number, workoutId: string): Promise<void> =>
   withRun(userId, async (run, conn) => {
-    if (!conn.eventsWatermark) return;
+    if (!conn.eventsWatermark || hasHevyWorkout(userId, workoutId)) return;
     const workout = await run.api.workout(workoutId);
     if (!workout) return;
     applyHevyWorkouts(userId, run.hevyUserId, { upserts: parseAll(workoutSchema, [workout], 'entreno').map(workoutRow), tombstones: [], timeZone: run.timeZone });
