@@ -1,5 +1,5 @@
 // trinquete de capas e imports (copiado de duckhunt): el grafo estático de imports que se ejecutan al cargar (src/
-// sin tests, sin `import type` ni import() dinámico) respeta db ← queries ← services ← routes/mcp/jobs y no tiene
+// sin tests, sin `import type` ni import() dinámico) respeta db ← queries ← services ← routes/mcp/jobs/cli y no tiene
 // ciclos, salvo lo fijado abajo con su porqué. solo encoge: una entrada que ya no se da también falla, para que se
 // quite. un ciclo estático es un TDZ en potencia: un `export const` de un módulo del ciclo que otro lee al cargarse
 // revienta el arranque según el orden de carga.
@@ -12,9 +12,9 @@ import { test } from 'node:test';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
-// rango de cada capa (su primer directorio bajo src/): una capa no importa otra de rango mayor. routes, mcp y jobs
-// son el borde; lo que vive en la raíz (constants, config, app, entry points, hojas puras) no es de ninguna.
-const LAYER_RANK: Readonly<Record<string, number>> = { db: 0, queries: 1, services: 2, routes: 3, mcp: 3, jobs: 3 };
+// rango de cada capa (su primer directorio bajo src/): una capa no importa otra de rango mayor. routes, mcp, jobs
+// y cli son el borde; lo que vive en la raíz (constants, config, app, entry points, hojas puras) no es de ninguna.
+const LAYER_RANK: Readonly<Record<string, number>> = { db: 0, queries: 1, services: 2, routes: 3, mcp: 3, jobs: 3, cli: 3 };
 
 // imports hacia arriba tolerados ('desde → hacia', rutas relativas a src/), cada uno con su porqué.
 const LAYER_BASELINE: Readonly<Record<string, string>> = {};
