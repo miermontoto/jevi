@@ -34,7 +34,7 @@ import {
   HEVY_WEBHOOK_DEDUPE_MS,
   HTTP_STATUS,
 } from '../../constants.js';
-import { HevyHttpError, HevyInvalidGrantError, HevyShapeError, type HevyApi, type HevyPage } from './client.js';
+import { HevyConfigError, HevyHttpError, HevyInvalidGrantError, HevyShapeError, type HevyApi, type HevyPage } from './client.js';
 import { hevyApiFor, hevyAvailable, HevyNotConnectedError } from './tokens.js';
 
 const log = createLogger('hevy');
@@ -279,16 +279,20 @@ export async function hevySyncIdle(): Promise<void> {
   while (chains.size) await Promise.all(chains.values());
 }
 
-/** tick del sondeo: cada conexión vencida, una tras otra */
+/** tick del sondeo: cada conexión vencida, una tras otra. un error de configuración (cliente o secreto rechazados)
+ * sería el mismo para todas: corta el tick sin tocar ninguna conexión */
 export async function pollHevy(job: JobContext): Promise<void> {
   if (!hevyAvailable()) return;
   const due = listDueHevyConnections(Date.now(), HEVY_POLL);
   job.span.setAttribute('hevy.due', due.length);
   for (const userId of due) {
-    await serialized(userId, () => settle(userId, () => syncHevy(userId))).catch((err: unknown) => {
+    try {
+      await serialized(userId, () => settle(userId, () => syncHevy(userId)));
+    } catch (err) {
       job.fail(err);
       log.error(`sync de hevy del titular ${userId} fallida:`, err);
-    });
+      if (err instanceof HevyConfigError) return;
+    }
   }
 }
 

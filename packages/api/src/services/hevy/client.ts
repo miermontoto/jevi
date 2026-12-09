@@ -51,6 +51,9 @@ export class HevyInvalidGrantError extends Error {}
 export class HevyShapeError extends Error {}
 // el presupuesto no deja hueco dentro de la espera admitida
 export class HevyBusyError extends Error {}
+// el endpoint de tokens rechazó algo que no es el grant (cliente o secreto, petición): es de la configuración de
+// jevi, no de la conexión del titular, así que no rompe ninguna; se relanza y queda en el log
+export class HevyConfigError extends Error {}
 
 export interface Clock {
   now(): number;
@@ -95,15 +98,15 @@ export interface HevyCallOptions {
   maxWaitMs?: number;
 }
 
-// toda petición a hevy pasa por aquí: turno del presupuesto, timeout y backoff de ventana ante 429/5xx (sin
-// Retry-After ni cuerpo: se para una ventana entera y el trabajo reintenta en su siguiente tick)
+// toda petición a hevy pasa por aquí: turno del presupuesto, timeout y error ante 429/5xx. solo un 429 de la api
+// en una llamada de fondo pausa el presupuesto una ventana entera (sin Retry-After ni cuerpo; el trabajo reintenta
+// en su siguiente tick): ni el endpoint de tokens ni una llamada interactiva (con maxWaitMs: la dispara un titular,
+// p.ej. el callback) pueden parar a todos
 async function send(url: string, init: RequestInit, { budget = hevyBudget, maxWaitMs }: HevyCallOptions): Promise<Response> {
   await budget.take(maxWaitMs);
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(HEVY_REQUEST_TIMEOUT_MS) });
-  if (res.status === HTTP.tooMany || res.status >= HTTP.serverError) {
-    budget.pause(HEVY_BUDGET.windowMs);
-    throw new HevyHttpError(res.status);
-  }
+  if (res.status === HTTP.tooMany && maxWaitMs === undefined && url.startsWith(HEVY_API_URL)) budget.pause(HEVY_BUDGET.windowMs);
+  if (res.status === HTTP.tooMany || res.status >= HTTP.serverError) throw new HevyHttpError(res.status);
   return res;
 }
 
@@ -134,7 +137,7 @@ export async function requestHevyTokens(grant: Record<string, string>, options: 
   );
   const body = (await res.json().catch(() => null)) as (Partial<HevyTokens> & { error?: string }) | null;
   if (body?.error === INVALID_GRANT) throw new HevyInvalidGrantError();
-  if (!res.ok) throw new HevyHttpError(res.status);
+  if (!res.ok) throw new HevyConfigError(`el endpoint de tokens de hevy respondió ${res.status} (${String(body?.error ?? 'sin error')})`);
   if (!isTokens(body)) throw new HevyShapeError('respuesta de tokens desconocida');
   return body;
 }

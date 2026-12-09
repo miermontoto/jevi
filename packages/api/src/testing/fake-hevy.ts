@@ -81,6 +81,10 @@ export function installFakeHevy() {
     workoutDelayMs: 0,
     spec: '{"openapi":"3.0.0"}',
     specEtag: FAKE_SPEC_ETAG,
+    // secreto que hevy espera si difiere del de jevi (rotado en el portal); null: el de HEVY_CLIENT_SECRET
+    clientSecret: null as string | null,
+    // último formulario recibido en /api/token
+    lastTokenForm: null as URLSearchParams | null,
   };
 
   const issue = (user: string) => {
@@ -108,7 +112,8 @@ export function installFakeHevy() {
   app.post('/hevy.com/api/token', async (c) => {
     if (state.tokenDelayMs) await new Promise((r) => setTimeout(r, state.tokenDelayMs));
     const form = new URLSearchParams(await c.req.text());
-    if (form.get('client_id') !== process.env.HEVY_CLIENT_ID || form.get('client_secret') !== process.env.HEVY_CLIENT_SECRET) {
+    state.lastTokenForm = form;
+    if (form.get('client_id') !== process.env.HEVY_CLIENT_ID || form.get('client_secret') !== (state.clientSecret ?? process.env.HEVY_CLIENT_SECRET)) {
       return c.json({ error: 'invalid_client' }, 401);
     }
     if (form.get('grant_type') === 'authorization_code') {

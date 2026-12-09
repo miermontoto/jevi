@@ -2,6 +2,7 @@
 // closed ante formas desconocidas, refresh con mutex y rotación, e invalid_grant → conexión rota
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import type { JobContext } from '@platform/observability';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry } from '../../db/schema.js';
@@ -9,9 +10,9 @@ import { getHevyConnection } from '../../queries/hevy.js';
 import { hevyTestEnv, testUser } from '../../testing/hevy-env.js';
 import { makeWorkout } from '../../testing/fake-hevy.js';
 import { HEVY_BACKFILL_PRIORITY_MS, HEVY_EVENTS_OVERLAP_MS } from '../../constants.js';
-import { HevyInvalidGrantError, HevyShapeError } from './client.js';
+import { HevyConfigError, HevyInvalidGrantError, HevyShapeError } from './client.js';
 import { linkHevyAccount } from './connect.js';
-import { hevySyncIdle, syncHevy } from './sync.js';
+import { hevySyncIdle, pollHevy, syncHevy } from './sync.js';
 import { hevyAccessToken, hevyApiFor } from './tokens.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-sync-');
@@ -135,4 +136,20 @@ test('invalid_grant deja la conexión rota y la sync no vuelve a llamar a hevy',
   const calls = fake.calls.length;
   await syncHevy(userId);
   assert.equal(fake.calls.length, calls);
+});
+
+test('un secreto de cliente rechazado no rompe conexiones: el tick se corta con un error de configuración', async () => {
+  const first = await linked('config-a', 'h-config-a');
+  const second = await linked('config-b', 'h-config-b');
+  fake.state.clientSecret = 'rotado en el portal de hevy';
+  [first, second].forEach((userId) => db().update(hevyConnection).set({ expiresAt: new Date(0), lastSyncAt: new Date(0) }).where(eq(hevyConnection.userId, userId)).run());
+  const tokenCalls = fake.count('POST /hevy.com/api/token');
+  const failures: unknown[] = [];
+  await pollHevy({ span: { setAttribute: () => undefined }, fail: (err: unknown) => failures.push(err), nextIn: () => undefined } as unknown as JobContext);
+  fake.state.clientSecret = null;
+
+  assert.equal(failures.length, 1);
+  assert.ok(failures[0] instanceof HevyConfigError);
+  assert.equal(fake.count('POST /hevy.com/api/token') - tokenCalls, 1, 'el primer rechazo corta el tick');
+  assert.deepEqual([getHevyConnection(first)!.status, getHevyConnection(second)!.status], ['active', 'active']);
 });

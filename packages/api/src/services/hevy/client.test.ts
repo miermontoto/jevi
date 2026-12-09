@@ -5,7 +5,7 @@ import { after, test } from 'node:test';
 import { makeWorkout } from '../../testing/fake-hevy.js';
 import { hevyTestEnv } from '../../testing/hevy-env.js';
 import { HEVY_BUDGET } from '../../constants.js';
-import { createHevyApi, createRequestBudget, HevyBusyError, HevyHttpError, requestHevyTokens, type Clock } from './client.js';
+import { createHevyApi, createRequestBudget, HevyBusyError, HevyConfigError, HevyHttpError, HevyInvalidGrantError, requestHevyTokens, type Clock } from './client.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-client-');
 after(cleanup);
@@ -80,15 +80,35 @@ test('el adaptador normaliza los sobres: listados paginados, {data} del perfil, 
   assert.equal((await api.exerciseTemplates(1)).items.length > 0, true);
 });
 
-test('un 429 o un 5xx pausan el presupuesto una ventana entera y lanzan', async () => {
+test('solo un 429 de la api en una llamada de fondo pausa el presupuesto; un 5xx, una interactiva o el endpoint de tokens no', async () => {
   const waits: number[] = [];
   const budget = createRequestBudget(HEVY_BUDGET, { now: Date.now, sleep: async (ms) => void waits.push(ms) });
   const api = await apiFor('u-429', { budget });
+  const interactive = await apiFor('u-429-live', { budget, maxWaitMs: 1_000 });
+  const throwsStatus = (status: number) => (err: unknown) => err instanceof HevyHttpError && err.status === status;
+
+  for (const [status, call] of [
+    [503, () => api.workouts(1)],
+    [429, () => interactive.workouts(1)],
+    [429, () => requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }, { budget })],
+    [502, () => requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }, { budget })],
+  ] as const) {
+    fake.failNext(status);
+    await assert.rejects(call(), throwsStatus(status));
+  }
+  await api.workouts(1);
+  assert.deepEqual(waits, []);
+
   fake.failNext(429);
-  await assert.rejects(api.workouts(1), (err) => err instanceof HevyHttpError && err.status === 429);
+  await assert.rejects(api.workouts(1), throwsStatus(429));
   await api.workouts(1);
   assert.equal(waits.length, 1);
   assert.ok(waits[0]! > WINDOW - 1_000);
-  fake.failNext(503);
-  await assert.rejects(api.workouts(1), (err) => err instanceof HevyHttpError && err.status === 503);
+});
+
+test('un error del endpoint de tokens que no es invalid_grant es de configuración', async () => {
+  fake.state.clientSecret = 'rotado en hevy';
+  await assert.rejects(requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }), HevyConfigError);
+  fake.state.clientSecret = null;
+  await assert.rejects(requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }), HevyInvalidGrantError);
 });
