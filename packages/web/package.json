@@ -1,0 +1,30 @@
+{
+  "name": "@jevi/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "svelte-kit sync && vite build",
+    "preview": "vite preview",
+    "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide",
+    "check": "svelte-kit sync && pnpm i18n && svelte-check --tsconfig ./tsconfig.json --threshold warning"
+  },
+  "dependencies": {
+    "@jevi/contracts": "workspace:*",
+    "@platform/observability": "workspace:*",
+    "@platform/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^2.18.2",
+    "@platform/config": "workspace:*",
+    "@sveltejs/adapter-static": "^3.0.10",
+    "@sveltejs/kit": "^2.60.1",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@types/node": "^22.19.19",
+    "@vite-pwa/sveltekit": "^1.1.0",
+    "svelte": "^5.55.8",
+    "svelte-check": "^4.7.8",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.2"
+  }
+}

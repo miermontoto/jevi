@@ -1,0 +1,18 @@
+{
+  "name": "@jevi/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "vocabulario que comparten la api y la web de jevi: enums de dominio, constantes y formas de la api",
+  "author": "Juan Mier",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "typescript": "^5.9.3"
+  }
+}

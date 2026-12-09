@@ -1,0 +1,23 @@
+{
+  "name": "jevi",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.26.0",
+  "description": "companion de entreno y macros para Hevy",
+  "author": "Juan Mier",
+  "scripts": {
+    "dev": "pnpm --filter @jevi/api dev & pnpm --filter @jevi/web dev & wait",
+    "build": "pnpm --filter @jevi/web build && pnpm run copy-static && pnpm --filter @jevi/api build",
+    "copy-static": "rm -rf packages/api/static && mkdir -p packages/api/static && cp -r packages/web/build/. packages/api/static/",
+    "start": "pnpm --filter @jevi/api start",
+    "lint": "oxlint",
+    "check": "pnpm run lint && pnpm -r --filter './packages/*' check",
+    "test": "pnpm -r --filter './packages/*' test",
+    "db:generate": "drizzle-kit generate",
+    "version:bump": "pnpm --filter @jevi/api exec tsx ../../platform/tooling/version/bump-version.ts src/constants.ts"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.9",
+    "oxlint": "^1.78.0"
+  }
+}

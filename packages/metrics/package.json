@@ -1,0 +1,21 @@
+{
+  "name": "@jevi/metrics",
+  "version": "0.1.0",
+  "private": true,
+  "description": "motor de métricas determinista de jevi: funciones puras y versionadas (e1rm, tdee, objetivos, bundles)",
+  "author": "Juan Mier",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "@types/node": "^22.19.19",
+    "tsx": "^4.22.2",
+    "typescript": "^5.9.3"
+  }
+}

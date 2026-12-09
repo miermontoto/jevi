@@ -1,0 +1,21 @@
+node_modules/
+dist/
+build/
+.svelte-kit/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vscode/
+.idea/
+# datos locales (sqlite, backups): fuera de git y, con `(?d)jevi/data` en ~/dev/.stignore, de syncthing
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+packages/api/static/
+.claude/settings.local.json
+.claude/worktrees/
+assets/ios-signing/

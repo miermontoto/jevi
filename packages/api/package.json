@@ -1,0 +1,45 @@
+{
+  "name": "@jevi/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup && mkdir -p dist/db && rm -rf dist/db/migrations && cp -r src/db/migrations dist/db/",
+    "start": "node dist/index.js",
+    "check": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.14",
+    "@jevi/contracts": "workspace:*",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api-logs": "^0.222.0",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.222.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.222.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.222.0",
+    "@opentelemetry/resources": "^2.11.0",
+    "@opentelemetry/sdk-logs": "^0.222.0",
+    "@opentelemetry/sdk-metrics": "^2.11.0",
+    "@opentelemetry/sdk-trace-node": "^2.11.0",
+    "@platform/auth": "workspace:*",
+    "@platform/core-api": "workspace:*",
+    "@platform/db": "workspace:*",
+    "@platform/observability": "workspace:*",
+    "@platform/oidc-rp": "workspace:*",
+    "better-sqlite3": "^11.10.0",
+    "dotenv": "^16.4.0",
+    "drizzle-orm": "^0.38.4",
+    "fflate": "^0.8.3",
+    "hono": "^4.12.19",
+    "jose": "^5.10.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.19.19",
+    "tsup": "^8.5.1",
+    "tsx": "^4.22.2",
+    "typescript": "^5.9.3"
+  }
+}
