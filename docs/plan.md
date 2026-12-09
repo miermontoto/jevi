@@ -506,6 +506,9 @@ Deliverables:
   - V0_OPTIONAL_ENDPOINT.attachment (outside V0_ENDPOINT); V0_ATTACHMENTS_DIR_TOKEN; V0Attachment {n 1..20, name, size, sha256, mimeType?}; RunV0.effort and RunV0.attachments
   - V0BackendInfo {auth_method, api_provider}, announced only when discovery lists backend_info
   - fixtures/v0-ext (effort-only, attachments-photo, attachments-effort, fsread-false-attachments) in platform's manifest and versions.json; duckhunt's fixture sets untouched
+  - Security hardening found in P1's review (pre-existing in duckhunt, moved verbatim, so deliberately not touched in P1):
+    - `AGENT_AWS_READ_DENIED_COMMANDS` adds the read-shaped secret leaks: `lambda get-function` (its prefix also covers `get-function-configuration` and the env vars it returns), `ecs describe-task-definition`, `batch describe-job-definitions`, `codebuild batch-get-projects`, `elasticbeanstalk describe-configuration-settings`, `cloudformation get-template`; the daemon's mirrored list moves with it. Longer term, a per-service allowlist of operations instead of verb prefixes
+    - approval-match prefix rules become default-deny: a `Bash(<prefix>:*)` rule is offered only for known test runners; launchers are detected by their subcommand (`uv run`, `poetry run`, `pnpm exec`, `cargo run`, `go run`) and interpreters by a versioned name (`python3.12`), falling back to the exact-command rule
   - 1.5 focused days
 - **P3 @platform/oauth-as + createSecretBox**
   - defineOAuthTables with grant_json and run_id on access tokens
