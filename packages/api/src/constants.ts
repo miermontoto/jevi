@@ -17,6 +17,19 @@ export const LOGIN_PATH = '/login';
 
 // spec openapi publicada de hevy: base de los tipos generados (scripts/hevy-types.ts) y del aviso semanal de deriva
 export const HEVY_SPEC_URL = 'https://developers.hevy.com/openapi.json';
+export const HEVY_SPEC_CHECK_MS = 7 * 24 * 60 * 60_000;
+
+// api de hevy (verificada en su portal de desarrolladores el 2026-12-09). hevy cuenta 1.000 peticiones por 5 min y
+// por ip en ventanas fijas; jevi se queda en 800 en cualquier ventana de 5 min. un 429 no trae cuerpo ni Retry-After
+export const HEVY_API_URL = 'https://api.hevyapp.com/v1';
+export const HEVY_AUTHORIZE_URL = 'https://hevy.com/oauth/authorize';
+export const HEVY_TOKEN_URL = 'https://hevy.com/api/token';
+export const HEVY_BUDGET = { requests: 800, windowMs: 5 * 60_000 } as const;
+export const HEVY_REQUEST_TIMEOUT_MS = 15_000;
+// una llamada de usuario (el callback oauth) no espera más que esto a que el presupuesto deje hueco
+export const HEVY_INTERACTIVE_WAIT_MS = 10_000;
+export const HEVY_PAGE_SIZE = 10;
+export const HEVY_TEMPLATE_PAGE_SIZE = 100;
 
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
