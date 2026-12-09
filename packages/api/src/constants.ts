@@ -15,6 +15,9 @@ export const OIDC_ISSUER_DEFAULT = 'https://id.mier.info';
 export const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
 export const LOGIN_PATH = '/login';
 
+// spec openapi publicada de hevy: base de los tipos generados (scripts/hevy-types.ts) y del aviso semanal de deriva
+export const HEVY_SPEC_URL = 'https://developers.hevy.com/openapi.json';
+
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
 export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
