@@ -1,6 +1,9 @@
 services:
   jevi:
     build: .
+    # el bridge por defecto (docker0): una red propia gasta un /16 o /20 del pool de docker, que en este host ya
+    # está lleno; jevi no habla con otros contenedores por nombre, así que no la necesita
+    network_mode: bridge
     # solo el bridge de docker (nginx-proxy entra por 172.17.0.1) y localhost: en 0.0.0.0, quien llegara al puerto
     # sin pasar por nginx elegiría x-forwarded-for
     ports:
