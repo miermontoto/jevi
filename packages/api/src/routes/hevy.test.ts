@@ -8,12 +8,12 @@ import { eq } from 'drizzle-orm';
 import { CONSENT_VERSION, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { authSession, deletionLedger, hevyConnection } from '../db/schema.js';
-import { getHevyConnection } from '../queries/hevy.js';
-import { hevySyncIdle } from '../services/hevy/sync.js';
+import { authSession, consents, deletionLedger, hevyConnection } from '../db/schema.js';
+import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
+import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
 import { makeWorkout } from '../testing/fake-hevy.js';
-import { HEVY_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
+import { HEVY_POLL, HEVY_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
 after(cleanup);
@@ -236,4 +236,43 @@ test('consentir exige la versión vigente y un sha256; después el estado lo ref
   assert.equal((await post({ kind: 'health_data', version: CONSENT_VERSION, textSha256: 'b'.repeat(64) })).status, 204);
   const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
   assert.equal(status.healthConsent, true);
+});
+
+test('retirar el consentimiento de salud desconecta y purga todo lo de hevy en la misma petición', async () => {
+  fake.addUser('h-withdraw');
+  fake.putWorkout('h-withdraw', makeWorkout('wd1', now - DAY));
+  fake.setMeasurements('h-withdraw', [{ date: new Date(now).toISOString().slice(0, 10), weight_kg: 80 }]);
+  const { userId, token } = testUser('withdraw-sub');
+  await connect(token, 'h-withdraw');
+  assert.ok(totalOf(hevyDerivedCounts(userId)) > 2);
+  const withdraw = (body: unknown) =>
+    app.request('/api/consents/withdraw', { method: 'POST', headers: { cookie: session(token), ...SAME_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  assert.equal((await withdraw({ kind: 'otro' })).status, 400);
+  assert.equal((await withdraw({ kind: 'health_data' })).status, 204);
+  assert.deepEqual(Object.entries(hevyDerivedCounts(userId)).filter(([, n]) => n > 0), []);
+  assert.equal(getHevyConnection(userId), null);
+  assert.ok(getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${userId}`)).get());
+  const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
+  assert.deepEqual([status.healthConsent, status.connection], [false, null]);
+});
+
+test('sin consentimiento vigente (uno de una versión anterior no cuenta) ni se sondea, ni se sincroniza, ni se atiende el webhook', async () => {
+  fake.addUser('h-stale');
+  fake.putWorkout('h-stale', makeWorkout('st1', now - DAY));
+  const { userId, token } = testUser('stale-sub');
+  await connect(token, 'h-stale');
+  getDb().update(consents).set({ version: 'draft-anterior' }).where(eq(consents.userId, userId)).run();
+  getDb().update(hevyConnection).set({ lastSyncAt: new Date(0) }).where(eq(hevyConnection.userId, userId)).run();
+
+  assert.ok(!listDueHevyConnections(Date.now(), HEVY_POLL).includes(userId));
+  const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
+  assert.equal(status.healthConsent, false);
+  const calls = fake.calls.length;
+  await syncHevy(userId);
+  fake.putWorkout('h-stale', makeWorkout('st2', now));
+  assert.equal((await webhook(JSON.stringify({ type: 'workout.created', workoutId: 'st2', userId: 'h-stale' }))).status, 200);
+  await hevySyncIdle();
+  assert.equal(fake.calls.length, calls, 'nada llega a hevy');
+  assert.equal(locationOf((await start(token)).res).search, '?error=consent');
 });

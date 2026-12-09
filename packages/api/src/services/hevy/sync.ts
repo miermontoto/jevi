@@ -7,7 +7,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createLogger, runJob, type JobContext } from '@platform/observability';
-import { DEFAULT_TIMEZONE } from '@jevi/contracts';
+import { DEFAULT_TIMEZONE, HEALTH_DATA_CONSENT } from '@jevi/contracts';
+import { hasActiveConsent } from '../../queries/consents.js';
 import {
   applyHevyWorkouts,
   findHevyConnectionByHevyUser,
@@ -215,11 +216,12 @@ async function pollEvents(run: SyncRun, conn: HevyConnection, watermark: Date): 
   });
 }
 
-// una pasada sobre la conexión activa del titular (nada si no la hay). un 401 que sobrevive al refresh rompe ese
-// enlace, y solo ese: si entretanto el titular se re-enlazó, el nuevo sigue intacto
+// una pasada sobre la conexión activa del titular, solo con su consentimiento de datos de salud vigente (nada si no).
+// un 401 que sobrevive al refresh rompe ese enlace, y solo ese: si entretanto el titular se re-enlazó, el nuevo
+// sigue intacto
 async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection) => Promise<void>): Promise<void> {
   const conn = getHevyConnection(userId);
-  if (conn?.status !== 'active') return;
+  if (conn?.status !== 'active' || !hasActiveConsent(userId, HEALTH_DATA_CONSENT)) return;
   const run: SyncRun = {
     userId,
     hevyUserId: conn.hevyUserId,
@@ -337,9 +339,9 @@ export async function pollHevy(job: JobContext): Promise<void> {
 // entregas vistas en la última hora (hevy reintenta a 1, 5 y 15 min); el Map guarda el orden de llegada
 const deliveries = new Map<string, number>();
 
-export type HevyWebhookOutcome = 'queued' | 'duplicate' | 'unknown_user';
+export type HevyWebhookOutcome = 'queued' | 'duplicate' | 'unknown_user' | 'no_consent';
 
-/** workout.created: deduplica, anota actividad y encola el entreno; no espera a hevy */
+/** workout.created: deduplica, anota actividad y encola el entreno (sin consentimiento vigente, nada); no espera a hevy */
 export function receiveHevyWorkout(hevyUserId: string, workoutId: string): HevyWebhookOutcome {
   const now = Date.now();
   for (const [key, expires] of deliveries) {
@@ -350,6 +352,7 @@ export function receiveHevyWorkout(hevyUserId: string, workoutId: string): HevyW
   if (deliveries.has(key)) return 'duplicate';
   const conn = findHevyConnectionByHevyUser(hevyUserId);
   if (!conn) return 'unknown_user';
+  if (!hasActiveConsent(conn.userId, HEALTH_DATA_CONSENT)) return 'no_consent';
   deliveries.set(key, now + HEVY_WEBHOOK_DEDUPE_MS);
   touchHevyActivity(conn.userId, new Date(now), HEVY_POLL.touchMs);
   enqueueHevySync(conn.userId, `workout:${workoutId}`, () => syncHevyWorkout(conn.userId, workoutId));

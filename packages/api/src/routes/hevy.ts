@@ -10,6 +10,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { createLogger } from '@platform/observability';
 import {
+  HEALTH_DATA_CONSENT,
   HEVY_CONNECTED_PARAM,
   HEVY_ERROR_PARAM,
   HEVY_RELINK_PARAM,
@@ -18,8 +19,9 @@ import {
   type HevyWorkoutsResponse,
 } from '@jevi/contracts';
 import { config } from '../config.js';
+import { hasActiveConsent } from '../queries/consents.js';
 import { validateSession } from '../services/auth.js';
-import { disconnectHevy, hasHealthConsent, hevyStatus, linkHevyAccount, recentHevyWorkouts, startHevyConnect, takeHevyConnect } from '../services/hevy/connect.js';
+import { disconnectHevy, hevyStatus, linkHevyAccount, recentHevyWorkouts, startHevyConnect, takeHevyConnect } from '../services/hevy/connect.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { receiveHevyWorkout } from '../services/hevy/sync.js';
 import { HOST_COOKIE } from './cookies.js';
@@ -81,7 +83,7 @@ hevy.get('/oauth/start', (c) => {
   if (!START_SITES.has(c.req.header(SEC_FETCH_SITE) ?? '')) return c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
   const userId = c.get('user').id;
   if (c.get('readonly')) return fail(c, 'readonly');
-  if (!hasHealthConsent(userId)) return fail(c, 'consent');
+  if (!hasActiveConsent(userId, HEALTH_DATA_CONSENT)) return fail(c, 'consent');
   if (!connectLimiter.take(`start:${userId}`)) return fail(c, 'rate_limited');
   const started = startHevyConnect(sessionId(getCookie(c, SESSION_COOKIE) ?? ''), c.req.query(HEVY_RELINK_PARAM) === RELINK_ON);
   if (!started) return fail(c, 'unconfigured');
@@ -103,7 +105,7 @@ hevy.get('/oauth/callback', async (c) => {
   if (c.req.query('error')) return fail(c, 'denied');
   if (!pending) return fail(c, 'state');
   if (!sameText(pending.sid, sessionId(token))) return fail(c, 'session');
-  if (!hasHealthConsent(session.userId)) return fail(c, 'consent');
+  if (!hasActiveConsent(session.userId, HEALTH_DATA_CONSENT)) return fail(c, 'consent');
   const code = c.req.query('code') ?? '';
   if (!HEVY_CODE_PATTERN.test(code)) return fail(c, 'exchange');
   try {

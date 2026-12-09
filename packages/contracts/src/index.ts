@@ -16,7 +16,10 @@ export type BmrSex = (typeof BMR_SEXES)[number];
 // consentimientos versionados del ledger (rgpd art. 9: salud y ia van aparte)
 export const CONSENT_KINDS = ['terms', 'health_data', 'ai_processing'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
-// versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión)
+// rgpd art. 9: sin él no se conecta hevy, no se sincroniza y retirarlo purga lo derivado de hevy
+export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
+// versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión). solo cuenta un
+// consentimiento de esta versión: cambiarla pide consentir otra vez
 export const CONSENT_VERSION = 'draft-2026-12-09';
 export const SHA256_HEX_LENGTH = 64;
 
@@ -25,6 +28,9 @@ export interface ConsentRequest {
   kind: ConsentKind;
   version: string;
   textSha256: string;
+}
+export interface ConsentWithdrawRequest {
+  kind: ConsentKind;
 }
 export const MIN_AGE_YEARS = 16;
 

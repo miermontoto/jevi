@@ -1,6 +1,6 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { createHttp } from '@platform/ui/http';
-import type { ConsentRequest, HevyStatusResponse, HevyWorkoutsResponse, MeResponse, PrefsPatch, SessionsResponse } from '@jevi/contracts';
+import type { ConsentRequest, ConsentWithdrawRequest, HevyStatusResponse, HevyWorkoutsResponse, MeResponse, PrefsPatch, SessionsResponse } from '@jevi/contracts';
 
 export { ApiError } from '@platform/ui/http';
 
@@ -15,6 +15,7 @@ export const api = {
   logoutOtherSessions: () => post<{ deleted: number }>('/api/sessions/logout-others'),
   logout: () => post<void>('/api/auth/logout'),
   grantConsent: (consent: ConsentRequest) => post<void>('/api/consents', consent),
+  withdrawConsent: (request: ConsentWithdrawRequest) => post<void>('/api/consents/withdraw', request),
   hevy: () => get<HevyStatusResponse>('/api/hevy'),
   hevyWorkouts: () => get<HevyWorkoutsResponse>('/api/hevy/workouts'),
   disconnectHevy: () => post<void>('/api/hevy/disconnect'),

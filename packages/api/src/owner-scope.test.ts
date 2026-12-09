@@ -31,6 +31,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/hevy.ts:findHevyConnectionByHevyUser → hevyConnection':
     'el webhook firmado y el enlace oauth llegan con la cuenta de hevy, que es única (UNIQUE(hevy_user_id)) y resuelve al titular',
   'queries/hevy.ts:listDueHevyConnections → hevyConnection': 'el sondeo recorre las conexiones de todos los titulares; cada sync va luego por su titular',
+  'queries/hevy.ts:listDueHevyConnections → consents': 'el sondeo descarta a quien no tiene el consentimiento de salud vigente: correlacionado con la conexión de cada titular',
   ...Object.fromEntries(
     ['hevyConnection', 'hevyRoutine', 'hevyStaleWeek', 'hevyTemplate', 'hevyWorkout', 'weightEntry'].map((table) => [
       `queries/hevy.ts:purgeAllHevyData → ${table}`,

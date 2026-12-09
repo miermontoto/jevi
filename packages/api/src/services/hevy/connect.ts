@@ -26,15 +26,12 @@ import {
   saveHevyLink,
   touchHevyActivity,
 } from '../../queries/hevy.js';
-import type { HevyStatusResponse, HevyWorkoutSummary } from '@jevi/contracts';
+import { HEALTH_DATA_CONSENT, type HevyStatusResponse, type HevyWorkoutSummary } from '@jevi/contracts';
 import { createHevyApi, HevyHttpError, HevyShapeError, requestHevyTokens } from './client.js';
 import { enqueueHevySync } from './sync.js';
 import { hevyAvailable, sealHevyTokens } from './tokens.js';
 
-const HEALTH_CONSENT = 'health_data';
 const CONNECT_SYNC_KEY = 'connect';
-
-export const hasHealthConsent = (userId: number): boolean => hasActiveConsent(userId, HEALTH_CONSENT);
 
 const STATE_BYTES = 32;
 const MS_PER_S = 1000;
@@ -114,7 +111,7 @@ export function hevyStatus(userId: number): HevyStatusResponse {
   const conn = getHevyConnection(userId);
   return {
     available: hevyAvailable(),
-    healthConsent: hasHealthConsent(userId),
+    healthConsent: hasActiveConsent(userId, HEALTH_DATA_CONSENT),
     connection: conn && {
       username: conn.username,
       status: conn.status,

@@ -1,9 +1,9 @@
 // filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
 // sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
-import { and, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
-import { isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
+import { and, desc, eq, exists, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { CONSENT_VERSION, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { deletionLedger, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry, type HevyConnection } from '../db/schema.js';
+import { consents, deletionLedger, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry, type HevyConnection } from '../db/schema.js';
 import { DELETION_SUBJECT_ALL, DELETION_SUBJECT_USER_PREFIX } from '../constants.js';
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
@@ -106,8 +106,9 @@ export interface HevyPollTiming {
   activeWindowMs: number;
 }
 
-// sondeo: activas con algo pendiente (el backfill prioritario, un tramo del perezoso o de eventos) o cuyo último sync venció
-// (activeMs si hubo actividad en activeWindowMs, si no idleMs)
+// sondeo: activas, con el consentimiento de datos de salud vigente, y con algo pendiente (el backfill prioritario,
+// un tramo del perezoso o de eventos) o cuyo último sync venció (activeMs si hubo actividad en activeWindowMs, si
+// no idleMs)
 export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWindowMs }: HevyPollTiming): number[] =>
   getDb()
     .select({ userId: hevyConnection.userId })
@@ -115,6 +116,19 @@ export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWi
     .where(
       and(
         eq(hevyConnection.status, 'active'),
+        exists(
+          getDb()
+            .select({ id: consents.id })
+            .from(consents)
+            .where(
+              and(
+                eq(consents.userId, hevyConnection.userId),
+                eq(consents.kind, HEALTH_DATA_CONSENT),
+                eq(consents.version, CONSENT_VERSION),
+                isNull(consents.withdrawnAt),
+              ),
+            ),
+        ),
         or(
           isNull(hevyConnection.eventsWatermark),
           isNull(hevyConnection.lastSyncAt),

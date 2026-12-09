@@ -7,6 +7,7 @@ import { toSessionInfos } from '@platform/auth';
 import { CONSENT_KINDS, CONSENT_VERSION, LOCALES, SHA256_HEX_LENGTH, UNITS, type MeResponse, type SessionsResponse } from '@jevi/contracts';
 import { recordAudit } from '../queries/audit.js';
 import { grantConsent } from '../queries/consents.js';
+import { withdrawUserConsent } from '../services/consents.js';
 import { updateUserPrefs } from '../queries/users.js';
 import { deleteOtherSessions, listSessions, toPublicUser } from '../services/auth.js';
 import { API_ERRORS, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
@@ -38,6 +39,7 @@ const consentSchema = z
     textSha256: z.string().regex(new RegExp(`^[0-9a-f]{${SHA256_HEX_LENGTH}}$`)),
   })
   .strict();
+const withdrawSchema = z.object({ kind: z.enum(CONSENT_KINDS) }).strict();
 
 const account = new Hono<AppEnv>();
 
@@ -68,6 +70,14 @@ account.post('/consents', async (c) => {
   const parsed = consentSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
   grantConsent(c.get('user').id, parsed.data);
+  return c.body(null, HTTP_STATUS.noContent);
+});
+
+// retirar el de datos de salud desconecta hevy y purga lo derivado en la misma transacción
+account.post('/consents/withdraw', async (c) => {
+  const parsed = withdrawSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
+  withdrawUserConsent(c.get('user').id, parsed.data.kind);
   return c.body(null, HTTP_STATUS.noContent);
 });
 
