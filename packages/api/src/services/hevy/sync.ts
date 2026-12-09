@@ -2,7 +2,8 @@
 // pesos de las 12 semanas recientes, rutinas y las plantillas que referencien; después, en cada sondeo, el resto del
 // historial por páginas. el sondeo pide eventos desde watermark − 10 min y los aplica con last write wins y lápidas;
 // el webhook trae un entreno concreto. cada página o lote entra entero en una transacción que comprueba el enlace,
-// y una forma desconocida aborta sin aplicar nada (fail closed): el watermark no avanza y el siguiente tick reintenta
+// y una forma desconocida aborta sin aplicar nada (fail closed): el watermark no avanza y el siguiente tick reintenta.
+// ningún recorrido se fía del page_count de hevy: tope por listado y por pasada, y una página vacía es el final
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createLogger, runJob, type JobContext } from '@platform/observability';
@@ -15,7 +16,7 @@ import {
   HevyUnlinkedError,
   listDueHevyConnections,
   missingHevyTemplateIds,
-  replaceHevyRoutines,
+  saveHevyRoutines,
   setHevyStatus,
   setHevySyncState,
   touchHevyActivity,
@@ -30,7 +31,10 @@ import {
   HEVY_BACKFILL_PRIORITY_MS,
   HEVY_EVENTS_OVERLAP_MS,
   HEVY_LAZY_PAGES_PER_SYNC,
+  HEVY_LIST_MAX_PAGES,
+  HEVY_PAGES_PER_RUN,
   HEVY_POLL,
+  HEVY_ROUTINES_REFRESH_MS,
   HEVY_TEMPLATE_LIST_THRESHOLD,
   HEVY_WEBHOOK_DEDUPE_MS,
   HTTP_STATUS,
@@ -87,32 +91,52 @@ interface SyncRun {
   api: HevyApi;
   timeZone: string;
   startedAt: Date;
+  // páginas que aún puede pedir esta pasada, entre todos los listados
+  pagesLeft: number;
 }
 
-// un listado paginado: cómo pedir una página, validarla, aplicarla (con el cursor que toca) y fecharla
-interface Pager<T> {
+// un listado paginado de hevy y la forma de sus elementos
+interface Listing<T> {
   fetch(page: number): Promise<HevyPage<unknown>>;
   schema: z.ZodType<T, z.ZodTypeDef, unknown>;
   what: string;
+}
+
+// un listado que se aplica página a página con su cursor (backfill), y la fecha de cada elemento
+interface Pager<T> extends Listing<T> {
   apply(items: T[], next: number | null): void;
   age(item: T): number;
 }
 
-// páginas desde `page` hasta la última o hasta que `stop` lo diga (con la fecha más vieja vista y cuántas lleva);
-// devuelve la siguiente página pendiente, null si se acabó
-async function pageThrough<T>(pager: Pager<T>, page: number, stop: (oldest: number, fetched: number) => boolean, fetched = 1): Promise<number | null> {
-  const { items, pageCount } = await pager.fetch(page);
-  const parsed = parseAll(pager.schema, items, pager.what);
-  const next = page < pageCount ? page + 1 : null;
-  pager.apply(parsed, next);
-  return next === null || stop(Math.min(...parsed.map(pager.age)), fetched) ? next : pageThrough(pager, next, stop, fetched + 1);
+// recorre un listado desde `page`, a lo sumo `max` páginas y las que le queden a la pasada: valida cada una y se la
+// da a `take` con la siguiente pendiente, y sigue mientras `take` quiera. una página vacía es el final (un
+// page_count inflado no hace iterar). devuelve la siguiente pendiente, null si el listado se acabó
+async function walk<T>(run: SyncRun, listing: Listing<T>, page: number, max: number, take: (items: T[], next: number | null) => boolean): Promise<number | null> {
+  if (max <= 0 || run.pagesLeft <= 0) return page;
+  run.pagesLeft -= 1;
+  const { items, pageCount } = await listing.fetch(page);
+  const parsed = parseAll(listing.schema, items, listing.what);
+  const next = parsed.length && page < pageCount ? page + 1 : null;
+  return take(parsed, next) && next !== null ? walk(run, listing, next, max - 1, take) : next;
 }
 
-async function collectPages<T>(fetch: (page: number) => Promise<HevyPage<unknown>>, schema: z.ZodType<T, z.ZodTypeDef, unknown>, what: string, page = 1, acc: T[] = []): Promise<T[]> {
-  const { items, pageCount } = await fetch(page);
-  const all = [...acc, ...parseAll(schema, items, what)];
-  return page < pageCount ? collectPages(fetch, schema, what, page + 1, all) : all;
+// las páginas de un listado juntas, para aplicarlas de una vez; `next` queda pendiente si no cupo entero
+async function collect<T>(run: SyncRun, listing: Listing<T>, page: number, max: number): Promise<{ items: T[]; next: number | null }> {
+  const items: T[] = [];
+  const next = await walk(run, listing, page, max, (batch) => {
+    items.push(...batch);
+    return true;
+  });
+  return { items, next };
 }
+
+// backfill página a página (cada una atómica con su cursor); con `cutoff`, para en la primera página que ya traiga
+// algo anterior: lo que queda es aún más viejo y va al backfill perezoso
+const backfill = <T>(run: SyncRun, pager: Pager<T>, page: number, max: number, cutoff = Number.NEGATIVE_INFINITY) =>
+  walk(run, pager, page, max, (items, next) => {
+    pager.apply(items, next);
+    return !items.some((item) => pager.age(item) < cutoff);
+  });
 
 // /v1/workouts va por created_at desc: pasada la frontera por created_at, lo que queda es aún más viejo
 const workoutPager = (run: SyncRun): Pager<Workout> => ({
@@ -138,13 +162,15 @@ const measurementPager = (run: SyncRun, cursor: boolean): Pager<Measurement> => 
   age: (measurement) => Date.parse(measurement.date),
 });
 
-async function syncRoutines(run: SyncRun): Promise<void> {
-  const routines = await collectPages((page) => run.api.routines(page), routineSchema, 'rutinas');
-  replaceHevyRoutines(
-    run.userId,
-    run.hevyUserId,
-    routines.map((routine) => ({ id: routine.id, title: routine.title, updatedAt: routine.updated_at ? new Date(routine.updated_at) : null, payloadJson: JSON.stringify(routine) })),
-  );
+// las rutinas no tienen feed de cambios: se releen cada HEVY_ROUTINES_REFRESH_MS (y al conectar)
+async function syncRoutines(run: SyncRun, syncedAt: Date | null): Promise<void> {
+  if ((syncedAt && run.startedAt.getTime() - syncedAt.getTime() < HEVY_ROUTINES_REFRESH_MS) || run.pagesLeft <= 0) return;
+  const { items, next } = await collect(run, { fetch: (page) => run.api.routines(page), schema: routineSchema, what: 'rutinas' }, 1, HEVY_LIST_MAX_PAGES);
+  saveHevyRoutines(run.userId, run.hevyUserId, {
+    routines: items.map((routine) => ({ id: routine.id, title: routine.title, updatedAt: routine.updated_at ? new Date(routine.updated_at) : null, payloadJson: JSON.stringify(routine) })),
+    complete: next === null,
+    syncedAt: run.startedAt,
+  });
 }
 
 // solo las plantillas que referencian entrenos y rutinas: una a una si son pocas, del listado si son muchas
@@ -154,7 +180,7 @@ async function fillTemplates(run: SyncRun, since: Date | null): Promise<void> {
   const wanted = new Set(missing);
   const found =
     missing.length > HEVY_TEMPLATE_LIST_THRESHOLD
-      ? await collectPages((page) => run.api.exerciseTemplates(page), templateSchema, 'plantillas')
+      ? (await collect(run, { fetch: (page) => run.api.exerciseTemplates(page), schema: templateSchema, what: 'plantillas' }, 1, HEVY_LIST_MAX_PAGES)).items
       : parseAll(templateSchema, (await Promise.all(missing.map((id) => run.api.exerciseTemplate(id)))).filter((t) => t !== null), 'plantillas');
   upsertHevyTemplates(
     run.userId,
@@ -173,15 +199,19 @@ async function fillTemplates(run: SyncRun, since: Date | null): Promise<void> {
   );
 }
 
-// todos los eventos desde el watermark (con solape) en un solo lote atómico que mueve el watermark
-async function pollEvents(run: SyncRun, watermark: Date): Promise<void> {
+// eventos desde el watermark (con solape) en un lote atómico con su cursor. lo que no quepa en una pasada sigue en
+// las siguientes por páginas con el mismo since (el feed va del más nuevo al más viejo: lo que llega empuja lo
+// anterior hacia atrás, se relee pero no se salta) sin mover el watermark; al acabar, pasa al inicio del recorrido
+async function pollEvents(run: SyncRun, conn: HevyConnection, watermark: Date): Promise<void> {
   const since = new Date(watermark.getTime() - HEVY_EVENTS_OVERLAP_MS);
-  const events = await collectPages((page) => run.api.workoutEvents(since, page), eventSchema, 'eventos');
+  const walkAt = conn.eventsWalkAt ?? run.startedAt;
+  const listing: Listing<z.infer<typeof eventSchema>> = { fetch: (page) => run.api.workoutEvents(since, page), schema: eventSchema, what: 'eventos' };
+  const { items: events, next } = await collect(run, listing, conn.eventsPage ?? 1, HEVY_LIST_MAX_PAGES);
   applyHevyWorkouts(run.userId, run.hevyUserId, {
     upserts: events.flatMap((event) => (event.type === 'updated' ? [workoutRow(event.workout)] : [])),
     tombstones: events.flatMap((event) => (event.type === 'deleted' ? [{ id: event.id, deletedAt: event.deleted_at ? new Date(event.deleted_at) : run.startedAt }] : [])),
     timeZone: run.timeZone,
-    state: { eventsWatermark: run.startedAt },
+    state: next === null ? { eventsWatermark: walkAt, eventsPage: null, eventsWalkAt: null } : { eventsPage: next, eventsWalkAt: walkAt },
   });
 }
 
@@ -196,6 +226,7 @@ async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection
     api: hevyApiFor(userId, conn.hevyUserId),
     timeZone: getUser(userId)?.timezone ?? DEFAULT_TIMEZONE,
     startedAt: new Date(),
+    pagesLeft: HEVY_PAGES_PER_RUN,
   };
   try {
     await task(run, conn);
@@ -206,25 +237,24 @@ async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection
   }
 }
 
-/** una pasada completa: backfill prioritario si falta, si no sondeo de eventos; y en ambos casos rutinas, pesos
- * recientes, un tramo del backfill perezoso y las plantillas que falten */
+/** una pasada: backfill prioritario si falta, si no eventos, pesos recientes y un tramo del backfill perezoso; y
+ * en ambos casos rutinas (si tocan) y las plantillas que falten. los cursores que devuelve cada recorrido se guardan
+ * al final también: un recorrido sin página por el tope de la pasada deja su cursor intacto, no a null */
 export const syncHevy = (userId: number): Promise<void> =>
   withRun(userId, async (run, conn) => {
-    const lazy = (_oldest: number, fetched: number) => fetched >= HEVY_LAZY_PAGES_PER_SYNC;
     const state: HevySyncState = {};
     if (!conn.eventsWatermark) {
       const cutoff = run.startedAt.getTime() - HEVY_BACKFILL_PRIORITY_MS;
-      const recent = (oldest: number) => oldest < cutoff;
-      await pageThrough(workoutPager(run), conn.workoutsPage ?? 1, recent);
-      await pageThrough(measurementPager(run, true), conn.measurementsPage ?? 1, recent);
+      state.workoutsPage = await backfill(run, workoutPager(run), conn.workoutsPage ?? 1, HEVY_PAGES_PER_RUN, cutoff);
+      state.measurementsPage = await backfill(run, measurementPager(run, true), conn.measurementsPage ?? 1, HEVY_PAGES_PER_RUN, cutoff);
       state.eventsWatermark = run.startedAt;
     } else {
-      await pollEvents(run, conn.eventsWatermark);
-      await pageThrough(measurementPager(run, false), 1, () => true);
-      if (conn.workoutsPage) await pageThrough(workoutPager(run), conn.workoutsPage, lazy);
-      if (conn.measurementsPage) await pageThrough(measurementPager(run, true), conn.measurementsPage, lazy);
+      await pollEvents(run, conn, conn.eventsWatermark);
+      await backfill(run, measurementPager(run, false), 1, 1);
+      if (conn.workoutsPage) state.workoutsPage = await backfill(run, workoutPager(run), conn.workoutsPage, HEVY_LAZY_PAGES_PER_SYNC);
+      if (conn.measurementsPage) state.measurementsPage = await backfill(run, measurementPager(run, true), conn.measurementsPage, HEVY_LAZY_PAGES_PER_SYNC);
     }
-    await syncRoutines(run);
+    await syncRoutines(run, conn.routinesSyncedAt);
     await fillTemplates(run, conn.eventsWatermark ? conn.lastSyncAt : null);
     setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
   });

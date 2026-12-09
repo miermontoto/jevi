@@ -6,10 +6,10 @@ import type { JobContext } from '@platform/observability';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry } from '../../db/schema.js';
-import { getHevyConnection, saveHevyLink } from '../../queries/hevy.js';
+import { getHevyConnection, listDueHevyConnections, saveHevyLink } from '../../queries/hevy.js';
 import { hevyTestEnv, testUser } from '../../testing/hevy-env.js';
 import { makeWorkout } from '../../testing/fake-hevy.js';
-import { HEVY_BACKFILL_PRIORITY_MS, HEVY_EVENTS_OVERLAP_MS } from '../../constants.js';
+import { HEVY_BACKFILL_PRIORITY_MS, HEVY_EVENTS_OVERLAP_MS, HEVY_LIST_MAX_PAGES, HEVY_PAGE_SIZE, HEVY_POLL } from '../../constants.js';
 import { HevyConfigError, HevyInvalidGrantError, HevyShapeError, requestHevyTokens } from './client.js';
 import { linkHevyAccount } from './connect.js';
 import { hevySyncIdle, pollHevy, syncHevy } from './sync.js';
@@ -173,4 +173,42 @@ test('un refresh en vuelo del enlace anterior no rompe ni alimenta al nuevo', as
   assert.deepEqual([conn.hevyUserId, conn.status], ['h-race-new', 'active']);
   assert.equal(await hevyAccessToken(userId, 'h-race-new'), fresh.access_token);
   await assert.rejects(hevyAccessToken(userId, 'h-race-old'), HevyNotConnectedError);
+});
+
+test('un page_count inflado no hace iterar: una página vacía es el final de cada listado', async () => {
+  fake.state.inflatedPageCount = 5_000;
+  const calls = fake.calls.length;
+  const userId = await linked('inflated-sub', 'h-inflated', (id) => [1, 2, 3].forEach((i) => fake.putWorkout(id, makeWorkout(`in${i}`, now - i * DAY))));
+  await syncHevy(userId);
+  fake.state.inflatedPageCount = null;
+
+  const conn = getHevyConnection(userId)!;
+  assert.deepEqual([conn.workoutsPage, conn.measurementsPage, conn.eventsPage], [null, null, null]);
+  assert.equal(workoutsOf(userId).length, 3);
+  const listings = fake.calls.slice(calls).filter((call) => /\/v1\/(workouts|workouts\/events|routines|body_measurements)\?/.test(call));
+  assert.ok(listings.length <= 8, `${listings.length} páginas pedidas`);
+  assert.ok(listings.every((call) => /page=[12]&/.test(call)));
+});
+
+test('eventos que no caben en una pasada siguen en la siguiente sin mover el watermark hasta acabar', async () => {
+  const userId = await linked('overflow-sub', 'h-overflow');
+  const watermark = getHevyConnection(userId)!.eventsWatermark!;
+  const total = HEVY_LIST_MAX_PAGES * HEVY_PAGE_SIZE + 5;
+  Array.from({ length: total }, (_, i) => fake.putWorkout('h-overflow', makeWorkout(`ov${i}`, now - DAY, { updatedMs: Date.now() + i })));
+  const routineCalls = fake.count('GET /api.hevyapp.com/v1/routines');
+
+  await syncHevy(userId);
+  const midway = getHevyConnection(userId)!;
+  assert.deepEqual(midway.eventsWatermark, watermark, 'el watermark espera al final del recorrido');
+  assert.equal(midway.eventsPage, HEVY_LIST_MAX_PAGES + 1);
+  assert.ok(midway.eventsWalkAt && midway.eventsWalkAt > watermark);
+  assert.equal(workoutsOf(userId).length, HEVY_LIST_MAX_PAGES * HEVY_PAGE_SIZE);
+  assert.deepEqual(listDueHevyConnections(Date.now(), HEVY_POLL).includes(userId), true, 'sigue en el siguiente tick');
+
+  await syncHevy(userId);
+  const done = getHevyConnection(userId)!;
+  assert.deepEqual([done.eventsPage, done.eventsWalkAt], [null, null]);
+  assert.deepEqual(done.eventsWatermark, midway.eventsWalkAt);
+  assert.equal(workoutsOf(userId).length, total);
+  assert.equal(fake.count('GET /api.hevyapp.com/v1/routines'), routineCalls, 'las rutinas no se releen en cada sondeo');
 });

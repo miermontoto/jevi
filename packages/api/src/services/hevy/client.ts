@@ -2,7 +2,7 @@
 // endpoint de tokens oauth y el adaptador que lleva los sobres dispares de cada endpoint ({workouts}, {events},
 // {data}, el entreno pelado…) a una forma común. la forma de cada objeto se valida donde se usa (sync)
 import { config } from '../../config.js';
-import { HEVY_API_URL, HEVY_BUDGET, HEVY_PAGE_SIZE, HEVY_REQUEST_TIMEOUT_MS, HEVY_TEMPLATE_PAGE_SIZE, HEVY_TOKEN_URL } from '../../constants.js';
+import { HEVY_API_URL, HEVY_BUDGET, HEVY_MAX_PAGE_COUNT, HEVY_PAGE_SIZE, HEVY_REQUEST_TIMEOUT_MS, HEVY_TEMPLATE_PAGE_SIZE, HEVY_TOKEN_URL } from '../../constants.js';
 import type { components, paths } from './openapi.js';
 
 type Schemas = components['schemas'];
@@ -177,8 +177,9 @@ export function createHevyApi(auth: HevyAuth, options: HevyCallOptions = {}) {
     const body = await get<Record<string, unknown>>(path, { page: n, pageSize: size, ...extra });
     if (!body) return { page: n, pageCount: 0, items: [] };
     const items = body[PAGED[path]];
-    if (!Array.isArray(items) || typeof body.page_count !== 'number') throw new HevyShapeError(`sobre desconocido en ${path}`);
-    return { page: n, pageCount: body.page_count, items: items as Item<P>[] };
+    const pageCount = body.page_count;
+    if (!Array.isArray(items) || !Number.isInteger(pageCount) || (pageCount as number) < 0) throw new HevyShapeError(`sobre desconocido en ${path}`);
+    return { page: n, pageCount: Math.min(pageCount as number, HEVY_MAX_PAGE_COUNT), items: items as Item<P>[] };
   }
 
   return {

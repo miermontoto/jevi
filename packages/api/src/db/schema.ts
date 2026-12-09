@@ -102,6 +102,11 @@ export const hevyConnection = sqliteTable('hevy_connection', {
   status: text('status', { enum: HEVY_CONNECTION_STATUSES }).notNull().default('active'),
   // inicio del último sondeo de eventos aplicado; null hasta acabar el backfill de las 12 semanas recientes
   eventsWatermark: integer('events_watermark', { mode: 'timestamp_ms' }),
+  // eventos que no cupieron en una pasada: siguiente página con el mismo since, y cuándo empezó ese recorrido (será
+  // el watermark al acabarlo)
+  eventsPage: integer('events_page'),
+  eventsWalkAt: integer('events_walk_at', { mode: 'timestamp_ms' }),
+  routinesSyncedAt: integer('routines_synced_at', { mode: 'timestamp_ms' }),
   // siguiente página del backfill perezoso del resto del historial; null = completo
   workoutsPage: integer('workouts_page'),
   measurementsPage: integer('measurements_page'),

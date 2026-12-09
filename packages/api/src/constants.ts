@@ -55,6 +55,14 @@ export const HEVY_TOKEN_SKEW_MS = 60_000;
 export const HEVY_BACKFILL_PRIORITY_MS = 12 * 7 * 24 * 60 * 60_000;
 export const HEVY_EVENTS_OVERLAP_MS = 10 * 60_000;
 export const HEVY_LAZY_PAGES_PER_SYNC = 30;
+// páginas de un listado que se aplica entero (eventos, rutinas, plantillas) y de una pasada entre todos: lo que no
+// quepa sigue en la siguiente
+export const HEVY_LIST_MAX_PAGES = 20;
+export const HEVY_PAGES_PER_RUN = 60;
+// tope a un page_count de hevy (100k entrenos): uno inflado no fija nada
+export const HEVY_MAX_PAGE_COUNT = 10_000;
+// las rutinas no tienen feed de cambios: se releen cada 6 h (y al conectar)
+export const HEVY_ROUTINES_REFRESH_MS = 6 * 3_600_000;
 // con más plantillas que esto por traer, se recorre su listado (100 por página) en vez de pedirlas una a una
 export const HEVY_TEMPLATE_LIST_THRESHOLD = 10;
 export const HEVY_POLL = {

@@ -84,6 +84,8 @@ export const touchHevyActivity = (userId: number, now: Date, throttleMs: number)
 
 export interface HevySyncState {
   eventsWatermark?: Date;
+  eventsPage?: number | null;
+  eventsWalkAt?: Date | null;
   workoutsPage?: number | null;
   measurementsPage?: number | null;
   lastSyncAt?: Date;
@@ -104,7 +106,7 @@ export interface HevyPollTiming {
   activeWindowMs: number;
 }
 
-// sondeo: activas con backfill pendiente (el prioritario o un tramo del perezoso) o cuyo último sync venció
+// sondeo: activas con algo pendiente (el backfill prioritario, un tramo del perezoso o de eventos) o cuyo último sync venció
 // (activeMs si hubo actividad en activeWindowMs, si no idleMs)
 export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWindowMs }: HevyPollTiming): number[] =>
   getDb()
@@ -116,6 +118,7 @@ export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWi
         or(
           isNull(hevyConnection.eventsWatermark),
           isNull(hevyConnection.lastSyncAt),
+          isNotNull(hevyConnection.eventsPage),
           isNotNull(hevyConnection.workoutsPage),
           isNotNull(hevyConnection.measurementsPage),
           sql`${hevyConnection.lastSyncAt} <= ${now} - case when ${hevyConnection.lastActiveAt} > ${now - activeWindowMs} then ${activeMs} else ${idleMs} end`,
@@ -206,23 +209,31 @@ export interface HevyRoutineRow {
   payloadJson: string;
 }
 
-// el listado completo manda: entra lo que trae y se borra lo que ya no sale
-export const replaceHevyRoutines = (userId: number, hevyUserId: string, routines: HevyRoutineRow[]): void =>
+export interface HevyRoutineList {
+  routines: HevyRoutineRow[];
+  // el listado cupo entero: lo que ya no sale se borra (si no, solo entra lo traído)
+  complete: boolean;
+  syncedAt: Date;
+}
+
+export const saveHevyRoutines = (userId: number, hevyUserId: string, { routines, complete, syncedAt }: HevyRoutineList): void =>
   getDb().transaction((tx) => {
     assertLinked(userId, hevyUserId, tx);
-    const now = new Date();
     if (routines.length) {
       tx.insert(hevyRoutine)
-        .values(routines.map((routine) => ({ userId, ...routine, syncedAt: now })))
+        .values(routines.map((routine) => ({ userId, ...routine, syncedAt })))
         .onConflictDoUpdate({
           target: [hevyRoutine.userId, hevyRoutine.id],
-          set: { title: sql`excluded.title`, updatedAt: sql`excluded.updated_at`, payloadJson: sql`excluded.payload_json`, syncedAt: now },
+          set: { title: sql`excluded.title`, updatedAt: sql`excluded.updated_at`, payloadJson: sql`excluded.payload_json`, syncedAt },
         })
         .run();
     }
-    tx.delete(hevyRoutine)
-      .where(and(eq(hevyRoutine.userId, userId), notInArray(hevyRoutine.id, routines.map((routine) => routine.id))))
-      .run();
+    if (complete) {
+      tx.delete(hevyRoutine)
+        .where(and(eq(hevyRoutine.userId, userId), notInArray(hevyRoutine.id, routines.map((routine) => routine.id))))
+        .run();
+    }
+    tx.update(hevyConnection).set({ routinesSyncedAt: syncedAt }).where(eq(hevyConnection.userId, userId)).run();
   });
 
 export interface HevyTemplateRow {

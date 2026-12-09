@@ -120,7 +120,7 @@ export function hevyStatus(userId: number): HevyStatusResponse {
       status: conn.status,
       connectedAt: conn.connectedAt.getTime(),
       lastSyncAt: conn.lastSyncAt?.getTime() ?? null,
-      backfilling: !conn.eventsWatermark || conn.workoutsPage !== null || conn.measurementsPage !== null,
+      backfilling: !conn.eventsWatermark || conn.eventsPage !== null || conn.workoutsPage !== null || conn.measurementsPage !== null,
     },
   };
 }

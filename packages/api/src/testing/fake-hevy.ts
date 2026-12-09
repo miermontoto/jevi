@@ -58,11 +58,12 @@ export function makeWorkout(id: string, startMs: number, { updatedMs = startMs +
   };
 }
 
-const pageOf = <T>(c: Context, items: T[], max: number, key: string) => {
+// con `inflated`, hevy miente: anuncia ese page_count y sirve páginas vacías pasado el final
+const pageOf = <T>(inflated: number | null, c: Context, items: T[], max: number, key: string) => {
   const page = Number(c.req.query('page') ?? 1);
   const size = Number(c.req.query('pageSize') ?? MAX_PAGE_SIZE);
   if (!(size >= 1 && size <= max && page >= 1)) return c.json({ error: 'pageSize' }, 400);
-  const pageCount = Math.ceil(items.length / size);
+  const pageCount = inflated ?? Math.ceil(items.length / size);
   if (page > Math.max(1, pageCount)) return c.json({ error: 'not found' }, 404);
   return c.json({ page, page_count: pageCount, [key]: items.slice((page - 1) * size, page * size) });
 };
@@ -85,6 +86,7 @@ export function installFakeHevy() {
     clientSecret: null as string | null,
     // último formulario recibido en /api/token
     lastTokenForm: null as URLSearchParams | null,
+    inflatedPageCount: null as number | null,
   };
 
   const issue = (user: string) => {
@@ -146,25 +148,25 @@ export function installFakeHevy() {
   });
   api.get('/workouts', (c) => {
     const items = [...c.get('user').workouts.values()].sort((a, b) => b.created_at!.localeCompare(a.created_at!));
-    return pageOf(c, items, MAX_PAGE_SIZE, 'workouts');
+    return pageOf(state.inflatedPageCount, c, items, MAX_PAGE_SIZE, 'workouts');
   });
   api.get('/workouts/events', (c) => {
     const since = Date.parse(c.req.query('since') ?? EPOCH);
     const items = c.get('user').events.filter((e) => e.at >= since).sort((a, b) => b.at - a.at).map(({ at: _at, ...event }) => event);
-    return pageOf(c, items, MAX_PAGE_SIZE, 'events');
+    return pageOf(state.inflatedPageCount, c, items, MAX_PAGE_SIZE, 'events');
   });
   api.get('/workouts/:id', async (c) => {
     if (state.workoutDelayMs) await new Promise((r) => setTimeout(r, state.workoutDelayMs));
     const workout = c.get('user').workouts.get(c.req.param('id'));
     return workout ? c.json(workout) : c.json({ error: 'not found' }, 404);
   });
-  api.get('/routines', (c) => pageOf(c, c.get('user').routines, MAX_PAGE_SIZE, 'routines'));
-  api.get('/exercise_templates', (c) => pageOf(c, [...BUILTIN_TEMPLATES, ...c.get('user').templates], MAX_TEMPLATE_PAGE_SIZE, 'exercise_templates'));
+  api.get('/routines', (c) => pageOf(state.inflatedPageCount, c, c.get('user').routines, MAX_PAGE_SIZE, 'routines'));
+  api.get('/exercise_templates', (c) => pageOf(state.inflatedPageCount, c, [...BUILTIN_TEMPLATES, ...c.get('user').templates], MAX_TEMPLATE_PAGE_SIZE, 'exercise_templates'));
   api.get('/exercise_templates/:id', (c) => {
     const template = [...BUILTIN_TEMPLATES, ...c.get('user').templates].find((t) => t.id === c.req.param('id'));
     return template ? c.json(template) : c.json({ error: 'not found' }, 404);
   });
-  api.get('/body_measurements', (c) => pageOf(c, [...c.get('user').measurements].sort((a, b) => b.date.localeCompare(a.date)), MAX_PAGE_SIZE, 'body_measurements'));
+  api.get('/body_measurements', (c) => pageOf(state.inflatedPageCount, c, [...c.get('user').measurements].sort((a, b) => b.date.localeCompare(a.date)), MAX_PAGE_SIZE, 'body_measurements'));
   app.route('/api.hevyapp.com/v1', api);
 
   const realFetch = globalThis.fetch;

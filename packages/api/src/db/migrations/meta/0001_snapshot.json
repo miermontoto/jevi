@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "77090554-a7f8-4490-86ea-b6fd177efd11",
+  "id": "e4bf1157-c607-42dc-b99a-6dfe3b2db447",
   "prevId": "cb66c260-8431-4394-bbbc-fa13335db411",
   "tables": {
     "audit_log": {
@@ -346,6 +346,27 @@
         },
         "events_watermark": {
           "name": "events_watermark",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "events_page": {
+          "name": "events_page",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "events_walk_at": {
+          "name": "events_walk_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "routines_synced_at": {
+          "name": "routines_synced_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
