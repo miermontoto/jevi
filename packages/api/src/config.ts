@@ -1,7 +1,7 @@
 // configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
 // (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
 // process.env suelto.
-import { OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+import { HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
 
 // bytes de una clave aes-256-gcm de la secret box
 const SECRET_BOX_KEY_BYTES = 32;
@@ -23,6 +23,7 @@ export interface OidcConfig {
 export interface OAuthClientConfig {
   clientId: string;
   clientSecret: string;
+  redirectUri: string;
 }
 
 export interface SecretBoxConfig {
@@ -56,11 +57,13 @@ export const config = {
     if (!clientId || !clientSecret || !redirectUri) return null;
     return { issuer: baseUrl('OIDC_ISSUER') ?? OIDC_ISSUER_DEFAULT, clientId, clientSecret, redirectUri };
   },
-  /** app oauth de hevy (HEVY_CLIENT_ID + HEVY_CLIENT_SECRET); null si falta alguna */
+  /** app oauth de hevy (HEVY_CLIENT_ID + HEVY_CLIENT_SECRET, redirect explícito o derivado de PUBLIC_BASE_URL); null si falta algo */
   get hevy(): OAuthClientConfig | null {
     const clientId = text('HEVY_CLIENT_ID');
     const clientSecret = text('HEVY_CLIENT_SECRET');
-    return clientId && clientSecret ? { clientId, clientSecret } : null;
+    const origin = config.publicOrigin;
+    const redirectUri = text('HEVY_REDIRECT_URI') ?? (origin && `${origin}${HEVY_CALLBACK_PATH}`);
+    return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
   },
   /** claves de la secret box (tokens de hevy en reposo); null sin claves. el kid actual debe estar entre ellas */
   get secretBox(): SecretBoxConfig | null {

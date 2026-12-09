@@ -30,3 +30,10 @@ export const withdrawConsent = (userId: number, kind: ConsentKind): number =>
     .set({ withdrawnAt: new Date() })
     .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
     .run().changes;
+
+export const hasActiveConsent = (userId: number, kind: ConsentKind): boolean =>
+  getDb()
+    .select({ id: consents.id })
+    .from(consents)
+    .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
+    .get() !== undefined;

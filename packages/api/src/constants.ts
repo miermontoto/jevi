@@ -30,6 +30,48 @@ export const HEVY_REQUEST_TIMEOUT_MS = 15_000;
 export const HEVY_INTERACTIVE_WAIT_MS = 10_000;
 export const HEVY_PAGE_SIZE = 10;
 export const HEVY_TEMPLATE_PAGE_SIZE = 100;
+// fijados al crear la app oauth (el authorize no los lleva); se guardan con la conexión como constancia
+export const HEVY_SCOPES = 'read-workout read-routine modify-routine read-exercise read-body-measurement read-profile';
+// sin verificar en la documentación de hevy: ruta web de un entreno (el enlace "abrir en hevy")
+export const HEVY_WORKOUT_URL = 'https://hevy.com/workout/';
+
+// oauth: state atado a la sesión en una cookie __Host- corta; el callback vuelve a ajustes → hevy
+export const HEVY_STATE_COOKIE = '__Host-jevi_hevy_state';
+export const HEVY_STATE_TTL_S = 600;
+export const HEVY_CALLBACK_PATH = '/api/hevy/oauth/callback';
+export const HEVY_SETTINGS_PATH = '/settings/hevy';
+// margen antes de la caducidad del access token (1 h) para refrescarlo
+export const HEVY_TOKEN_SKEW_MS = 60_000;
+
+// sync: primero las 12 semanas recientes, luego el resto por páginas en cada sondeo. los eventos se piden desde el
+// watermark menos un solape; se sondea cada 30 min a quien usó jevi o entrenó en 7 días y a diario al resto. el
+// tick del sondeo lleva jitter para no caer en el mismo minuto que todos
+export const HEVY_BACKFILL_PRIORITY_MS = 12 * 7 * 24 * 60 * 60_000;
+export const HEVY_EVENTS_OVERLAP_MS = 10 * 60_000;
+export const HEVY_LAZY_PAGES_PER_SYNC = 30;
+// con más plantillas que esto por traer, se recorre su listado (100 por página) en vez de pedirlas una a una
+export const HEVY_TEMPLATE_LIST_THRESHOLD = 10;
+export const HEVY_POLL = {
+  tickMs: 5 * 60_000,
+  jitterMs: 2 * 60_000,
+  activeMs: 30 * 60_000,
+  idleMs: 24 * 60 * 60_000,
+  activeWindowMs: 7 * 24 * 60 * 60_000,
+  // la actividad se anota como mucho una vez por hora
+  touchMs: 60 * 60_000,
+} as const;
+export const HEVY_RECENT_WORKOUTS = 20;
+
+// webhook de la app oauth: hmac-sha256 del cuerpo crudo con el client secret; 200 en < 5 s o reintenta (1, 5 y 15
+// min), así que el mismo workoutId puede llegar varias veces
+export const HEVY_SIGNATURE_HEADER = 'hevy-signature';
+export const HEVY_SIGNATURE_PREFIX = 'sha256=';
+export const HEVY_WEBHOOK_MAX_BYTES = 16 * 1024;
+export const HEVY_WEBHOOK_DEDUPE_MS = 60 * 60_000;
+
+// sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
+export const DELETION_SUBJECT_USER_PREFIX = 'user:';
+export const DELETION_SUBJECT_ALL = 'all';
 
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
@@ -44,7 +86,7 @@ export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/']
 export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set(['/api/hevy/webhook']);
 export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
 
-export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others'] as const;
+export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others', 'hevy.connect', 'hevy.disconnect'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const API_ERRORS = {
@@ -53,6 +95,7 @@ export const API_ERRORS = {
   readonly: 'readonly_session',
   invalid: 'invalid_request',
   notFound: 'not_found',
+  badSignature: 'bad_signature',
 } as const;
 
-export const HTTP_STATUS = { noContent: 204, badRequest: 400, forbidden: 403, notFound: 404 } as const;
+export const HTTP_STATUS = { ok: 200, noContent: 204, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404 } as const;

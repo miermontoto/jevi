@@ -1,0 +1,331 @@
+// filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
+// sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
+import { and, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
+import { getDb } from '../db/connection.js';
+import { deletionLedger, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry, type HevyConnection } from '../db/schema.js';
+import { DELETION_SUBJECT_ALL, DELETION_SUBJECT_USER_PREFIX } from '../constants.js';
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+const HEVY_SCOPE: DeletionScope = 'hevy';
+const HEVY_SOURCE: WeightSource = 'hevy';
+
+// el titular ya no está enlazado a la cuenta de hevy con la que empezó la sync
+export class HevyUnlinkedError extends Error {}
+
+function assertLinked(userId: number, hevyUserId: string, tx: Tx): void {
+  const linked = tx
+    .select({ userId: hevyConnection.userId })
+    .from(hevyConnection)
+    .where(and(eq(hevyConnection.userId, userId), eq(hevyConnection.hevyUserId, hevyUserId)))
+    .get();
+  if (!linked) throw new HevyUnlinkedError(`el titular ${userId} ya no está enlazado a esa cuenta de hevy`);
+}
+
+export const getHevyConnection = (userId: number): HevyConnection | null =>
+  getDb().select().from(hevyConnection).where(eq(hevyConnection.userId, userId)).get() ?? null;
+
+// el webhook y el enlace resuelven al titular por su cuenta de hevy
+export const findHevyConnectionByHevyUser = (hevyUserId: string): HevyConnection | null =>
+  getDb().select().from(hevyConnection).where(eq(hevyConnection.hevyUserId, hevyUserId)).get() ?? null;
+
+export interface SealedHevyTokens {
+  accessEnc: string;
+  refreshEnc: string;
+  expiresAt: Date;
+}
+
+export interface HevyLink extends SealedHevyTokens {
+  hevyUserId: string;
+  username: string | null;
+  scopes: string;
+}
+
+// alta o reconexión de la misma cuenta (conserva el progreso de la sync); otra cuenta exige purgar antes
+export const saveHevyLink = (userId: number, link: HevyLink): HevyConnection =>
+  getDb()
+    .insert(hevyConnection)
+    .values({ userId, ...link, status: 'active', connectedAt: new Date() })
+    .onConflictDoUpdate({ target: hevyConnection.userId, set: { ...link, status: 'active' } })
+    .returning()
+    .get();
+
+// false si la conexión ya no existe (desconectada a mitad de un refresh)
+export const saveHevyTokens = (userId: number, hevyUserId: string, tokens: SealedHevyTokens): boolean =>
+  getDb()
+    .update(hevyConnection)
+    .set(tokens)
+    .where(and(eq(hevyConnection.userId, userId), eq(hevyConnection.hevyUserId, hevyUserId)))
+    .run().changes > 0;
+
+export const setHevyStatus = (userId: number, status: HevyConnectionStatus): void => {
+  getDb().update(hevyConnection).set({ status }).where(eq(hevyConnection.userId, userId)).run();
+};
+
+// a lo sumo una escritura por `throttleMs`
+export const touchHevyActivity = (userId: number, now: Date, throttleMs: number): void => {
+  getDb()
+    .update(hevyConnection)
+    .set({ lastActiveAt: now })
+    .where(
+      and(
+        eq(hevyConnection.userId, userId),
+        or(isNull(hevyConnection.lastActiveAt), lte(hevyConnection.lastActiveAt, new Date(now.getTime() - throttleMs))),
+      ),
+    )
+    .run();
+};
+
+export interface HevySyncState {
+  eventsWatermark?: Date;
+  workoutsPage?: number | null;
+  measurementsPage?: number | null;
+  lastSyncAt?: Date;
+}
+
+export const setHevySyncState = (userId: number, hevyUserId: string, state: HevySyncState): void => {
+  const changed = getDb()
+    .update(hevyConnection)
+    .set(state)
+    .where(and(eq(hevyConnection.userId, userId), eq(hevyConnection.hevyUserId, hevyUserId)))
+    .run().changes;
+  if (!changed) throw new HevyUnlinkedError(`el titular ${userId} ya no está enlazado a esa cuenta de hevy`);
+};
+
+export interface HevyPollTiming {
+  activeMs: number;
+  idleMs: number;
+  activeWindowMs: number;
+}
+
+// sondeo: activas con backfill pendiente (el prioritario o un tramo del perezoso) o cuyo último sync venció
+// (activeMs si hubo actividad en activeWindowMs, si no idleMs)
+export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWindowMs }: HevyPollTiming): number[] =>
+  getDb()
+    .select({ userId: hevyConnection.userId })
+    .from(hevyConnection)
+    .where(
+      and(
+        eq(hevyConnection.status, 'active'),
+        or(
+          isNull(hevyConnection.eventsWatermark),
+          isNull(hevyConnection.lastSyncAt),
+          isNotNull(hevyConnection.workoutsPage),
+          isNotNull(hevyConnection.measurementsPage),
+          sql`${hevyConnection.lastSyncAt} <= ${now} - case when ${hevyConnection.lastActiveAt} > ${now - activeWindowMs} then ${activeMs} else ${idleMs} end`,
+        ),
+      ),
+    )
+    .all()
+    .map((row) => row.userId);
+
+export interface HevyWorkoutRow {
+  id: string;
+  title: string;
+  startTime: Date;
+  endTime: Date;
+  updatedAt: Date;
+  payloadJson: string;
+  inputHash: string;
+}
+
+export interface HevyTombstone {
+  id: string;
+  deletedAt: Date;
+}
+
+export interface HevyWorkoutBatch {
+  upserts: HevyWorkoutRow[];
+  tombstones: HevyTombstone[];
+  timeZone: string;
+  // estado de sync que entra con el lote (o nada entra)
+  state?: HevySyncState;
+}
+
+// entrenos y lápidas con last write wins (updated_at contra deleted_at); marca viejas las semanas iso tocadas, la de
+// antes y la de después de un cambio de fecha. devuelve cuántos cambiaron
+export const applyHevyWorkouts = (userId: number, hevyUserId: string, batch: HevyWorkoutBatch): number =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    const now = new Date();
+    const ids = [...batch.upserts, ...batch.tombstones].map((item) => item.id);
+    const current = new Map(
+      (ids.length
+        ? tx
+            .select({ id: hevyWorkout.id, updatedAt: hevyWorkout.updatedAt, deletedAt: hevyWorkout.deletedAt, startTime: hevyWorkout.startTime, inputHash: hevyWorkout.inputHash })
+            .from(hevyWorkout)
+            .where(and(eq(hevyWorkout.userId, userId), inArray(hevyWorkout.id, ids)))
+            .all()
+        : []
+      ).map((row) => [row.id, row]),
+    );
+    const weeks = new Set<string>();
+    const touch = (start: Date | null | undefined) => start && weeks.add(isoWeekStart(start.getTime(), batch.timeZone));
+    const target = [hevyWorkout.userId, hevyWorkout.id];
+
+    const upserted = batch.upserts.filter((row) => {
+      const cur = current.get(row.id);
+      if (cur && (cur.deletedAt ? cur.deletedAt >= row.updatedAt : cur.updatedAt > row.updatedAt || cur.inputHash === row.inputHash)) return false;
+      const values = { ...row, deletedAt: null, syncedAt: now };
+      tx.insert(hevyWorkout).values({ userId, ...values }).onConflictDoUpdate({ target, set: values }).run();
+      touch(cur?.startTime);
+      touch(row.startTime);
+      current.set(row.id, { ...row, deletedAt: null });
+      return true;
+    });
+    const buried = batch.tombstones.filter(({ id, deletedAt }) => {
+      const cur = current.get(id);
+      if (cur && (cur.deletedAt || cur.updatedAt > deletedAt)) return false;
+      const values = { title: null, startTime: null, endTime: null, payloadJson: null, inputHash: null, updatedAt: deletedAt, deletedAt, syncedAt: now };
+      tx.insert(hevyWorkout).values({ userId, id, ...values }).onConflictDoUpdate({ target, set: values }).run();
+      touch(cur?.startTime);
+      current.set(id, { id, updatedAt: deletedAt, deletedAt, startTime: null, inputHash: null });
+      return true;
+    });
+
+    if (weeks.size) {
+      tx.insert(hevyStaleWeek)
+        .values([...weeks].map((weekStart) => ({ userId, weekStart, markedAt: now })))
+        .onConflictDoUpdate({ target: [hevyStaleWeek.userId, hevyStaleWeek.weekStart], set: { markedAt: now } })
+        .run();
+    }
+    if (batch.state) tx.update(hevyConnection).set(batch.state).where(eq(hevyConnection.userId, userId)).run();
+    return upserted.length + buried.length;
+  });
+
+export interface HevyRoutineRow {
+  id: string;
+  title: string;
+  updatedAt: Date | null;
+  payloadJson: string;
+}
+
+// el listado completo manda: entra lo que trae y se borra lo que ya no sale
+export const replaceHevyRoutines = (userId: number, hevyUserId: string, routines: HevyRoutineRow[]): void =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    const now = new Date();
+    if (routines.length) {
+      tx.insert(hevyRoutine)
+        .values(routines.map((routine) => ({ userId, ...routine, syncedAt: now })))
+        .onConflictDoUpdate({
+          target: [hevyRoutine.userId, hevyRoutine.id],
+          set: { title: sql`excluded.title`, updatedAt: sql`excluded.updated_at`, payloadJson: sql`excluded.payload_json`, syncedAt: now },
+        })
+        .run();
+    }
+    tx.delete(hevyRoutine)
+      .where(and(eq(hevyRoutine.userId, userId), notInArray(hevyRoutine.id, routines.map((routine) => routine.id))))
+      .run();
+  });
+
+export interface HevyTemplateRow {
+  id: string;
+  title: string;
+  type: string;
+  primaryMuscleGroup: string;
+  secondaryMuscleGroups: string[];
+  equipment: string | null;
+  isCustom: boolean;
+}
+
+export const upsertHevyTemplates = (userId: number, hevyUserId: string, templates: HevyTemplateRow[]): void =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    if (!templates.length) return;
+    tx.insert(hevyTemplate)
+      .values(templates.map((template) => ({ userId, ...template, syncedAt: new Date() })))
+      .onConflictDoUpdate({
+        target: [hevyTemplate.userId, hevyTemplate.id],
+        set: {
+          title: sql`excluded.title`,
+          type: sql`excluded.type`,
+          primaryMuscleGroup: sql`excluded.primary_muscle_group`,
+          secondaryMuscleGroups: sql`excluded.secondary_muscle_groups`,
+          equipment: sql`excluded.equipment`,
+          isCustom: sql`excluded.is_custom`,
+          syncedAt: sql`excluded.synced_at`,
+        },
+      })
+      .run();
+  });
+
+// plantillas que referencian los entrenos sincronizados desde `since` (todos con null) o las rutinas y que aún no
+// están: una sync cortada a medias las recupera en la siguiente, que mira desde el último sync completo
+export const missingHevyTemplateIds = (userId: number, since: Date | null): string[] =>
+  getDb()
+    .all<{ id: string }>(
+      sql`select id from (
+        select json_extract(e.value, '$.exercise_template_id') as id
+          from ${hevyWorkout}, json_each(${hevyWorkout.payloadJson}, '$.exercises') e
+          where ${hevyWorkout.userId} = ${userId} and ${hevyWorkout.syncedAt} >= ${since?.getTime() ?? 0}
+        union
+        select json_extract(e.value, '$.exercise_template_id')
+          from ${hevyRoutine}, json_each(${hevyRoutine.payloadJson}, '$.exercises') e
+          where ${hevyRoutine.userId} = ${userId}
+      ) where id is not null and id not in (select ${hevyTemplate.id} from ${hevyTemplate} where ${hevyTemplate.userId} = ${userId})`,
+    )
+    .map((row) => row.id);
+
+export interface HevyWeightRow {
+  localDate: string;
+  kg: number;
+  fatPct: number | null;
+}
+
+export const upsertHevyWeights = (userId: number, hevyUserId: string, weights: HevyWeightRow[], state?: HevySyncState): void =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    const now = new Date();
+    if (weights.length) {
+      tx.insert(weightEntry)
+        .values(weights.map((weight) => ({ userId, ...weight, source: HEVY_SOURCE, hevyDerived: true, updatedAt: now })))
+        .onConflictDoUpdate({
+          target: [weightEntry.userId, weightEntry.localDate, weightEntry.source],
+          set: { kg: sql`excluded.kg`, fatPct: sql`excluded.fat_pct`, updatedAt: now },
+        })
+        .run();
+    }
+    if (state) tx.update(hevyConnection).set(state).where(eq(hevyConnection.userId, userId)).run();
+  });
+
+export const listHevyWorkouts = (userId: number, limit: number) =>
+  getDb()
+    .select({ id: hevyWorkout.id, title: hevyWorkout.title, startTime: hevyWorkout.startTime, endTime: hevyWorkout.endTime, payloadJson: hevyWorkout.payloadJson })
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), isNull(hevyWorkout.deletedAt)))
+    .orderBy(desc(hevyWorkout.startTime))
+    .limit(limit)
+    .all();
+
+// toda fila sacada de hevy del titular, conexión y tokens incluidos, y su apunte en el ledger de borrados (que se
+// re-aplica tras restaurar un backup). devuelve las filas borradas
+export const purgeHevyData = (userId: number): number =>
+  getDb().transaction((tx) => {
+    const removed = [
+      tx.delete(hevyWorkout).where(eq(hevyWorkout.userId, userId)).run(),
+      tx.delete(hevyRoutine).where(eq(hevyRoutine.userId, userId)).run(),
+      tx.delete(hevyTemplate).where(eq(hevyTemplate.userId, userId)).run(),
+      tx.delete(hevyStaleWeek).where(eq(hevyStaleWeek.userId, userId)).run(),
+      tx.delete(weightEntry).where(and(eq(weightEntry.userId, userId), eq(weightEntry.hevyDerived, true))).run(),
+      tx.delete(hevyConnection).where(eq(hevyConnection.userId, userId)).run(),
+    ].reduce((sum, result) => sum + result.changes, 0);
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at: new Date() }).run();
+    return removed;
+  });
+
+// purge-hevy --all: fin del acceso de la app a hevy, toda fila de hevy de todos los titulares
+export const purgeAllHevyData = (): number =>
+  getDb().transaction((tx) => {
+    const removed = [
+      tx.delete(hevyWorkout).run(),
+      tx.delete(hevyRoutine).run(),
+      tx.delete(hevyTemplate).run(),
+      tx.delete(hevyStaleWeek).run(),
+      tx.delete(weightEntry).where(eq(weightEntry.hevyDerived, true)).run(),
+      tx.delete(hevyConnection).run(),
+    ].reduce((sum, result) => sum + result.changes, 0);
+    tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at: new Date() }).run();
+    return removed;
+  });
