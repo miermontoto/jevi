@@ -59,8 +59,13 @@ export const saveHevyTokens = (userId: number, hevyUserId: string, tokens: Seale
     .where(and(eq(hevyConnection.userId, userId), eq(hevyConnection.hevyUserId, hevyUserId)))
     .run().changes > 0;
 
-export const setHevyStatus = (userId: number, status: HevyConnectionStatus): void => {
-  getDb().update(hevyConnection).set({ status }).where(eq(hevyConnection.userId, userId)).run();
+// solo ese enlace: lo que descubra una sync del enlace anterior no toca el actual
+export const setHevyStatus = (userId: number, hevyUserId: string, status: HevyConnectionStatus): void => {
+  getDb()
+    .update(hevyConnection)
+    .set({ status })
+    .where(and(eq(hevyConnection.userId, userId), eq(hevyConnection.hevyUserId, hevyUserId)))
+    .run();
 };
 
 // a lo sumo una escritura por `throttleMs`

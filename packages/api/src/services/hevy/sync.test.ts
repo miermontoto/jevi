@@ -6,14 +6,14 @@ import type { JobContext } from '@platform/observability';
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry } from '../../db/schema.js';
-import { getHevyConnection } from '../../queries/hevy.js';
+import { getHevyConnection, saveHevyLink } from '../../queries/hevy.js';
 import { hevyTestEnv, testUser } from '../../testing/hevy-env.js';
 import { makeWorkout } from '../../testing/fake-hevy.js';
 import { HEVY_BACKFILL_PRIORITY_MS, HEVY_EVENTS_OVERLAP_MS } from '../../constants.js';
-import { HevyConfigError, HevyInvalidGrantError, HevyShapeError } from './client.js';
+import { HevyConfigError, HevyInvalidGrantError, HevyShapeError, requestHevyTokens } from './client.js';
 import { linkHevyAccount } from './connect.js';
 import { hevySyncIdle, pollHevy, syncHevy } from './sync.js';
-import { hevyAccessToken, hevyApiFor } from './tokens.js';
+import { hevyAccessToken, hevyApiFor, HevyNotConnectedError, sealHevyTokens } from './tokens.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-sync-');
 after(cleanup);
@@ -115,14 +115,14 @@ test('refresh bajo mutex: llamadas concurrentes con el token caducado refrescan 
 
   // caducado en local: refresca la primera llamada y las demás esperan ese mismo refresh
   expireLocally(userId);
-  const api = hevyApiFor(userId);
+  const api = hevyApiFor(userId, 'h-refresh');
   await Promise.all(Array.from({ length: 6 }, () => api.workouts(1)));
   assert.equal(fake.state.refreshCalls - refreshes, 1);
   assert.notEqual(getHevyConnection(userId)!.refreshEnc, before);
 
   // rechazado en hevy (401) con el local aún vigente: un refresh para todas y reintento
   fake.expireAccessTokens();
-  await Promise.all(Array.from({ length: 6 }, () => hevyApiFor(userId).workouts(1)));
+  await Promise.all(Array.from({ length: 6 }, () => hevyApiFor(userId, 'h-refresh').workouts(1)));
   assert.equal(fake.state.refreshCalls - refreshes, 2);
   fake.state.tokenDelayMs = 0;
 });
@@ -131,7 +131,7 @@ test('invalid_grant deja la conexión rota y la sync no vuelve a llamar a hevy',
   const userId = await linked('broken-sub', 'h-broken');
   fake.revokeRefreshTokens();
   expireLocally(userId);
-  await assert.rejects(hevyAccessToken(userId), HevyInvalidGrantError);
+  await assert.rejects(hevyAccessToken(userId, 'h-broken'), HevyInvalidGrantError);
   assert.equal(getHevyConnection(userId)!.status, 'broken');
   const calls = fake.calls.length;
   await syncHevy(userId);
@@ -152,4 +152,25 @@ test('un secreto de cliente rechazado no rompe conexiones: el tick se corta con 
   assert.ok(failures[0] instanceof HevyConfigError);
   assert.equal(fake.count('POST /hevy.com/api/token') - tokenCalls, 1, 'el primer rechazo corta el tick');
   assert.deepEqual([getHevyConnection(first)!.status, getHevyConnection(second)!.status], ['active', 'active']);
+});
+
+test('un refresh en vuelo del enlace anterior no rompe ni alimenta al nuevo', async () => {
+  const userId = await linked('race-sub', 'h-race-old');
+  fake.addUser('h-race-new');
+  fake.revokeRefreshTokens();
+  const fresh = await requestHevyTokens({ grant_type: 'authorization_code', code: fake.code('h-race-new') });
+  expireLocally(userId);
+  fake.state.tokenDelayMs = 50;
+  const oldRefresh = hevyAccessToken(userId, 'h-race-old');
+
+  // mientras el refresh viejo espera a hevy, el titular se re-enlaza a otra cuenta
+  saveHevyLink(userId, { hevyUserId: 'h-race-new', username: null, scopes: '', ...sealHevyTokens(userId, fresh) });
+  assert.equal(await hevyAccessToken(userId, 'h-race-new'), fresh.access_token);
+  await assert.rejects(oldRefresh, HevyInvalidGrantError);
+  fake.state.tokenDelayMs = 0;
+
+  const conn = getHevyConnection(userId)!;
+  assert.deepEqual([conn.hevyUserId, conn.status], ['h-race-new', 'active']);
+  assert.equal(await hevyAccessToken(userId, 'h-race-new'), fresh.access_token);
+  await assert.rejects(hevyAccessToken(userId, 'h-race-old'), HevyNotConnectedError);
 });

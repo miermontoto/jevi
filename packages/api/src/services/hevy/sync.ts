@@ -184,65 +184,70 @@ async function pollEvents(run: SyncRun, watermark: Date): Promise<void> {
   });
 }
 
-const startRun = (conn: HevyConnection): SyncRun => ({
-  userId: conn.userId,
-  hevyUserId: conn.hevyUserId,
-  api: hevyApiFor(conn.userId),
-  timeZone: getUser(conn.userId)?.timezone ?? DEFAULT_TIMEZONE,
-  startedAt: new Date(),
-});
+// una pasada sobre la conexión activa del titular (nada si no la hay). un 401 que sobrevive al refresh rompe ese
+// enlace, y solo ese: si entretanto el titular se re-enlazó, el nuevo sigue intacto
+async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection) => Promise<void>): Promise<void> {
+  const conn = getHevyConnection(userId);
+  if (conn?.status !== 'active') return;
+  const run: SyncRun = {
+    userId,
+    hevyUserId: conn.hevyUserId,
+    api: hevyApiFor(userId, conn.hevyUserId),
+    timeZone: getUser(userId)?.timezone ?? DEFAULT_TIMEZONE,
+    startedAt: new Date(),
+  };
+  try {
+    await task(run, conn);
+  } catch (err) {
+    if (!(err instanceof HevyHttpError && err.status === HTTP_STATUS.unauthorized)) throw err;
+    setHevyStatus(userId, conn.hevyUserId, 'broken');
+    log.warn(`hevy rechaza los tokens del titular ${userId}: conexión rota hasta reconectar`);
+  }
+}
 
 /** una pasada completa: backfill prioritario si falta, si no sondeo de eventos; y en ambos casos rutinas, pesos
  * recientes, un tramo del backfill perezoso y las plantillas que falten */
-export async function syncHevy(userId: number): Promise<void> {
-  const conn = getHevyConnection(userId);
-  if (conn?.status !== 'active') return;
-  const run = startRun(conn);
-  const lazy = (_oldest: number, fetched: number) => fetched >= HEVY_LAZY_PAGES_PER_SYNC;
-  const state: HevySyncState = {};
-  if (!conn.eventsWatermark) {
-    const cutoff = run.startedAt.getTime() - HEVY_BACKFILL_PRIORITY_MS;
-    const recent = (oldest: number) => oldest < cutoff;
-    await pageThrough(workoutPager(run), conn.workoutsPage ?? 1, recent);
-    await pageThrough(measurementPager(run, true), conn.measurementsPage ?? 1, recent);
-    state.eventsWatermark = run.startedAt;
-  } else {
-    await pollEvents(run, conn.eventsWatermark);
-    await pageThrough(measurementPager(run, false), 1, () => true);
-    if (conn.workoutsPage) await pageThrough(workoutPager(run), conn.workoutsPage, lazy);
-    if (conn.measurementsPage) await pageThrough(measurementPager(run, true), conn.measurementsPage, lazy);
-  }
-  await syncRoutines(run);
-  await fillTemplates(run, conn.eventsWatermark ? conn.lastSyncAt : null);
-  setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
-}
+export const syncHevy = (userId: number): Promise<void> =>
+  withRun(userId, async (run, conn) => {
+    const lazy = (_oldest: number, fetched: number) => fetched >= HEVY_LAZY_PAGES_PER_SYNC;
+    const state: HevySyncState = {};
+    if (!conn.eventsWatermark) {
+      const cutoff = run.startedAt.getTime() - HEVY_BACKFILL_PRIORITY_MS;
+      const recent = (oldest: number) => oldest < cutoff;
+      await pageThrough(workoutPager(run), conn.workoutsPage ?? 1, recent);
+      await pageThrough(measurementPager(run, true), conn.measurementsPage ?? 1, recent);
+      state.eventsWatermark = run.startedAt;
+    } else {
+      await pollEvents(run, conn.eventsWatermark);
+      await pageThrough(measurementPager(run, false), 1, () => true);
+      if (conn.workoutsPage) await pageThrough(workoutPager(run), conn.workoutsPage, lazy);
+      if (conn.measurementsPage) await pageThrough(measurementPager(run, true), conn.measurementsPage, lazy);
+    }
+    await syncRoutines(run);
+    await fillTemplates(run, conn.eventsWatermark ? conn.lastSyncAt : null);
+    setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
+  });
 
 /** un entreno concreto (webhook workout.created); sin backfill hecho, ya lo traerá él */
-export async function syncHevyWorkout(userId: number, workoutId: string): Promise<void> {
-  const conn = getHevyConnection(userId);
-  if (conn?.status !== 'active' || !conn.eventsWatermark) return;
-  const run = startRun(conn);
-  const workout = await run.api.workout(workoutId);
-  if (!workout) return;
-  applyHevyWorkouts(userId, run.hevyUserId, { upserts: parseAll(workoutSchema, [workout], 'entreno').map(workoutRow), tombstones: [], timeZone: run.timeZone });
-  await fillTemplates(run, run.startedAt);
-}
+export const syncHevyWorkout = (userId: number, workoutId: string): Promise<void> =>
+  withRun(userId, async (run, conn) => {
+    if (!conn.eventsWatermark) return;
+    const workout = await run.api.workout(workoutId);
+    if (!workout) return;
+    applyHevyWorkouts(userId, run.hevyUserId, { upserts: parseAll(workoutSchema, [workout], 'entreno').map(workoutRow), tombstones: [], timeZone: run.timeZone });
+    await fillTemplates(run, run.startedAt);
+  });
 
 // ---------- cola por titular ----------
 const chains = new Map<number, Promise<void>>();
 const queued = new Set<string>();
 
-// errores esperados: conexión rota o desconectada a mitad (nada que reintentar); un 401 tras renovar la rompe
-async function settle(userId: number, task: () => Promise<void>): Promise<void> {
+// errores esperados: conexión rota o desconectada a mitad, nada que reintentar; el resto se relanza
+async function settle(task: () => Promise<void>): Promise<void> {
   try {
     await task();
   } catch (err) {
     if (err instanceof HevyInvalidGrantError || err instanceof HevyUnlinkedError || err instanceof HevyNotConnectedError) return;
-    if (err instanceof HevyHttpError && err.status === HTTP_STATUS.unauthorized) {
-      setHevyStatus(userId, 'broken');
-      log.warn(`hevy rechaza los tokens del titular ${userId}: conexión rota hasta reconectar`);
-      return;
-    }
     throw err;
   }
 }
@@ -266,7 +271,7 @@ export function enqueueHevySync(userId: number, key: string, task: () => Promise
       `hevy sync ${key.split(':')[0]}`,
       () => {
         queued.delete(id);
-        return settle(userId, task);
+        return settle(task);
       },
       { attrs: { 'user.id': userId } },
     ).then(() => undefined),
@@ -287,7 +292,7 @@ export async function pollHevy(job: JobContext): Promise<void> {
   job.span.setAttribute('hevy.due', due.length);
   for (const userId of due) {
     try {
-      await serialized(userId, () => settle(userId, () => syncHevy(userId)));
+      await serialized(userId, () => settle(() => syncHevy(userId)));
     } catch (err) {
       job.fail(err);
       log.error(`sync de hevy del titular ${userId} fallida:`, err);

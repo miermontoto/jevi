@@ -1,7 +1,8 @@
 // tokens oauth de hevy por titular: sellados en reposo con la secret box (aad = columna + titular: un texto cifrado
 // no sirve en otra fila) y renovados bajo un mutex por conexión: la primera llamada que ve el access token caducado
 // (o rechazado) refresca y las demás esperan ese mismo refresh. el refresh token rota y vale una vez, así que el
-// nuevo se guarda antes de usar el access token; invalid_grant deja la conexión rota hasta reconectar
+// nuevo se guarda antes de usar el access token; invalid_grant deja la conexión rota hasta reconectar. todo va por
+// enlace (titular + cuenta de hevy): un refresh en vuelo de un enlace anterior no alimenta ni rompe el nuevo
 import { createSecretBox, type SecretBox } from '@platform/auth';
 import { createLogger } from '@platform/observability';
 import { config } from '../../config.js';
@@ -48,8 +49,8 @@ export const sealHevyTokens = (userId: number, tokens: HevyTokens): SealedHevyTo
   };
 };
 
-// refresh en curso por titular: el mutex de la conexión
-const refreshing = new Map<number, Promise<string>>();
+// refresh en curso por enlace (`titular:cuenta de hevy`): el mutex de la conexión
+const refreshing = new Map<string, Promise<string>>();
 
 async function refreshHevyTokens(userId: number, hevyUserId: string, refreshEnc: string): Promise<string> {
   try {
@@ -58,26 +59,27 @@ async function refreshHevyTokens(userId: number, hevyUserId: string, refreshEnc:
     return tokens.access_token;
   } catch (err) {
     if (err instanceof HevyInvalidGrantError) {
-      setHevyStatus(userId, 'broken');
+      setHevyStatus(userId, hevyUserId, 'broken');
       log.warn(`hevy rechazó el refresh token del titular ${userId}: conexión rota hasta reconectar`);
     }
     throw err;
   }
 }
 
-/** access token vigente del titular; `rejected` (el que acaba de dar 401) fuerza el refresh si sigue guardado */
-export async function hevyAccessToken(userId: number, rejected?: string): Promise<string> {
+/** access token vigente del enlace; `rejected` (el que acaba de dar 401) fuerza el refresh si sigue guardado */
+export async function hevyAccessToken(userId: number, hevyUserId: string, rejected?: string): Promise<string> {
   const box = requireBox();
   const conn = getHevyConnection(userId);
-  if (!conn || conn.status !== 'active') throw new HevyNotConnectedError(`el titular ${userId} no tiene hevy conectado`);
+  if (conn?.status !== 'active' || conn.hevyUserId !== hevyUserId) throw new HevyNotConnectedError(`el titular ${userId} ya no tiene ese enlace de hevy activo`);
   const current = box.open(conn.accessEnc, aad(ACCESS_AAD, userId));
   if (rejected ? current !== rejected : conn.expiresAt.getTime() - HEVY_TOKEN_SKEW_MS > Date.now()) return current;
-  const inFlight = refreshing.get(userId);
+  const key = `${userId}:${hevyUserId}`;
+  const inFlight = refreshing.get(key);
   if (inFlight) return inFlight;
-  const pending = refreshHevyTokens(userId, conn.hevyUserId, conn.refreshEnc).finally(() => refreshing.delete(userId));
-  refreshing.set(userId, pending);
+  const pending = refreshHevyTokens(userId, hevyUserId, conn.refreshEnc).finally(() => refreshing.delete(key));
+  refreshing.set(key, pending);
   return pending;
 }
 
-export const hevyApiFor = (userId: number): HevyApi =>
-  createHevyApi({ token: () => hevyAccessToken(userId), renew: (rejected) => hevyAccessToken(userId, rejected) });
+export const hevyApiFor = (userId: number, hevyUserId: string): HevyApi =>
+  createHevyApi({ token: () => hevyAccessToken(userId, hevyUserId), renew: (rejected) => hevyAccessToken(userId, hevyUserId, rejected) });
