@@ -41,7 +41,7 @@ export const HEVY_CONNECTION_STATUSES = ['active', 'broken'] as const;
 export type HevyConnectionStatus = (typeof HEVY_CONNECTION_STATUSES)[number];
 
 // motivos con los que el callback oauth de hevy vuelve a ajustes (?error=); ?connected marca el éxito
-export const HEVY_CONNECT_ERRORS = ['unconfigured', 'readonly', 'consent', 'denied', 'state', 'session', 'exchange', 'linked_elsewhere'] as const;
+export const HEVY_CONNECT_ERRORS = ['unconfigured', 'readonly', 'consent', 'denied', 'state', 'session', 'exchange', 'linked_elsewhere', 'rate_limited'] as const;
 export type HevyConnectError = (typeof HEVY_CONNECT_ERRORS)[number];
 export const HEVY_ERROR_PARAM = 'error';
 export const HEVY_CONNECTED_PARAM = 'connected';

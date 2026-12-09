@@ -38,6 +38,7 @@ const BEARER = 'Bearer ';
 const JSON_TYPE = 'application/json';
 const FORM_TYPE = 'application/x-www-form-urlencoded';
 const INVALID_GRANT = 'invalid_grant';
+const AUTHORIZATION_CODE = 'authorization_code';
 const HTTP = { unauthorized: 401, notFound: 404, tooMany: 429, serverError: 500 } as const;
 
 export class HevyHttpError extends Error {
@@ -121,8 +122,9 @@ export interface HevyTokens {
 const isTokens = (body: Partial<HevyTokens> | null): body is HevyTokens =>
   typeof body?.access_token === 'string' && typeof body.refresh_token === 'string' && typeof body.expires_in === 'number';
 
-// POST /api/token de hevy (form, cliente confidencial): authorization_code o refresh_token. los refresh tokens
-// rotan y valen una vez: el llamador guarda el nuevo antes de usar el access token
+// POST /api/token de hevy (form, cliente confidencial): authorization_code (con su redirect_uri, rfc 6749 §4.1.3:
+// la doc de hevy no lo pide ni lo prohíbe) o refresh_token. los refresh tokens rotan y valen una vez: el llamador
+// guarda el nuevo antes de usar el access token
 export async function requestHevyTokens(grant: Record<string, string>, options: HevyCallOptions = {}): Promise<HevyTokens> {
   const client = config.hevy;
   if (!client) throw new Error('hevy sin configurar');
@@ -131,7 +133,12 @@ export async function requestHevyTokens(grant: Record<string, string>, options: 
     {
       method: 'POST',
       headers: { 'content-type': FORM_TYPE, accept: JSON_TYPE },
-      body: new URLSearchParams({ ...grant, client_id: client.clientId, client_secret: client.clientSecret }),
+      body: new URLSearchParams({
+        ...grant,
+        ...(grant.grant_type === AUTHORIZATION_CODE ? { redirect_uri: client.redirectUri } : {}),
+        client_id: client.clientId,
+        client_secret: client.clientSecret,
+      }),
     },
     options,
   );

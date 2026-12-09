@@ -38,6 +38,12 @@ export const HEVY_WORKOUT_URL = 'https://hevy.com/workout/';
 // oauth: state atado a la sesión en una cookie __Host- corta; el callback vuelve a ajustes → hevy
 export const HEVY_STATE_COOKIE = '__Host-jevi_hevy_state';
 export const HEVY_STATE_TTL_S = 600;
+// intentos de conexión pendientes en memoria a la vez (el tope por titular ya los limita)
+export const HEVY_STATE_MAX_PENDING = 1_000;
+// start y callback por titular: cada callback cuesta una llamada al endpoint de tokens
+export const HEVY_CONNECT_LIMIT = { max: 5, windowMs: 10 * 60_000 } as const;
+// forma conservadora de un code oauth (vschar sin espacios ni comillas): lo demás no llega a hevy
+export const HEVY_CODE_PATTERN = /^[A-Za-z0-9._~+/=-]{1,512}$/;
 export const HEVY_CALLBACK_PATH = '/api/hevy/oauth/callback';
 export const HEVY_SETTINGS_PATH = '/settings/hevy';
 // margen antes de la caducidad del access token (1 h) para refrescarlo
@@ -85,6 +91,9 @@ export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/']
 // escrituras de máquinas (webhook firmado, daemon del runner): sin navegador no hay Sec-Fetch-Site
 export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set(['/api/hevy/webhook']);
 export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
+
+// claves vivas por limitador de ventana (rate-limit.ts)
+export const RATE_LIMIT_MAX_KEYS = 10_000;
 
 export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others', 'hevy.connect', 'hevy.disconnect'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

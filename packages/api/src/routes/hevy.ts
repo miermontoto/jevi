@@ -1,7 +1,9 @@
 // conexión con hevy (/api/hevy/*): estado, entrenos recientes y desconexión detrás del gate; el start del oauth con
-// sesión; el callback pre-auth valida él mismo la sesión y el state atado a ella (una navegación cross-site no lleva
-// Sec-Fetch-Site same-origin); el webhook pre-auth (máquina) solo se fía de su hmac sobre el cuerpo crudo
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+// sesión y solo desde jevi (Sec-Fetch-Site same-origin o none: otra web no puede lanzar un relink); el callback
+// pre-auth valida él mismo la sesión y el state de un solo uso atado a ella (vuelve de hevy como navegación
+// cross-site); start y callback con tope por titular. el webhook pre-auth (máquina) solo se fía de su hmac sobre el
+// cuerpo crudo
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -17,11 +19,14 @@ import {
 } from '@jevi/contracts';
 import { config } from '../config.js';
 import { validateSession } from '../services/auth.js';
-import { disconnectHevy, hasHealthConsent, hevyAuthorizeUrl, hevyStatus, linkHevyAccount, recentHevyWorkouts } from '../services/hevy/connect.js';
+import { disconnectHevy, hasHealthConsent, hevyStatus, linkHevyAccount, recentHevyWorkouts, startHevyConnect, takeHevyConnect } from '../services/hevy/connect.js';
+import { WindowLimiter } from '../rate-limit.js';
 import { receiveHevyWorkout } from '../services/hevy/sync.js';
 import { HOST_COOKIE } from './cookies.js';
 import {
   API_ERRORS,
+  HEVY_CODE_PATTERN,
+  HEVY_CONNECT_LIMIT,
   HEVY_SETTINGS_PATH,
   HEVY_SIGNATURE_HEADER,
   HEVY_SIGNATURE_PREFIX,
@@ -35,20 +40,15 @@ import {
 import type { AppEnv } from '../app-env.js';
 
 const log = createLogger('hevy');
-const STATE_BYTES = 32;
 const RELINK_ON = '1';
 const CONNECTED_ON = '1';
 const WEBHOOK_EVENT = 'workout.created';
 const PAYLOAD_TOO_LARGE = 413;
+const SEC_FETCH_SITE = 'sec-fetch-site';
+// navegación desde jevi o escrita a mano; cross-site (u otra web) no
+const START_SITES: ReadonlySet<string> = new Set(['same-origin', 'none']);
 
-// state del oauth, la sesión a la que se ata (sha256 de su token) y si el titular confirmó mover la cuenta
-interface HevyState {
-  s: string;
-  sid: string;
-  r: boolean;
-}
-
-const stateSchema = z.object({ s: z.string(), sid: z.string(), r: z.boolean() });
+const connectLimiter = new WindowLimiter(HEVY_CONNECT_LIMIT.max, HEVY_CONNECT_LIMIT.windowMs);
 const webhookSchema = z.object({ type: z.string(), workoutId: z.string().min(1), userId: z.string().min(1) });
 
 const sessionId = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -60,9 +60,9 @@ const sameText = (a: string, b: string): boolean => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 
-const parseJson = (raw: string | undefined): unknown => {
+const parseJson = (raw: string): unknown => {
   try {
-    return raw ? JSON.parse(raw) : null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
@@ -78,31 +78,36 @@ hevy.get('/', (c) => c.json<HevyStatusResponse>(hevyStatus(c.get('user').id)));
 hevy.get('/workouts', (c) => c.json<HevyWorkoutsResponse>({ workouts: recentHevyWorkouts(c.get('user').id) }));
 
 hevy.get('/oauth/start', (c) => {
+  if (!START_SITES.has(c.req.header(SEC_FETCH_SITE) ?? '')) return c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
+  const userId = c.get('user').id;
   if (c.get('readonly')) return fail(c, 'readonly');
-  if (!hasHealthConsent(c.get('user').id)) return fail(c, 'consent');
-  const state = randomBytes(STATE_BYTES).toString('base64url');
-  const url = hevyAuthorizeUrl(state);
-  if (!url) return fail(c, 'unconfigured');
-  const saved: HevyState = { s: state, sid: sessionId(getCookie(c, SESSION_COOKIE) ?? ''), r: c.req.query(HEVY_RELINK_PARAM) === RELINK_ON };
-  setCookie(c, HEVY_STATE_COOKIE, JSON.stringify(saved), { ...HOST_COOKIE, maxAge: HEVY_STATE_TTL_S });
-  return c.redirect(url);
+  if (!hasHealthConsent(userId)) return fail(c, 'consent');
+  if (!connectLimiter.take(`start:${userId}`)) return fail(c, 'rate_limited');
+  const started = startHevyConnect(sessionId(getCookie(c, SESSION_COOKIE) ?? ''), c.req.query(HEVY_RELINK_PARAM) === RELINK_ON);
+  if (!started) return fail(c, 'unconfigured');
+  setCookie(c, HEVY_STATE_COOKIE, started.state, { ...HOST_COOKIE, maxAge: HEVY_STATE_TTL_S });
+  return c.redirect(started.url);
 });
 
 hevy.get('/oauth/callback', async (c) => {
-  const saved = stateSchema.safeParse(parseJson(getCookie(c, HEVY_STATE_COOKIE)));
+  const cookieState = getCookie(c, HEVY_STATE_COOKIE) ?? '';
   deleteCookie(c, HEVY_STATE_COOKIE, HOST_COOKIE);
   const token = getCookie(c, SESSION_COOKIE) ?? '';
   const session = token ? validateSession(token) : null;
   if (!session) return c.redirect(`${LOGIN_PATH}?next=${encodeURIComponent(HEVY_SETTINGS_PATH)}`);
   if (session.readonly) return fail(c, 'readonly');
+  if (!connectLimiter.take(`callback:${session.userId}`)) return fail(c, 'rate_limited');
+  // la cookie ata el navegador; el registro en servidor, la sesión y el solo uso: una repetición no llega a hevy
+  const state = c.req.query('state') ?? '';
+  const pending = cookieState && sameText(cookieState, state) ? takeHevyConnect(state) : null;
   if (c.req.query('error')) return fail(c, 'denied');
-  if (!saved.success || !sameText(saved.data.s, c.req.query('state') ?? '')) return fail(c, 'state');
-  if (!sameText(saved.data.sid, sessionId(token))) return fail(c, 'session');
+  if (!pending) return fail(c, 'state');
+  if (!sameText(pending.sid, sessionId(token))) return fail(c, 'session');
   if (!hasHealthConsent(session.userId)) return fail(c, 'consent');
-  const code = c.req.query('code');
-  if (!code) return fail(c, 'exchange');
+  const code = c.req.query('code') ?? '';
+  if (!HEVY_CODE_PATTERN.test(code)) return fail(c, 'exchange');
   try {
-    const outcome = await linkHevyAccount(session.userId, code, saved.data.r);
+    const outcome = await linkHevyAccount(session.userId, code, pending.relink);
     return outcome === 'connected' ? toSettings(c, { [HEVY_CONNECTED_PARAM]: CONNECTED_ON }) : fail(c, 'linked_elsewhere');
   } catch (err) {
     log.warn(`callback de hevy fallido (titular ${session.userId}):`, err);

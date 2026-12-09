@@ -24,8 +24,8 @@ const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
 const session = (token: string) => `${SESSION_COOKIE}=${token}`;
 const locationOf = (res: Response) => new URL(res.headers.get('location') ?? '', TEST_ORIGIN);
 
-async function start(token: string, query = '') {
-  const res = await app.request(`/api/hevy/oauth/start${query}`, { headers: { cookie: session(token) } });
+async function start(token: string, query = '', site: string | null = 'same-origin') {
+  const res = await app.request(`/api/hevy/oauth/start${query}`, { headers: { cookie: session(token), ...(site ? { 'sec-fetch-site': site } : {}) } });
   const cookie = res.headers.getSetCookie().find((c) => c.startsWith(`${HEVY_STATE_COOKIE}=`)) ?? '';
   return { res, state: locationOf(res).searchParams.get('state') ?? '', cookie: cookie.split(';')[0]! };
 }
@@ -82,11 +82,48 @@ test('callback: state distinto o ausente, sesión distinta, sin sesión o denega
   assert.equal(getHevyConnection(b.userId), null);
 });
 
+test('start solo desde jevi: cross-site o sin Sec-Fetch-Site → 403; same-origin o none → hevy', async () => {
+  const { token } = testUser('site-sub');
+  assert.equal((await start(token, '?relink=1', 'cross-site')).res.status, 403);
+  assert.equal((await start(token, '?relink=1', 'same-site')).res.status, 403);
+  assert.equal((await start(token, '', null)).res.status, 403);
+  assert.equal((await start(token, '', 'none')).res.status, 302);
+});
+
+test('el state es de un solo uso: repetir el callback, o un code con forma rara, no llega a hevy', async () => {
+  fake.addUser('h-replay');
+  const { userId, token } = testUser('replay-sub');
+  const { state, cookie } = await start(token);
+  const tokenCalls = () => fake.count('POST /hevy.com/api/token');
+  assert.equal(locationOf(await callback(`${session(token)}; ${cookie}`, { code: 'junk', state })).search, '?error=exchange');
+  const before = tokenCalls();
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(locationOf(await callback(`${session(token)}; ${cookie}`, { code: `junk-${i}`, state })).search, '?error=state');
+  }
+  assert.equal(tokenCalls(), before);
+
+  const fresh = await start(token);
+  assert.equal(locationOf(await callback(`${session(token)}; ${fresh.cookie}`, { code: 'a b"<script>', state: fresh.state })).search, '?error=exchange');
+  assert.equal(tokenCalls(), before);
+  assert.equal(getHevyConnection(userId), null);
+});
+
+test('start y callback tienen tope por titular', async () => {
+  const { token } = testUser('limit-sub');
+  for (let i = 0; i < 5; i += 1) assert.equal((await start(token)).res.status, 302);
+  assert.equal(locationOf((await start(token)).res).search, '?error=rate_limited');
+  for (let i = 0; i < 5; i += 1) assert.equal(locationOf(await callback(session(token), { code: 'c', state: 's' })).search, '?error=state');
+  assert.equal(locationOf(await callback(session(token), { code: 'c', state: 's' })).search, '?error=rate_limited');
+  const other = testUser('limit-other');
+  assert.equal((await start(other.token)).res.status, 302, 'el tope es de cada titular');
+});
+
 test('callback: enlaza con los tokens sellados y el hevy_user_id del perfil, y arranca el backfill', async () => {
   fake.addUser('h-ok', 'lifter');
   fake.putWorkout('h-ok', makeWorkout('ok1', now - DAY));
   const { userId, token } = testUser('ok-sub');
   assert.equal((await connect(token, 'h-ok')).search, '?connected=1');
+  assert.equal(fake.state.lastTokenForm?.get('redirect_uri'), `${TEST_ORIGIN}/api/hevy/oauth/callback`, 'redirect_uri en el intercambio del code');
   const conn = getHevyConnection(userId)!;
   assert.deepEqual([conn.hevyUserId, conn.username, conn.status], ['h-ok', 'lifter', 'active']);
   assert.ok(conn.accessEnc.startsWith('k1.') && !conn.accessEnc.includes('at-') && !conn.refreshEnc.includes('rt-'));

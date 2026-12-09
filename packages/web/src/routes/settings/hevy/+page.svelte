@@ -27,6 +27,7 @@
     session: m.hevy_error_session,
     exchange: m.hevy_error_exchange,
     linked_elsewhere: m.hevy_error_linked_elsewhere,
+    rate_limited: m.hevy_error_rate_limited,
   };
 
   const status = $derived(data.hevy);

@@ -48,6 +48,7 @@
   "hevy_error_session": "The connection started in a different session. Please try again.",
   "hevy_error_exchange": "Hevy didn't complete the connection. Please try again.",
   "hevy_error_linked_elsewhere": "This Hevy account is already connected to another jevi account. If it's yours, you can move it here: the other account will lose everything it got from Hevy.",
+  "hevy_error_rate_limited": "Too many connection attempts. Wait a few minutes and try again.",
   "hevy_relink": "Move it to this account",
   "training_connect": "Connect Hevy to see your workouts here.",
   "training_empty": "No synced workouts yet.",
