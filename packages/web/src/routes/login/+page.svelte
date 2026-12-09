@@ -1,16 +1,16 @@
 <script lang="ts">
   // login solo con mier id: el enlace va a la api (navegación completa, no del router de la spa) y vuelve a ?next
   import { page } from '$app/state';
-  import { LOGIN_ERRORS, type LoginError } from '@jevi/contracts';
+  import { LOGIN_ERRORS, safeOwnPath, type LoginError } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH, safeNext } from '$lib/paths';
+  import { OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
 
   const ERROR_TEXT: Record<LoginError, () => string> = {
     oidc: m.login_error_oidc,
     unconfigured: m.login_error_unconfigured,
   };
 
-  const href = $derived(`${OIDC_LOGIN_PATH}?returnTo=${encodeURIComponent(safeNext(page.url.searchParams.get('next')))}`);
+  const href = $derived(`${OIDC_LOGIN_PATH}?returnTo=${encodeURIComponent(safeOwnPath(page.url.searchParams.get('next'), location.origin))}`);
   const error = $derived(LOGIN_ERRORS.find((code) => code === page.url.searchParams.get('error')) ?? null);
 </script>
 

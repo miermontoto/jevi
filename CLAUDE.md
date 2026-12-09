@@ -8,7 +8,7 @@ Single process: Hono on :3000 serves `/api/*` and the SvelteKit SPA (adapter-sta
 
 - `packages/api` — Hono API. Layers `db ← queries ← services ← routes`: a layer never imports one above it (`layer-imports.test.ts` ratchet, baselines only shrink).
 - `packages/web` — SvelteKit 5 SPA, paraglide i18n (en base, es), PWA (generated sw, `200.html` precached).
-- `packages/contracts` — enums/types shared by api and web.
+- `packages/contracts` — enums, types and pure helpers shared by api and web.
 - `packages/metrics` — pure engine: no IO, clock, randomness or `@platform` (`purity.test.ts`).
 
 ## Commands
@@ -29,6 +29,7 @@ pnpm version:bump                 # VERSION in packages/api/src/constants.ts (th
 - **Owner scope**: every query on a table with `user_id` (and `users` by `id`) takes `userId` first and filters `eq(<table>.userId, userId)`. `owner-scope.test.ts` enforces it; `OWNER_BASELINE` only shrinks.
 - **Lazy config**: env is read only through the getters in `api/src/config.ts`, never at import. Missing optional config disables its feature, never the boot.
 - **Auth**: mier id OIDC (`routes/oidc.ts`), `__Host-` cookies (Secure, Path=/, no Domain). Pre-auth and machine paths live in `constants.ts`. State-changing `/api` requests need `Sec-Fetch-Site: same-origin` except machine paths (webhook, runner). Two session cookies → 400. Readonly sessions read but never write.
+- **Redirects**: any client-supplied return target (`returnTo`, `next`) goes through `safeOwnPath` from `@jevi/contracts` (API: public origin; web: `location.origin`), never a regex.
 - **i18n**: no user-facing string outside `packages/web/messages/{en,es}.json` and `messages/legal/`; both locales keep the same keys; Spanish with full diacritics. Legal pages are DRAFTS until reviewed (`DraftNotice`).
 - New workspace package → add its `COPY .../package.json` line to the Dockerfile.
 - Commit the lockfile together with any change to the `platform` submodule pointer; only pin platform commits already on its `origin/main`.

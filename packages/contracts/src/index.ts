@@ -59,3 +59,20 @@ export interface SessionsResponse {
 // motivos con los que el callback oidc vuelve a /login?error=
 export const LOGIN_ERRORS = ['oidc', 'unconfigured'] as const;
 export type LoginError = (typeof LOGIN_ERRORS)[number];
+
+// path propio al que volver tras el login o una redirección. se resuelve contra el origen como lo haría el navegador
+// (que descarta tabs y saltos de línea y lee \ como /) y solo vale si sigue en él; tampoco un resultado que empiece
+// por // (/.//x se normaliza a //x, que el navegador leería como otro host). cualquier otra cosa, a la raíz
+export const ROOT_PATH = '/';
+const PROTOCOL_RELATIVE = '//';
+
+export function safeOwnPath(value: string | null | undefined, origin: string): string {
+  if (!value) return ROOT_PATH;
+  try {
+    const url = new URL(value, origin);
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === new URL(origin).origin && !path.startsWith(PROTOCOL_RELATIVE) ? path : ROOT_PATH;
+  } catch {
+    return ROOT_PATH;
+  }
+}

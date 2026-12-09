@@ -13,7 +13,3 @@ export const SW_PATH = '/sw.js';
 
 // visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta)
 export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH]);
-
-// path propio: ni protocol-relative (//) ni con barra invertida (/\), que el navegador trata como //
-const OWN_PATH_RE = /^\/(?![/\\])/;
-export const safeNext = (value: string | null): string => (value && OWN_PATH_RE.test(value) ? value : HOME_PATH);

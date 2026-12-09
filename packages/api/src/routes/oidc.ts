@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createOidcClient, type OidcClient } from '@platform/oidc-rp';
 import { createLogger } from '@platform/observability';
-import type { LoginError } from '@jevi/contracts';
+import { safeOwnPath, type LoginError } from '@jevi/contracts';
 import { config } from '../config.js';
 import { recordAudit } from '../queries/audit.js';
 import { createSession, deleteSession, findOrCreateUserByOidc } from '../services/auth.js';
@@ -13,14 +13,12 @@ import { LOGIN_PATH, OIDC_STATE_COOKIE, OIDC_STATE_TTL_S, SESSION_COOKIE } from 
 import type { AppEnv } from '../app-env.js';
 
 const log = createLogger('oidc');
-// path propio: ni protocol-relative (//) ni con barra invertida (/\), que el navegador trata como //
-const OWN_PATH_RE = /^\/(?![/\\])/;
 
 interface LoginState {
   s: string;
   v: string;
   n: string;
-  r: string | null;
+  r: string;
 }
 
 // cliente perezoso: config se lee al usarse y el cliente (con su discovery cacheado) se rehace si cambia
@@ -33,7 +31,8 @@ function oidcClient(): OidcClient | null {
   return cached.client;
 }
 
-const safeReturn = (value: string | null): string => (value && OWN_PATH_RE.test(value) ? value : '/');
+// origen contra el que se valida returnTo: el público si está configurado, si no el de la propia petición
+const ownOrigin = (c: Context<AppEnv>): string => config.publicOrigin ?? new URL(c.req.url).origin;
 
 const oidc = new Hono<AppEnv>();
 
@@ -43,7 +42,7 @@ oidc.get('/login', async (c) => {
   const client = oidcClient();
   if (!client) return toLogin(c, 'unconfigured');
   const start = await client.beginLogin();
-  const state: LoginState = { s: start.state, v: start.codeVerifier, n: start.nonce, r: c.req.query('returnTo') ?? null };
+  const state: LoginState = { s: start.state, v: start.codeVerifier, n: start.nonce, r: safeOwnPath(c.req.query('returnTo'), ownOrigin(c)) };
   setCookie(c, OIDC_STATE_COOKIE, JSON.stringify(state), { ...HOST_COOKIE, maxAge: OIDC_STATE_TTL_S });
   return c.redirect(start.url);
 });
@@ -70,7 +69,8 @@ oidc.get('/callback', async (c) => {
     const session = createSession(user.id, c.req.header('user-agent'));
     setSessionCookie(c, session.token, session.expiresAt);
     recordAudit(user.id, 'login');
-    return c.redirect(safeReturn(saved.r));
+    // se re-valida al salir: la cookie de estado viene del navegador
+    return c.redirect(safeOwnPath(saved.r, ownOrigin(c)));
   } catch (err) {
     log.warn('callback fallido:', err);
     return toLogin(c, 'oidc');
