@@ -32,7 +32,7 @@
     "fflate": "^0.8.3",
     "hono": "^4.12.19",
     "jose": "^5.10.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@platform/config": "workspace:*",
