@@ -16,11 +16,66 @@ export type BmrSex = (typeof BMR_SEXES)[number];
 // consentimientos versionados del ledger (rgpd art. 9: salud y ia van aparte)
 export const CONSENT_KINDS = ['terms', 'health_data', 'ai_processing'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
+// versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión)
+export const CONSENT_VERSION = 'draft-2026-12-09';
+export const SHA256_HEX_LENGTH = 64;
+
+// el sha256 es del texto exacto que vio el titular, en su idioma
+export interface ConsentRequest {
+  kind: ConsentKind;
+  version: string;
+  textSha256: string;
+}
 export const MIN_AGE_YEARS = 16;
 
 // alcance de un borrado que se re-aplica tras restaurar un backup
 export const DELETION_SCOPES = ['account', 'hevy'] as const;
 export type DeletionScope = (typeof DELETION_SCOPES)[number];
+
+// origen de un peso; precedencia manual > dispositivo > hevy
+export const WEIGHT_SOURCES = ['manual', 'hevy', 'healthkit', 'health_connect'] as const;
+export type WeightSource = (typeof WEIGHT_SOURCES)[number];
+
+// broken: hevy rechazó el refresh token (acceso retirado o rotación perdida) y hace falta reconectar
+export const HEVY_CONNECTION_STATUSES = ['active', 'broken'] as const;
+export type HevyConnectionStatus = (typeof HEVY_CONNECTION_STATUSES)[number];
+
+// motivos con los que el callback oauth de hevy vuelve a ajustes (?error=); ?connected marca el éxito
+export const HEVY_CONNECT_ERRORS = ['unconfigured', 'readonly', 'consent', 'denied', 'state', 'session', 'exchange', 'linked_elsewhere'] as const;
+export type HevyConnectError = (typeof HEVY_CONNECT_ERRORS)[number];
+export const HEVY_ERROR_PARAM = 'error';
+export const HEVY_CONNECTED_PARAM = 'connected';
+export const HEVY_RELINK_PARAM = 'relink';
+
+export interface HevyConnectionInfo {
+  username: string | null;
+  status: HevyConnectionStatus;
+  connectedAt: number;
+  lastSyncAt: number | null;
+  // aún bajando el historial (las 12 semanas recientes van primero)
+  backfilling: boolean;
+}
+
+export interface HevyStatusResponse {
+  // la conexión con hevy está configurada en este servidor
+  available: boolean;
+  healthConsent: boolean;
+  connection: HevyConnectionInfo | null;
+}
+
+// solo lectura: jevi no registra series (las registra hevy), enlaza al entreno en hevy
+export interface HevyWorkoutSummary {
+  id: string;
+  title: string;
+  startTime: number;
+  endTime: number;
+  exercises: string[];
+  url: string;
+}
+
+export interface HevyWorkoutsResponse {
+  workouts: HevyWorkoutSummary[];
+}
 
 export interface PublicUser {
   id: number;
@@ -54,6 +109,18 @@ export interface SessionInfo {
 
 export interface SessionsResponse {
   sessions: SessionInfo[];
+}
+
+// lunes (yyyy-mm-dd) de la semana iso de un instante en una zona horaria
+const LOCAL_DATE_LOCALE = 'en-CA';
+const DAYS_PER_WEEK = 7;
+const MS_PER_DAY = 86_400_000;
+const ISO_DATE_LENGTH = 10;
+export function isoWeekStart(ms: number, timeZone: string): string {
+  const local = new Intl.DateTimeFormat(LOCAL_DATE_LOCALE, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  const day = new Date(`${local}T00:00:00Z`);
+  const sinceMonday = (day.getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
+  return new Date(day.getTime() - sinceMonday * MS_PER_DAY).toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
 // motivos con los que el callback oidc vuelve a /login?error=
