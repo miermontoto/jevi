@@ -1,0 +1,27 @@
+# los patrones van relativos a la raíz del contexto: sin **/ un `dist` solo excluye /dist, no packages/api/dist
+# sin esto, `COPY . .` arrastra los node_modules del host (symlinks de pnpm a rutas que no existen en la imagen)
+**/node_modules
+platform/packages/*/node_modules
+
+**/.svelte-kit
+**/dist
+**/build
+packages/api/static
+packages/web/src/lib/paraglide
+
+# datos locales (la db de dev lleva datos de salud): el contenedor monta su volumen en /app/data
+data
+packages/api/data
+**/*.db
+**/*.db-*
+
+.git
+.gitignore
+**/.env
+**/.env.*
+.claude
+.vscode
+.idea
+**/*.log
+docs
+CLAUDE.md

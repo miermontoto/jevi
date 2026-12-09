@@ -1,0 +1,20 @@
+services:
+  jevi:
+    build: .
+    # solo el bridge de docker (nginx-proxy entra por 172.17.0.1) y localhost: en 0.0.0.0, quien llegara al puerto
+    # sin pasar por nginx elegiría x-forwarded-for
+    ports:
+      - "172.17.0.1:3008:3000"
+      - "127.0.0.1:3008:3000"
+    volumes:
+      - jevi-data:/app/data
+    # secretos fuera del repo (~/dev se sincroniza con syncthing): ruta absoluta, 0600
+    env_file: /home/mier/secrets/jevi.env
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_PATH=/app/data/jevi.db
+    restart: unless-stopped
+
+volumes:
+  jevi-data:
