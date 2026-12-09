@@ -1,0 +1,135 @@
+/* tokens de jevi y su mapeo a los --ui-* de @platform/ui. layouts con gap, nunca márgenes de un solo lado */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --text: #121614;
+  --muted: #5b6660;
+  --rule: #dde3df;
+  --accent: #19894a;
+  --accent-ink: #ffffff;
+  --danger: #b42318;
+  --warn-bg: #fde68a;
+  --warn-ink: #3f2a04;
+  --radius: 10px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --content-w: 720px;
+  --tabbar-h: 56px;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --ui-text: var(--text);
+  --ui-text-strong: var(--text);
+  --ui-text-muted: var(--muted);
+  --ui-border: var(--rule);
+  --ui-rule: var(--rule);
+  --ui-accent: var(--accent);
+  --ui-bg-card: var(--surface);
+  --ui-bg-hover: color-mix(in srgb, var(--accent) 8%, transparent);
+  --ui-bg-sunken: var(--bg);
+  --ui-radius: var(--radius);
+  --ui-gap: var(--sp-3);
+  --ui-gap-sm: var(--sp-1);
+  --ui-section-gap: var(--sp-6);
+  --bottom-chrome: calc(var(--tabbar-h) + var(--safe-bottom));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1412;
+    --surface: #161c19;
+    --text: #e6ece8;
+    --muted: #94a19a;
+    --rule: #27312c;
+    --accent: #3ccf7a;
+    --accent-ink: #07130c;
+    --danger: #f97066;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.view {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-4);
+  width: min(100%, var(--content-w));
+  justify-self: center;
+  padding: max(var(--sp-4), var(--safe-top)) max(var(--sp-4), var(--safe-right)) var(--sp-4) max(var(--sp-4), var(--safe-left));
+}
+
+.card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.card h2 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.button {
+  display: inline-flex;
+  justify-content: center;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button.secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--rule);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
