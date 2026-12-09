@@ -1,0 +1,42 @@
+// constantes de la api de jevi; lo que sale del entorno vive en config.ts
+export const VERSION = '26w50a';
+export const APP_NAME = 'jevi';
+
+// cookies __Host-: solo https, path / y sin domain, así ningún subdominio hermano de *.mier.info las planta
+export const SESSION_COOKIE = '__Host-jevi_session';
+export const OIDC_STATE_COOKIE = '__Host-jevi_oidc';
+// 30 días, sliding (se desliza al validar pasada la mitad)
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+export const SESSION_SWEEP_INTERVAL_MS = 24 * 60 * 60_000;
+export const OIDC_STATE_TTL_S = 600;
+
+export const DB_DEFAULT_PATH = './data/jevi.db';
+export const OIDC_ISSUER_DEFAULT = 'https://id.mier.info';
+export const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
+export const LOGIN_PATH = '/login';
+
+// fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
+// de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
+export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
+  '/api/health',
+  '/api/version',
+  '/api/hevy/oauth/callback',
+  '/api/hevy/webhook',
+]);
+export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/'] as const;
+// escrituras de máquinas (webhook firmado, daemon del runner): sin navegador no hay Sec-Fetch-Site
+export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set(['/api/hevy/webhook']);
+export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
+
+export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const API_ERRORS = {
+  duplicateSession: 'duplicate_session_cookie',
+  crossSite: 'cross_site_request',
+  readonly: 'readonly_session',
+  invalid: 'invalid_request',
+  notFound: 'not_found',
+} as const;
+
+export const HTTP_STATUS = { noContent: 204, badRequest: 400, forbidden: 403, notFound: 404 } as const;

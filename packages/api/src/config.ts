@@ -1,0 +1,74 @@
+// configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
+// (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
+// process.env suelto.
+import { OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+
+// bytes de una clave aes-256-gcm de la secret box
+const SECRET_BOX_KEY_BYTES = 32;
+const KID_SEPARATOR = ':';
+const LIST_SEPARATOR = ',';
+
+// el valor sin espacios a los lados; undefined si falta o queda vacío
+const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
+// una url base sin barra final
+const baseUrl = (name: string): string | undefined => text(name)?.replace(/\/+$/, '') || undefined;
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
+export interface OAuthClientConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface SecretBoxConfig {
+  keys: Readonly<Record<string, Buffer>>;
+  currentKid: string;
+}
+
+// SECRET_BOX_KEYS="<kid>:<base64 de 32 bytes>,…": lanza con una entrada mal formada, nunca una clave corta en silencio
+function secretBoxKeys(raw: string): Record<string, Buffer> {
+  return Object.fromEntries(
+    raw.split(LIST_SEPARATOR).map((entry) => {
+      const [kid, b64] = entry.trim().split(KID_SEPARATOR);
+      const key = Buffer.from(b64 ?? '', 'base64');
+      if (!kid || key.length !== SECRET_BOX_KEY_BYTES) throw new Error(`SECRET_BOX_KEYS inválido: "${kid ?? ''}" necesita ${SECRET_BOX_KEY_BYTES} bytes en base64`);
+      return [kid, key];
+    }),
+  );
+}
+
+export const config = {
+  /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar */
+  get publicOrigin(): string | null {
+    return baseUrl('PUBLIC_BASE_URL') ?? null;
+  },
+  /** cliente oidc de mier id; null sin client id, secret o redirect (explícito o derivado de PUBLIC_BASE_URL) */
+  get oidc(): OidcConfig | null {
+    const clientId = text('OIDC_CLIENT_ID');
+    const clientSecret = text('OIDC_CLIENT_SECRET');
+    const origin = config.publicOrigin;
+    const redirectUri = text('OIDC_REDIRECT_URI') ?? (origin && `${origin}${OIDC_CALLBACK_PATH}`);
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    return { issuer: baseUrl('OIDC_ISSUER') ?? OIDC_ISSUER_DEFAULT, clientId, clientSecret, redirectUri };
+  },
+  /** app oauth de hevy (HEVY_CLIENT_ID + HEVY_CLIENT_SECRET); null si falta alguna */
+  get hevy(): OAuthClientConfig | null {
+    const clientId = text('HEVY_CLIENT_ID');
+    const clientSecret = text('HEVY_CLIENT_SECRET');
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  },
+  /** claves de la secret box (tokens de hevy en reposo); null sin claves. el kid actual debe estar entre ellas */
+  get secretBox(): SecretBoxConfig | null {
+    const raw = text('SECRET_BOX_KEYS');
+    if (!raw) return null;
+    const keys = secretBoxKeys(raw);
+    const currentKid = text('SECRET_BOX_CURRENT_KID') ?? '';
+    if (!(currentKid in keys)) throw new Error(`SECRET_BOX_CURRENT_KID inválido: "${currentKid}" no está en SECRET_BOX_KEYS`);
+    return { keys, currentKid };
+  },
+};

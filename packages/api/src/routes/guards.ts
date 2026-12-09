@@ -1,0 +1,37 @@
+// defensas del borde de /api antes del gate: cookie de sesión duplicada (cookie tossing desde un subdominio
+// hermano) y escrituras que no vienen de la propia app (Sec-Fetch-Site), salvo las de máquinas con su propia auth
+import type { MiddlewareHandler } from 'hono';
+import {
+  API_ERRORS,
+  HTTP_STATUS,
+  MACHINE_WRITE_PATHS,
+  MACHINE_WRITE_PREFIXES,
+  PRE_AUTH_PATHS,
+  PRE_AUTH_PREFIXES,
+  SESSION_COOKIE,
+} from '../constants.js';
+
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+const SAME_ORIGIN = 'same-origin';
+const COOKIE_SEPARATOR = ';';
+
+const matches = (path: string, exact: ReadonlySet<string>, prefixes: readonly string[]): boolean =>
+  exact.has(path) || prefixes.some((prefix) => path.startsWith(prefix));
+
+export const isPreAuth = (path: string): boolean => matches(path, PRE_AUTH_PATHS, PRE_AUTH_PREFIXES);
+export const isWrite = (method: string): boolean => !SAFE_METHODS.has(method);
+
+// con dos cookies de sesión no se elige ninguna: una la plantó otro
+export const rejectDuplicateSessionCookie: MiddlewareHandler = async (c, next) => {
+  const sent = (c.req.header('cookie') ?? '')
+    .split(COOKIE_SEPARATOR)
+    .filter((part) => part.trimStart().startsWith(`${SESSION_COOKIE}=`)).length;
+  return sent > 1 ? c.json({ error: API_ERRORS.duplicateSession }, HTTP_STATUS.badRequest) : next();
+};
+
+export const requireSameOriginWrites: MiddlewareHandler = async (c, next) =>
+  !isWrite(c.req.method) ||
+  matches(c.req.path, MACHINE_WRITE_PATHS, MACHINE_WRITE_PREFIXES) ||
+  c.req.header('sec-fetch-site') === SAME_ORIGIN
+    ? next()
+    : c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);

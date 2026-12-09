@@ -1,0 +1,32 @@
+// ledger de consentimientos (rgpd art. 9): conceder cierra el vigente del mismo tipo y abre uno nuevo
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import type { ConsentKind } from '@jevi/contracts';
+import { getDb } from '../db/connection.js';
+import { consents, type Consent } from '../db/schema.js';
+
+export interface ConsentGrant {
+  kind: ConsentKind;
+  version: string;
+  textSha256: string;
+}
+
+export const listConsents = (userId: number): Consent[] =>
+  getDb().select().from(consents).where(eq(consents.userId, userId)).orderBy(desc(consents.grantedAt), desc(consents.id)).all();
+
+export const grantConsent = (userId: number, grant: ConsentGrant): Consent =>
+  getDb().transaction((tx) => {
+    const now = new Date();
+    tx.update(consents)
+      .set({ withdrawnAt: now })
+      .where(and(eq(consents.userId, userId), eq(consents.kind, grant.kind), isNull(consents.withdrawnAt)))
+      .run();
+    return tx.insert(consents).values({ userId, ...grant, grantedAt: now }).returning().get();
+  });
+
+// número de consentimientos cerrados (0 si no había uno vigente)
+export const withdrawConsent = (userId: number, kind: ConsentKind): number =>
+  getDb()
+    .update(consents)
+    .set({ withdrawnAt: new Date() })
+    .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
+    .run().changes;
