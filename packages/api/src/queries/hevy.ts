@@ -337,8 +337,8 @@ export const listHevyWorkouts = (userId: number, limit: number) =>
     .limit(limit)
     .all();
 
-// toda fila sacada de hevy del titular, conexión y tokens incluidos, y su apunte en el ledger de borrados (que se
-// re-aplica tras restaurar un backup). devuelve las filas borradas
+// toda fila sacada de hevy del titular, conexión y tokens incluidos, y su apunte en el ledger de borrados (de
+// momento solo registro: nada lo re-aplica aún tras restaurar un backup, eso llega en J7a). devuelve las filas borradas
 export const purgeHevyData = (userId: number): number =>
   getDb().transaction((tx) => {
     const removed = [
