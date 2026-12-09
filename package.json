@@ -1,6 +1,7 @@
 {
   "name": "jevi",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "packageManager": "pnpm@11.26.0",
   "description": "companion de entreno y macros para Hevy",
