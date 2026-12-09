@@ -18,7 +18,7 @@
     "version:bump": "pnpm --filter @jevi/api exec tsx ../../platform/tooling/version/bump-version.ts src/constants.ts"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.31.9",
+    "drizzle-kit": "^0.31.11",
     "oxlint": "^1.78.0"
   }
 }

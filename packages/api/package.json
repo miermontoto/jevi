@@ -28,7 +28,7 @@
     "@platform/oidc-rp": "workspace:*",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.4.0",
-    "drizzle-orm": "^0.38.4",
+    "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
     "hono": "^4.12.19",
     "jose": "^5.10.0",
