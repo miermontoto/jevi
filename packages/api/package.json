@@ -7,7 +7,8 @@
     "build": "tsup && mkdir -p dist/db && rm -rf dist/db/migrations && cp -r src/db/migrations dist/db/",
     "start": "node dist/index.js",
     "check": "tsc --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "hevy:types": "tsx scripts/hevy-types.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.14",

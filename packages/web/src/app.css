@@ -133,3 +133,15 @@ a {
   opacity: 0.6;
   cursor: default;
 }
+
+.notice {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.notice a {
+  color: inherit;
+  font-weight: 600;
+}

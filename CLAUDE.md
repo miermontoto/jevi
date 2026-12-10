@@ -6,7 +6,7 @@ jevi: public gym + macro companion for Hevy (not affiliated with Hevy). `docs/pl
 
 Single process: Hono on :3000 serves `/api/*` and the SvelteKit SPA (adapter-static, `200.html` fallback) → SQLite (`data/jevi.db`, WAL). Shared code comes from the `platform/` git submodule (`@platform/*`, TS source, bundled by tsup).
 
-- `packages/api` — Hono API. Layers `db ← queries ← services ← routes`: a layer never imports one above it (`layer-imports.test.ts` ratchet, baselines only shrink).
+- `packages/api` — Hono API. Layers `db ← queries ← services ← routes/jobs/cli`: a layer never imports one above it (`layer-imports.test.ts` ratchet, baselines only shrink). `src/testing/` holds test-only helpers (fake Hevy, test env).
 - `packages/web` — SvelteKit 5 SPA, paraglide i18n (en base, es), PWA (generated sw, `200.html` precached).
 - `packages/contracts` — enums, types and pure helpers shared by api and web.
 - `packages/metrics` — pure engine: no IO, clock, randomness or `@platform` (`purity.test.ts`).
@@ -22,6 +22,8 @@ pnpm test                         # node:test via `tsx --test` in every package 
 pnpm build                        # web → packages/api/static → api (dist + migrations)
 pnpm db:generate --name=<change>  # drizzle migration from db/schema.ts; review the SQL before committing
 pnpm version:bump                 # VERSION in packages/api/src/constants.ts (the pre-commit hook does it)
+pnpm --filter @jevi/api hevy:types  # regenerate services/hevy/openapi.d.ts + openapi.meta.json from Hevy's published spec
+docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every Hevy-derived row of every user (ledgered)
 ```
 
 ## Rules
@@ -31,6 +33,10 @@ pnpm version:bump                 # VERSION in packages/api/src/constants.ts (th
 - **Auth**: mier id OIDC (`routes/oidc.ts`), `__Host-` cookies (Secure, Path=/, no Domain). Pre-auth and machine paths live in `constants.ts`. State-changing `/api` requests need `Sec-Fetch-Site: same-origin` except machine paths (webhook, runner). Two session cookies → 400. Readonly sessions read but never write.
 - **Redirects**: any client-supplied return target (`returnTo`, `next`) goes through `safeOwnPath` from `@jevi/contracts` (API: public origin; web: `location.origin`), never a regex.
 - **i18n**: no user-facing string outside `packages/web/messages/{en,es}.json` and `messages/legal/`; both locales keep the same keys; Spanish with full diacritics. Legal pages are DRAFTS until reviewed (`DraftNotice`).
+- **Hevy provenance**: every row from Hevy lives in a table with `hevy_derived` (connection, workouts, routines, templates, stale weeks, `weight_entry` rows with source `hevy`); `purgeHevyData` must delete all of them, and a new Hevy table goes there too (`routes/hevy.test.ts` checks every `hevy_derived` column). Hevy writes go through queries that re-check the link (`hevy_user_id`) inside their transaction, so a sync in flight can't resurrect a disconnected account.
+- **Hevy calls**: only through `services/hevy/client.ts` (global 800/5-min budget; only a background 429 from api.hevyapp.com pauses it; runtime zod on every shape: the spec marks all fields optional). Never trust `page_count`: listings go through `walk` in `sync.ts` (per-list and per-run page caps, an empty page ends it). Tests never touch the network: `testing/fake-hevy.ts` replaces `fetch` and throws on any other host.
+- **Health consent**: connecting, polling, syncing and the webhook all require an active `health_data` consent of the current `CONSENT_VERSION` (bumping it pauses sync until users re-consent). Withdrawing it purges Hevy data in the same transaction (`services/consents.ts`).
+- OAuth connect state is in-memory and single-use (`services/hevy/connect.ts`): a restart only drops pending connects. Per-user limits use `src/rate-limit.ts` (platform's limiter isn't exported).
 - New workspace package → add its `COPY .../package.json` line to the Dockerfile.
 - Commit the lockfile together with any change to the `platform` submodule pointer; only pin platform commits already on its `origin/main`.
 
@@ -42,6 +48,8 @@ pnpm version:bump                 # VERSION in packages/api/src/constants.ts (th
 - The inlang message-format plugin loads from jsdelivr: `paraglide-js compile` and the web build need network.
 - Prod runs on this host (container on 127.0.0.1/172.17.0.1:3008). With it up, dev needs another `PORT` in `.env.local`. Smoke-test a build from a copy under the scratchpad (no `.env`, free port) and stop it by exact PID; never `pkill`/broad `pgrep`.
 - `data/` holds health data: excluded from git, Docker context and Syncthing (`(?d)jevi/data`). Secrets live in `/home/mier/secrets/jevi.env`, backups in `/home/mier/backups/jevi`.
+- Hevy env: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` (also the webhook HMAC key), `SECRET_BOX_KEYS` + `SECRET_BOX_CURRENT_KID` (sealed tokens), `PUBLIC_BASE_URL` (callback `…/api/hevy/oauth/callback`, or `HEVY_REDIRECT_URI`). Missing any → Hevy is off (status `available: false`, webhook 404). Hevy has no token revocation endpoint: disconnect deletes the sealed tokens. `HEVY_WORKOUT_URL` (Open in Hevy) is unverified.
+- `hevy:types` sanitizes the spec before openapi-typescript (one schema has `required: true`); the weekly drift job only logs.
 - `scripts/deploy-on-stop.sh` is not registered as a hook; it refuses to build with a dirty, unpinned or unpublished platform submodule.
 
 ## Conventions

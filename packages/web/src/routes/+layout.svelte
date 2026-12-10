@@ -10,14 +10,19 @@
   import { trackNavigations } from '@platform/observability/browser';
   import TabBar from '$lib/components/TabBar.svelte';
   import { getLocale } from '$lib/i18n';
-  import { PUBLIC_PATHS, SW_PATH } from '$lib/paths';
+  import { m } from '$lib/paraglide/messages';
+  import { HEVY_SETTINGS_PATH, PUBLIC_PATHS, SW_PATH } from '$lib/paths';
 
-  let { children } = $props();
+  import type { LayoutProps } from './$types';
+
+  let { children, data }: LayoutProps = $props();
 
   // spans de carga y de cada navegación: los fetch de sus load cuelgan de ellos en la traza
   trackNavigations({ beforeNavigate, afterNavigate });
 
   const bare = $derived(PUBLIC_PATHS.has(page.url.pathname));
+  // hevy rechazó el acceso: aviso en toda la app salvo en la pantalla donde se reconecta
+  const hevyBroken = $derived(data.hevy?.connection?.status === 'broken' && page.url.pathname !== HEVY_SETTINGS_PATH);
 
   onMount(() => {
     document.documentElement.lang = getLocale();
@@ -32,7 +37,10 @@
   {@render children()}
 {:else}
   <div class="app">
-    <main class="view">{@render children()}</main>
+    <main class="view">
+      {#if hevyBroken}<p class="notice" role="alert">{m.hevy_banner_broken()} <a href={HEVY_SETTINGS_PATH}>{m.hevy_reconnect()}</a></p>{/if}
+      {@render children()}
+    </main>
     <TabBar />
   </div>
 {/if}

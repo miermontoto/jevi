@@ -5,10 +5,13 @@ export const TRAINING_PATH = '/training';
 export const REVIEWS_PATH = '/reviews';
 export const SETTINGS_PATH = '/settings';
 export const SESSIONS_PATH = '/settings/sessions';
+export const HEVY_SETTINGS_PATH = '/settings/hevy';
 export const LOGIN_PATH = '/login';
 export const PRIVACY_PATH = '/privacy';
 export const TERMS_PATH = '/terms';
 export const OIDC_LOGIN_PATH = '/api/auth/oidc/login';
+// navegación completa (no de la spa): la api redirige a hevy y el callback vuelve a HEVY_SETTINGS_PATH
+export const HEVY_START_PATH = '/api/hevy/oauth/start';
 export const SW_PATH = '/sw.js';
 
 // visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta)
