@@ -20,3 +20,6 @@ overrides:
   # el sdk de otel (2.12) aún declara el api como peer <1.10.0: sin el pin, una instalación limpia resuelve 1.10
   # y deja peers sin cumplir (sis, carreterinas y duckhunt siguen en 1.9.1 por su lockfile)
   '@opentelemetry/api': ~1.9.1
+  # kit 2 pide cookie ^0.6.0 y el arreglo de ghsa-pxg6-pf52-xh8x llegó en 0.7.0, con la misma api (parse/serialize):
+  # quítalo cuando kit suba su rango
+  '@sveltejs/kit>cookie': ^0.7.2
