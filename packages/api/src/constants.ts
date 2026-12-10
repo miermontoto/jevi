@@ -81,6 +81,7 @@ export const HEVY_RECENT_WORKOUTS = 20;
 export const HEVY_SIGNATURE_HEADER = 'hevy-signature';
 export const HEVY_SIGNATURE_PREFIX = 'sha256=';
 export const HEVY_WEBHOOK_MAX_BYTES = 16 * 1024;
+export const HEVY_WEBHOOK_PATH = '/api/hevy/webhook';
 export const HEVY_WEBHOOK_DEDUPE_MS = 60 * 60_000;
 
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
@@ -93,11 +94,11 @@ export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
   '/api/health',
   '/api/version',
   '/api/hevy/oauth/callback',
-  '/api/hevy/webhook',
+  HEVY_WEBHOOK_PATH,
 ]);
 export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/'] as const;
 // escrituras de máquinas (webhook firmado, daemon del runner): sin navegador no hay Sec-Fetch-Site
-export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set(['/api/hevy/webhook']);
+export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set([HEVY_WEBHOOK_PATH]);
 export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
 
 // claves vivas por limitador de ventana (rate-limit.ts)

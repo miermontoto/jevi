@@ -9,7 +9,7 @@ import hevy from './routes/hevy.js';
 import { setSessionCookie } from './routes/cookies.js';
 import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
 import { validateSession, type Session } from './services/auth.js';
-import { API_ERRORS, HTTP_STATUS, SESSION_COOKIE, VERSION } from './constants.js';
+import { API_ERRORS, HEVY_WEBHOOK_PATH, HTTP_STATUS, SESSION_COOKIE, VERSION } from './constants.js';
 import type { AppEnv } from './app-env.js';
 
 // errores y trazas del cliente con el titular de la cookie de sesión
@@ -20,6 +20,8 @@ const app = createPlatformApp<AppEnv>({
       return token ? validateSession(token)?.userId : undefined;
     },
   },
+  // el webhook corta a su HEVY_WEBHOOK_MAX_BYTES sin pasar antes por el MiB del resto de /api
+  bodyLimit: { exempt: [HEVY_WEBHOOK_PATH] },
 });
 
 // el csp va en el html (kit.csp); aquí lo que un meta no puede: frame-ancestors vía x-frame-options, hsts, nosniff…

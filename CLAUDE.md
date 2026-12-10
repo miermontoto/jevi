@@ -37,6 +37,7 @@ docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every
 - **Hevy calls**: only through `services/hevy/client.ts` (global 800/5-min budget; only a background 429 from api.hevyapp.com pauses it; runtime zod on every shape: the spec marks all fields optional). Never trust `page_count`: listings go through `walk` in `sync.ts` (per-list and per-run page caps, an empty page ends it). Tests never touch the network: `testing/fake-hevy.ts` replaces `fetch` and throws on any other host.
 - **Health consent**: connecting, polling, syncing and the webhook all require an active `health_data` consent of the current `CONSENT_VERSION` (bumping it pauses sync until users re-consent). Withdrawing it purges Hevy data in the same transaction (`services/consents.ts`).
 - OAuth connect state is in-memory and single-use (`services/hevy/connect.ts`): a restart only drops pending connects. Per-user limits use `src/rate-limit.ts` (platform's limiter isn't exported).
+- **Body limit**: `createPlatformApp` caps every `/api/*` body at 1 MiB (413) before the session gate. A route that needs more, or a pre-auth one with a tighter cap (the Hevy webhook), goes in `bodyLimit.exempt` and sets its own `bodyLimit` on the route, after auth: never raise the global one.
 - New workspace package → add its `COPY .../package.json` line to the Dockerfile.
 - Commit the lockfile together with any change to the `platform` submodule pointer; only pin platform commits already on its `origin/main`.
 

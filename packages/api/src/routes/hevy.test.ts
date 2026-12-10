@@ -13,7 +13,7 @@ import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
 import { makeWorkout } from '../testing/fake-hevy.js';
-import { HEVY_POLL, HEVY_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
+import { HEVY_POLL, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
 after(cleanup);
@@ -193,6 +193,15 @@ test('webhook: hmac bueno → 200 sin esperar a hevy y el entreno entra; malo o 
   assert.equal((await webhook(stranger)).status, 200);
   await hevySyncIdle();
   assert.equal(fake.count('GET /api.hevyapp.com/v1/workouts/x'), 0);
+});
+
+test('webhook: un body chunked sin fin corta en su HEVY_WEBHOOK_MAX_BYTES, sin leer antes el MiB del resto de /api', async () => {
+  const chunk = new Uint8Array(1024).fill(0x20);
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({ pull: (ctrl) => ctrl.enqueue((pulled += chunk.length, chunk)) });
+  const res = await app.request(HEVY_WEBHOOK_PATH, { method: 'POST', body, duplex: 'half' } as RequestInit);
+  assert.equal(res.status, 413);
+  assert.ok(pulled <= HEVY_WEBHOOK_MAX_BYTES + 4 * chunk.length, `leídos ${pulled}`);
 });
 
 test('desconectar purga toda fila hevy_derived del titular en la petición, aunque haya una sync en vuelo', async () => {
