@@ -1,5 +1,5 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
-export const VERSION = '26w50a';
+export const VERSION = '26w50b';
 export const APP_NAME = 'jevi';
 
 // cookies __Host-: solo https, path / y sin domain, así ningún subdominio hermano de *.mier.info las planta
