@@ -1,8 +1,10 @@
 // composición de la api de jevi sobre el hono base de @platform/core-api. privada: todo /api pasa por el gate de
-// sesión salvo lo pre-auth (sondas, login, máquinas con su propia auth); la spa es pública y se monta la última
+// sesión salvo lo pre-auth (sondas, login, máquinas con su propia auth); los runners (oauth-as, el cable v0, su
+// discovery y /mcp) traen su propia auth; la spa es pública y se monta la última
 import { getCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
+import { RUNNER_HOST_MOUNT } from '@platform/runner-host';
 import account from './routes/account.js';
 import agent from './routes/agent.js';
 import auth from './routes/auth.js';
@@ -10,11 +12,14 @@ import foods from './routes/foods.js';
 import hevy from './routes/hevy.js';
 import mealEstimates from './routes/meal-estimates.js';
 import meals from './routes/meals.js';
+import runner from './routes/runner.js';
 import weights from './routes/weights.js';
 import { setSessionCookie } from './routes/cookies.js';
 import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
+import { installAgentHost } from './services/agent/host.js';
+import { runnerHost } from './services/agent/runner.js';
 import { validateSession, type Session } from './services/auth.js';
-import { API_ERRORS, HEVY_WEBHOOK_PATH, HTTP_STATUS, SESSION_COOKIE, VERSION } from './constants.js';
+import { API_ERRORS, HEVY_WEBHOOK_PATH, HTTP_STATUS, MEAL_PHOTO, SESSION_COOKIE, VERSION } from './constants.js';
 import type { AppEnv } from './app-env.js';
 
 // errores y trazas del cliente con el titular de la cookie de sesión
@@ -25,9 +30,12 @@ const app = createPlatformApp<AppEnv>({
       return token ? validateSession(token)?.userId : undefined;
     },
   },
-  // el webhook corta a su HEVY_WEBHOOK_MAX_BYTES sin pasar antes por el MiB del resto de /api
-  bodyLimit: { exempt: [HEVY_WEBHOOK_PATH] },
+  // cada uno con su tope: el webhook (HEVY_WEBHOOK_MAX_BYTES), el cable v0 (tras su bearer) y la foto (tras la sesión)
+  bodyLimit: { exempt: [HEVY_WEBHOOK_PATH, `${RUNNER_HOST_MOUNT}/*`, MEAL_PHOTO.path] },
 });
+
+// el host de verdad; index.ts lo cambia por el falso con AGENT_FAKE_HOST (desarrollo)
+installAgentHost(runnerHost);
 
 // el csp va en el html (kit.csp); aquí lo que un meta no puede: frame-ancestors vía x-frame-options, hsts, nosniff…
 app.use('*', secureHeaders({ xFrameOptions: 'DENY' }));
@@ -49,6 +57,7 @@ app.use(
   }),
 );
 
+app.route('/', runner);
 app.route('/api/auth', auth);
 app.route('/api/hevy', hevy);
 app.route('/api/foods', foods);
