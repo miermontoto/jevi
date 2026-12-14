@@ -168,6 +168,10 @@ export const goalView = (userId: number): GoalResponse => {
   return { goal: row && goalOf(row), targets: row?.targets ?? null };
 };
 
+/** las kcal vigentes: las propias del titular o, sin ellas, las calculadas más recientes del bundle */
+export const currentKcal = (bundle: WeekBundle, userTargets: UserTargets | null): number | null =>
+  userTargets?.kcal ?? (bundle.fields.nextTargets ?? bundle.fields.targets)?.value.kcal ?? null;
+
 /** lo que acota unos objetivos en una semana: el peso y el suelo de sus objetivos más recientes, su tdee y el objetivo
  *  (el ritmo solo hacia su lado); null sin objetivos */
 export function targetsReference(bundle: WeekBundle, goal: GoalKind, previousKcal: number | null): TargetsReference | null {
@@ -186,12 +190,14 @@ export interface TargetsOrigin {
 export type SetTargetsResult = { targets: UserTargets } | { issues: TargetIssue[] } | { closed: true };
 
 /** los objetivos propios, a mano o al confirmar una propuesta: el mismo camino y las mismas reglas (suelo, ritmo del
- *  objetivo guardado, proteína, grasa e hidratos) frente a la semana en curso; el tope de paso solo lo aplica
- *  propose_targets. closed: la propuesta ya estaba decidida o cambió desde que se vio */
+ *  objetivo guardado, proteína, grasa e hidratos) frente a la semana en curso; los de una propuesta, además con el tope
+ *  de paso frente a los vigentes de hoy. closed: la propuesta ya estaba decidida o cambió desde que se vio */
 export function setUserTargets(userId: number, timezone: string, draft: TargetsDraft, origin: TargetsOrigin, now: number): SetTargetsResult {
   const today = localDate(now, timezone);
-  const goal = goalOf(getUserGoal(userId));
-  const reference = targetsReference(weekBundle(userId, timezone, weekStartOf(today), goal, today), goal.kind, null);
+  const stored = getUserGoal(userId);
+  const goal = goalOf(stored);
+  const bundle = weekBundle(userId, timezone, weekStartOf(today), goal, today);
+  const reference = targetsReference(bundle, goal.kind, origin.source === 'ai' ? currentKcal(bundle, stored?.targets ?? null) : null);
   if (!reference) return { issues: ['no_reference'] };
   const { issues, carbsG } = checkTargets(draft, reference);
   if (issues.length) return { issues };

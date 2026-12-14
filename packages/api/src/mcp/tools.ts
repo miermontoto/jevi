@@ -48,7 +48,7 @@ import {
   saveWeeklySent,
   upsertWeeklyProposal,
 } from '../queries/weekly.js';
-import { goalOf, targetsReference, weekBundle } from '../services/metrics.js';
+import { currentKcal, goalOf, targetsReference, weekBundle } from '../services/metrics.js';
 import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
 import { agentAccess, runAllowed } from '../services/agent/access.js';
@@ -534,8 +534,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     access: TOOL_ACCESS.write,
     handler: ({ principal, input }) => {
       const { evaluation, sent } = sentOf(principal);
-      const current = sent.userTargets?.kcal ?? (sent.bundle.fields.nextTargets ?? sent.bundle.fields.targets)?.value.kcal ?? null;
-      const reference = targetsReference(sent.bundle, sent.goal.kind, current);
+      const reference = targetsReference(sent.bundle, sent.goal.kind, currentKcal(sent.bundle, sent.userTargets));
       const draft = { kcal: input.kcal, proteinG: input.protein_g, fatG: input.fat_g };
       const { issues, carbsG } = reference ? checkTargets(draft, reference) : { issues: ['no_reference' as const], carbsG: 0 };
       if (issues.length) throw new ToolUserError(`targets rejected: ${issues.map((issue) => `${issue} (${TARGET_HINT[issue]})`).join('; ')}`);

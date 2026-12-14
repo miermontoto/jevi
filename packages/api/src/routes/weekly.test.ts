@@ -14,7 +14,16 @@ import { syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, userGoal, users, weeklyEvaluation, weeklyProposal } from '../db/schema.js';
-import { getWeeklyEvaluation, markWeeklyEvaluationHevyDerived, saveUserTargets } from '../queries/weekly.js';
+import {
+  createWeeklyEvaluation,
+  getWeeklyEvaluation,
+  listWeeklyProposals,
+  markWeeklyEvaluationHevyDerived,
+  moveWeeklyEvaluation,
+  saveUserTargets,
+  saveWeeklyEvaluationResult,
+  upsertWeeklyProposal,
+} from '../queries/weekly.js';
 import { scheduleWeeklyEvaluations } from '../services/agent/weekly.js';
 import type { AgentExt } from '../services/agent/host.js';
 import { hevyDerivedCounts, testUser, totalOf } from '../testing/hevy-env.js';
@@ -188,6 +197,45 @@ test('pasado su tope sin informe, el kit cierra el run como failed y la evaluaci
   const run = host.runs.get(user.userId, principal.run!.id)!;
   assert.deepEqual([run.status, run.error], [RUN_STATUS.failed, RH_CLOSE_REASON.timeout]);
   assert.equal((await statusOf(user.token)).evaluation?.status, 'failed');
+});
+
+test('confirmar: solo de una hecha de la última semana cerrada, en la versión vista y con el tope de paso', async () => {
+  const user = await weeklyUser('weekly-confirm', { daemon: false });
+  assert.equal((await send(user.token, 'PUT', '/api/metrics/goal', { kind: 'bulk', ratePctPerWeek: 0.25 })).status, 204);
+  const week = (await (await get(user.token, '/api/metrics/week')).json()) as WeekBundle;
+  const tdee = week.fields.tdee!.value.kcal!;
+  const { weightKg } = (week.fields.nextTargets ?? week.fields.targets)!.value;
+  // grasa sobre su mínimo (0,6 g/kg y el 20 % de las kcal) hasta el gasto + 300
+  const macros = { proteinG: Math.round(weightKg * 1.8), fatG: Math.ceil(Math.max(weightKg * 0.6, ((tdee + 300) * 0.2) / 9)) + 5 };
+  assert.equal((await send(user.token, 'PUT', '/api/metrics/targets', { kcal: tdee, ...macros })).status, 200, 'los vigentes: el gasto');
+  const proposal = (evaluationId: number, kcal: number, subject = '') => {
+    upsertWeeklyProposal(user.userId, { evaluationId, kind: 'targets', subject, payload: { kcal, ...macros, carbsG: 0, reason: 'r' }, hevyDerived: false });
+    return listWeeklyProposals(user.userId, evaluationId).find((p) => p.subject === subject)!;
+  };
+  const decide = (row: { id: number; updatedAt: Date }, action = 'confirm', updatedAt = row.updatedAt.getTime()) =>
+    send(user.token, 'POST', `/api/weekly/proposals/${row.id}/${action}`, { updatedAt });
+  const doneWeek = (weekStart: string) => {
+    const row = createWeeklyEvaluation(user.userId, weekStart, 'button')!;
+    assert.ok(saveWeeklyEvaluationResult(user.userId, row.id, { schema: 'weekly_eval/1', summary: 'ok', scores: [], findings: [], recommendations: [] }, { model: null, provider: null }));
+    return row.id;
+  };
+
+  const last = doneWeek(LAST_WEEK);
+  const step = proposal(last, tdee + 250);
+  assert.deepEqual(await (await decide(step)).json(), { error: 'targets', issues: ['kcal_step'] }, 'más de 150 kcal de los vigentes, aunque el volumen lo admita');
+  const near = proposal(last, tdee + 100, 'near');
+  assert.equal((await decide(near, 'confirm', near.updatedAt.getTime() - 1)).status, 409, 'otra versión que la vista');
+  assert.equal((await decide(near)).status, 200);
+
+  const older = doneWeek(addDays(LAST_WEEK, -7));
+  const old = proposal(older, tdee + 100);
+  assert.equal((await decide(old)).status, 409, 'la de una semana anterior ya no se aplica');
+  assert.equal((await decide(old, 'dismiss')).status, 200, 'pero se descarta');
+
+  const failed = createWeeklyEvaluation(user.userId, addDays(LAST_WEEK, -14), 'button')!;
+  const orphan = proposal(failed.id, tdee + 100);
+  moveWeeklyEvaluation(user.userId, failed.id, ['evaluating'], 'failed');
+  assert.equal((await decide(orphan)).status, 409, 'ni la de una fallida');
 });
 
 test('una propuesta que el agente sustituye tras verla no se confirma, y lo informado ya no cambia', async () => {

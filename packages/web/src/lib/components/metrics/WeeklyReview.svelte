@@ -1,8 +1,8 @@
 <script lang="ts">
   // la revisión semanal con el agente del titular: la petición fija de los lunes (si este servidor los programa), el
   // botón de una semana cerrada, la evaluación con su etiqueta de ia y el control de informar, y sus propuestas
-  // (objetivos, cambios de rutina) que se aplican o descartan. mientras su ordenador trabaja (también tras enviar la
-  // evaluación: aún pueden llegar propuestas), el estado se sondea solo
+  // (objetivos, cambios de rutina) que se aplican (solo los de la última semana cerrada) o descartan. mientras su ordenador
+  // trabaja (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo
   import { invalidate } from '$app/navigation';
   import type { AgentError, WeeklyProposalView, WeeklyStatusResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
@@ -26,6 +26,7 @@
 
   const evaluation = $derived(status.evaluation);
   const closedWeek = $derived(week < currentWeek());
+  const lastClosedWeek = $derived(week === shiftWeek(currentWeek(), -1));
   const canRequest = $derived(!readonly && closedWeek && status.blocked === null && (!evaluation || evaluation.status === 'failed'));
 
   $effect(() => {
@@ -154,14 +155,16 @@
             <span class="badge neutral">{STATUS_LABELS[proposal.status]()}</span>
           {:else if !readonly}
             <div class="row">
-              <button
-                type="button"
-                class="button"
-                disabled={busy}
-                onclick={() => run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), { metrics: proposal.kind === 'targets' })}
-              >
-                {proposal.kind === 'targets' ? m.weekly_apply_targets() : m.weekly_accept()}
-              </button>
+              {#if lastClosedWeek}
+                <button
+                  type="button"
+                  class="button"
+                  disabled={busy}
+                  onclick={() => run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), { metrics: proposal.kind === 'targets' })}
+                >
+                  {proposal.kind === 'targets' ? m.weekly_apply_targets() : m.weekly_accept()}
+                </button>
+              {/if}
               <button type="button" class="button secondary" disabled={busy} onclick={() => run('descarte', () => api.dismissWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }))}>
                 {m.weekly_dismiss()}
               </button>

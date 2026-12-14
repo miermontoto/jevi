@@ -2,8 +2,8 @@
 // weekly nacen juntos (sin runner confirmado, sin consentimiento de ia o pasado el cupo, ninguno). pedirla otra vez
 // devuelve la misma sin gastar cupo; una fallida se reabre con el botón. el lunes la pide la petición fija, salvo bajo
 // HEVY_AI_APPROVAL on_demand (solo el botón). el agente la escribe con submit_evaluation (lint en código) y propone
-// objetivos y cambios de rutina que el titular confirma o descarta en la versión que vio: los objetivos por el mismo
-// camino que a mano
+// objetivos y cambios de rutina que el titular confirma (solo los de una hecha de la última semana cerrada, en la versión
+// que vio) o descarta: los objetivos por el mismo camino que a mano, con el tope de paso frente a los vigentes
 import { RUN_ACTIVE_STATUSES, RUN_STATUS } from '@platform/runner-host';
 import {
   addDays,
@@ -148,15 +148,19 @@ export function reportWeeklyEvaluation(userId: number, id: number): boolean {
 
 export type ProposalDecision = { ok: true } | { error: 'not_found' | 'closed' } | { issues: TargetIssue[] };
 
-/** confirmar la versión vista: los objetivos pasan por setUserTargets (como a mano, frente a la semana en curso); un
- *  cambio de rutina solo queda confirmado (escribirlo en hevy es j6a) */
+/** confirmar la versión vista: solo de una evaluación hecha de la última semana cerrada (ni una fallida ni una vieja);
+ *  los objetivos pasan por setUserTargets (como a mano, frente a la semana en curso, y con el tope de paso); un cambio
+ *  de rutina solo queda confirmado (escribirlo en hevy es j6a) */
 export function confirmWeeklyProposal(userId: number, seen: SeenProposal, now: number): ProposalDecision {
   const proposal = getWeeklyProposal(userId, seen.id);
   if (!proposal) return { error: 'not_found' };
   if (proposal.status !== 'proposed' || proposal.updatedAt.getTime() !== seen.updatedAt) return { error: 'closed' };
+  const timezone = timezoneOf(userId);
+  const evaluation = getWeeklyEvaluation(userId, proposal.evaluationId);
+  if (evaluation?.status !== 'done' || evaluation.weekStart !== lastClosedWeek(now, timezone)) return { error: 'closed' };
   if (proposal.kind === 'routine_change') return decideWeeklyProposal(userId, seen, 'confirmed') ? { ok: true } : { error: 'closed' };
   const { kcal, proteinG, fatG } = proposal.payload as TargetsProposal;
-  const result = setUserTargets(userId, timezoneOf(userId), { kcal, proteinG, fatG }, { source: 'ai', hevyDerived: proposal.hevyDerived, proposal: seen }, now);
+  const result = setUserTargets(userId, timezone, { kcal, proteinG, fatG }, { source: 'ai', hevyDerived: proposal.hevyDerived, proposal: seen }, now);
   if ('issues' in result) return result;
   return 'closed' in result ? { error: 'closed' } : { ok: true };
 }
