@@ -13,8 +13,17 @@ COPY packages/api/package.json packages/api/
 COPY packages/web/package.json packages/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/metrics/package.json packages/metrics/
+COPY packages/foods/package.json packages/foods/
 COPY platform/ platform/
 RUN pnpm install --frozen-lockfile
+
+# foods.sqlite (ciqual + usda, solo lectura) antes del resto: su capa solo se rehace si cambian foods o contracts.
+# las fuentes (~80 MB, fijadas por sha256 en sources.json) se descargan a una caché de buildkit que sobrevive
+# entre builds; nunca entran en el repo ni en la imagen
+COPY packages/contracts/ packages/contracts/
+COPY packages/foods/ packages/foods/
+RUN --mount=type=cache,id=jevi-foods-sources,target=/foods-cache \
+  pnpm foods:build --out /app/foods/foods.sqlite --cache /foods-cache
 
 COPY . .
 
@@ -29,10 +38,13 @@ COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/packages/api/node_modules node_modules
 COPY --from=build /app/packages/api/dist dist
 COPY --from=build /app/packages/api/static static
+# fuera de /app/data: el volumen de datos taparía la base que trae cada imagen
+COPY --from=build /app/foods/foods.sqlite /app/foods/foods.sqlite
 
 RUN mkdir -p /app/data
 
 ENV NODE_ENV=production
+ENV FOODS_DB_PATH=/app/foods/foods.sqlite
 
 # sonda con bash + /dev/tcp (la imagen slim no trae curl ni wget; /bin/sh es dash, sin /dev/tcp):
 # sano = primera línea con 200; un puerto cerrado falla en el connect y un servidor colgado agota el timeout

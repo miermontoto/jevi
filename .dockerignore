@@ -8,6 +8,8 @@ platform/packages/*/node_modules
 **/build
 packages/api/static
 packages/web/src/lib/paraglide
+# fuentes descargadas de la base de alimentos: el build las baja a su propia caché
+**/.cache
 
 # datos locales (la db de dev lleva datos de salud): el contenedor monta su volumen en /app/data
 data
