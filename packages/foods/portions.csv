@@ -1,0 +1,59 @@
+ref,label_es,label_en,grams
+ciqual:22000,1 huevo M (sin cáscara),1 medium egg (no shell),50
+ciqual:22000,1 huevo L (sin cáscara),1 large egg (no shell),58
+ciqual:22010,1 huevo M (sin cáscara),1 medium egg (no shell),50
+ciqual:22001,1 clara (huevo M),1 egg white (medium egg),33
+ciqual:13005,1 plátano mediano (sin piel),1 medium banana (peeled),120
+ciqual:13039,1 manzana mediana (sin corazón),1 medium apple (cored),160
+ciqual:13034,1 naranja mediana (sin piel),1 medium orange (peeled),130
+ciqual:13024,1 mandarina (sin piel),1 mandarin (peeled),70
+ciqual:13021,1 kiwi (sin piel),1 kiwi (peeled),70
+ciqual:13043,1 melocotón mediano (sin hueso),1 medium peach (pitted),150
+ciqual:13004,1/2 aguacate (sin piel ni hueso),1/2 avocado (no skin or pit),70
+ciqual:17270,1 cucharada,1 tablespoon,14
+ciqual:17270,1 cucharadita,1 teaspoon,4.5
+ciqual:17440,1 cucharada,1 tablespoon,14
+ciqual:16400,1 cucharadita,1 teaspoon,5
+ciqual:31008,1 cucharada,1 tablespoon,21
+ciqual:31008,1 cucharadita,1 teaspoon,7
+ciqual:31016,1 cucharadita,1 teaspoon,4
+ciqual:31006,1 cucharada,1 tablespoon,20
+ciqual:19016,1 vaso (200 ml),1 glass (200 ml),206
+ciqual:19033,1 vaso (200 ml),1 glass (200 ml),206
+ciqual:19050,1 vaso (200 ml),1 glass (200 ml),207
+ciqual:19060,1 vaso (200 ml),1 glass (200 ml),206
+ciqual:18113,1 vaso (200 ml),1 glass (200 ml),206
+ciqual:18899,1 vaso (200 ml),1 glass (200 ml),206
+ciqual:19600,1 yogur (125 g),1 yogurt pot (125 g),125
+ciqual:19594,1 yogur (125 g),1 yogurt pot (125 g),125
+ciqual:19860,1 yogur (125 g),1 yogurt pot (125 g),125
+ciqual:12303,1 quesito,1 cheese triangle,16
+ciqual:19590,1 bola (125 g),1 ball (125 g),125
+usda:2758993,1 rebanada,1 slice,26
+usda:2758994,1 rebanada,1 slice,26
+ciqual:7300,1 biscote,1 rusk,8
+ciqual:7352,1 tortita,1 rice cake,8
+ciqual:7815,1 tortilla (20 cm),1 tortilla (20 cm),40
+ciqual:7180,1 pan de pita,1 pita,60
+ciqual:26039,"1 lata pequeña, escurrida","1 small can, drained",56
+ciqual:26180,"1 lata pequeña, escurrida","1 small can, drained",56
+ciqual:24001,1 galleta,1 biscuit,6
+ciqual:18151,1 taza (200 ml),1 cup (200 ml),200
+ciqual:5001,1 caña (200 ml),1 small glass (200 ml),202
+ciqual:5001,1 tercio o lata (330 ml),1 bottle or can (330 ml),333
+ciqual:5030,1 tercio o lata (330 ml),1 bottle or can (330 ml),333
+ciqual:5214,1 copa (150 ml),1 glass (150 ml),150
+ciqual:5215,1 copa (150 ml),1 glass (150 ml),150
+ciqual:18018,1 lata (330 ml),1 can (330 ml),343
+ciqual:18060,1 lata (330 ml),1 can (330 ml),330
+ciqual:2013,1 vaso (200 ml),1 glass (200 ml),208
+usda:173180,1 cacito (30 g),1 scoop (30 g),30
+ciqual:15202,1 cucharada,1 tablespoon,16
+ciqual:11054,1 cucharada,1 tablespoon,14
+ciqual:11008,1 cucharada,1 tablespoon,17
+ciqual:11104,1 cucharada,1 tablespoon,16
+ciqual:19436,1 brik (200 ml),1 carton (200 ml),200
+ciqual:15047,1 cucharada,1 tablespoon,12
+ciqual:15034,1 cucharada,1 tablespoon,10
+ciqual:25621,1 cucharada,1 tablespoon,15
+ciqual:11000,1 diente de ajo,1 garlic clove,3

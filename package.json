@@ -15,6 +15,7 @@
     "check": "pnpm run lint && pnpm -r --filter './packages/*' check",
     "test": "pnpm -r --filter './packages/*' test",
     "db:generate": "drizzle-kit generate",
+    "foods:build": "pnpm --filter @jevi/foods build-db",
     "version:bump": "pnpm --filter @jevi/api exec tsx ../../platform/tooling/version/bump-version.ts src/constants.ts"
   },
   "devDependencies": {

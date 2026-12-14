@@ -1,0 +1,48 @@
+{
+  "$comment": "datasets de foods.sqlite, fijados por sha256: un fichero distinto en la misma url para el build. para subir de versión, cambia url y sha256 tras revisar el cambio (y la licencia). minFoods: por debajo, el formato cambió y el build falla",
+  "sources": [
+    {
+      "id": "ciqual",
+      "name": "Table de composition nutritionnelle des aliments Ciqual 2025",
+      "publisher": "Anses (Agence nationale de sécurité sanitaire de l'alimentation, de l'environnement et du travail)",
+      "version": "2025 (ficheros del 2025-11-03, publicada el 2025-11-19)",
+      "homepage": "https://ciqual.anses.fr/",
+      "licence": "Licence Ouverte / Open Licence 2.0 (Etalab)",
+      "licenceUrl": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+      "citation": "Du Chaffaut, L., Oseredczuk, M., & Gauvreau-Béziat, J. (2025). Table de composition nutritionnelle des aliments Ciqual 2025 [Dataset]. Recherche Data Gouv. https://doi.org/10.57745/RDMHWY",
+      "minFoods": 3000,
+      "files": [
+        { "name": "alim.xml", "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/666252", "sha256": "e0b1de25b3039028205e9d54a96892e403e1b313c2efeb41180fabe132627478" },
+        { "name": "compo.xml", "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/666249", "sha256": "8c46a9032ece4eab4ffccc9dfcb0c490ec2f416aa664cc1ee013b241c6bdd4af" }
+      ]
+    },
+    {
+      "id": "usda_foundation",
+      "name": "USDA FoodData Central: Foundation Foods",
+      "publisher": "U.S. Department of Agriculture, Agricultural Research Service",
+      "version": "2026-10-29",
+      "homepage": "https://fdc.nal.usda.gov/",
+      "licence": "CC0 1.0 Universal (dominio público)",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "citation": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: Foundation Foods, 2026-10-29. fdc.nal.usda.gov.",
+      "minFoods": 300,
+      "files": [
+        { "name": "foundation_food_csv.zip", "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip", "sha256": "c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a" }
+      ]
+    },
+    {
+      "id": "usda_sr_legacy",
+      "name": "USDA FoodData Central: SR Legacy",
+      "publisher": "U.S. Department of Agriculture, Agricultural Research Service",
+      "version": "2018-04",
+      "homepage": "https://fdc.nal.usda.gov/",
+      "licence": "CC0 1.0 Universal (dominio público)",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "citation": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: SR Legacy, 2018-04. fdc.nal.usda.gov.",
+      "minFoods": 7000,
+      "files": [
+        { "name": "sr_legacy_food_csv.zip", "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip", "sha256": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0" }
+      ]
+    }
+  ]
+}

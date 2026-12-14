@@ -1,0 +1,30 @@
+{
+  "name": "@jevi/foods",
+  "version": "0.1.0",
+  "private": true,
+  "description": "base de alimentos de referencia de jevi (foods.sqlite): ciqual 2025 y usda fooddata central normalizados a 100 g, con fts5 y alias es/en revisados",
+  "author": "Juan Mier",
+  "type": "module",
+  "exports": {
+    "./schema": "./src/schema.ts",
+    "./curation": "./src/curation.ts",
+    "./write": "./src/write.ts"
+  },
+  "scripts": {
+    "build-db": "tsx src/cli.ts",
+    "check": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@jevi/contracts": "workspace:*",
+    "better-sqlite3": "^11.10.0",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@platform/config": "workspace:*",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.19.19",
+    "tsx": "^4.22.2",
+    "typescript": "^5.9.3"
+  }
+}
