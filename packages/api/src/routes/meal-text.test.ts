@@ -1,13 +1,16 @@
 // texto de una comida contra la api entera y un foods.sqlite de juguete: el nombre exacto resuelve (alias revisado,
 // alimento propio o receta) con sus gramos de la cantidad o de su ración; lo demás trae candidatas para elegir y nada
-// se registra. un texto más largo que el tope se rechaza
+// se registra. un texto más largo que el tope se rechaza, y una biblioteca llena no lo frena
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { MEAL_TEXT_MAX_CHARS, type DayLogResponse, type MealTextResponse, type Recipe, type UserFood } from '@jevi/contracts';
+import { MEAL_LIBRARY_LIMITS, MEAL_TEXT_MAX_CHARS, type DayLogResponse, type MealTextResponse, type Recipe, type UserFood } from '@jevi/contracts';
 import app from '../app.js';
+import { closeDb, getSqlite } from '../db/connection.js';
+import { createRecipe } from '../queries/recipes.js';
+import { createUserFood } from '../queries/user-foods.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv } from '../testing/nutrition-env.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { MEAL_TEXT_LIMIT, SESSION_COOKIE } from '../constants.js';
 
 const { cleanup } = nutritionTestEnv('jevi-meal-text-routes-');
 after(cleanup);
@@ -57,4 +60,47 @@ test('un texto vacío no trae líneas y uno más largo que el tope se rechaza', 
   assert.equal((await send(token, 'POST', '/api/meals/parse', { text: 'a'.repeat(MEAL_TEXT_MAX_CHARS + 1) })).status, 400);
   assert.equal((await send(token, 'POST', '/api/meals/parse', { text: 1 })).status, 400);
   assert.equal((await send(token, 'POST', '/api/meals/parse', {})).status, 400);
+});
+
+// 8 palabras en todos los nombres: con el like de antes cada línea recorría la biblioteca entera dos veces y cargaba
+// los ingredientes de 50 recetas, y el nombre exacto quedaba detrás de los 50 primeros parecidos
+const SHARED = 'pollo asado casero patatas pimientos cebolla ajo romero';
+const LIBRARY_PARSE_MS = 250;
+
+test('una biblioteca llena no frena el texto y el nombre exacto se encuentra entre mil parecidos', async () => {
+  const { userId, token } = testUser('meal-text-library');
+  Array.from({ length: MEAL_LIBRARY_LIMITS.userFoods - 1 }, (_, i) => createUserFood(userId, { name: `${i} ${SHARED}`, per100: nutrients(150) }));
+  const items = Array.from({ length: MEAL_LIBRARY_LIMITS.recipeItems }, (_, i) => ({ foodRef: FIXTURE_FOODS.chicken, source: 'ciqual' as const, name: `${i}`, brand: null, grams: 10, nutrients: nutrients(20) }));
+  Array.from({ length: MEAL_LIBRARY_LIMITS.recipes }, (_, i) => createRecipe(userId, { name: `${i} ${SHARED}`, servings: 2, cookedWeightG: null }, items));
+  const exact = (await (await send(token, 'POST', '/api/foods/mine', { name: SHARED, per100: nutrients(150), servingG: 250 })).json()) as UserFood;
+
+  const started = performance.now();
+  const lines = await parse(token, Array(30).fill(SHARED).join('\n'));
+  const elapsed = performance.now() - started;
+  assert.equal(lines.length, 30);
+  assert.ok(lines.every((line) => line.resolved && line.options[0]?.food.ref === exact.ref && line.options[0].grams === 250), 'el exacto, aunque 999 parecidos vayan antes');
+  assert.ok(elapsed < LIBRARY_PARSE_MS, `30 líneas contra la biblioteca llena: ${Math.round(elapsed)} ms`);
+
+  const full = await send(token, 'POST', '/api/foods/mine', { name: 'Uno más', per100: nutrients(100) });
+  assert.equal(full.status, 409, 'el tope de alimentos propios');
+  assert.deepEqual(await full.json(), { error: 'library_full' });
+});
+
+test('el texto tiene un tope de peticiones por titular', async () => {
+  const { token } = testUser('meal-text-rate');
+  const statuses = await Array.from({ length: MEAL_TEXT_LIMIT.max + 1 }).reduce<Promise<number[]>>(
+    async (done) => [...(await done), (await send(token, 'POST', '/api/meals/parse', { text: 'arroz' })).status],
+    Promise.resolve([]),
+  );
+  assert.deepEqual(statuses, [...Array(MEAL_TEXT_LIMIT.max).fill(200), 429]);
+  assert.equal((await send(testUser('meal-text-rate-other').token, 'POST', '/api/meals/parse', { text: 'arroz' })).status, 200, 'el de otro titular no cuenta');
+});
+
+test('un alimento propio de antes de name_key se encuentra por su nombre exacto tras abrir la db', async () => {
+  const { token } = testUser('meal-text-backfill');
+  const own = (await (await send(token, 'POST', '/api/foods/mine', { name: 'Bizcocho de yogur', per100: nutrients(380), servingG: 60 })).json()) as UserFood;
+  getSqlite().prepare('update user_food set name_key = null').run();
+  assert.deepEqual(brief(await parse(token, 'bizcocho de yogur')), [['bizcocho de yogur', false, own.ref, 60, 'portion']], 'sin clave solo lo encuentra la búsqueda');
+  closeDb();
+  assert.deepEqual(brief(await parse(token, 'bizcocho de yogur')), [['bizcocho de yogur', true, own.ref, 60, 'portion']]);
 });

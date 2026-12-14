@@ -21,11 +21,11 @@ import {
 import { findReferenceFoodByAlias, getReferenceFood, searchReferenceFoods, type ReferenceFood } from '../queries/foods.js';
 import { listLastLoggedFoods } from '../queries/meals.js';
 import { getOffProduct, hasSeenOffProduct, markOffSeen } from '../queries/off.js';
-import { getRecipe, searchRecipes, type RecipeWithItems } from '../queries/recipes.js';
-import { findUserFoodByEan, getUserFood, searchUserFoods } from '../queries/user-foods.js';
+import { findRecipeByKey, getRecipe, searchRecipes, type RecipeWithItems } from '../queries/recipes.js';
+import { findUserFoodByEan, findUserFoodByKey, getUserFood, searchUserFoods } from '../queries/user-foods.js';
 import { lookupOffProduct } from './off.js';
 import type { MealItemRow, OffProductRow, UserFoodRow } from '../db/schema.js';
-import { FOOD_SEARCH_LIMIT, OFF_PENDING_RETRY_MS } from '../constants.js';
+import { OFF_PENDING_RETRY_MS } from '../constants.js';
 
 export const userFoodView = (row: UserFoodRow): UserFood => ({
   id: row.id,
@@ -102,11 +102,10 @@ export function searchFoods(userId: number, query: string, locale: Locale, limit
  *  propio, una receta o un alias revisado, por ese orden; null si no hay */
 export function findExactFood(userId: number, text: string, locale: Locale): FoodHit | null {
   const key = aliasKey(text);
-  const terms = searchTerms(text);
   if (!key) return null;
-  const own = searchUserFoods(userId, terms, FOOD_SEARCH_LIMIT.max).find((row) => aliasKey(row.name) === key);
+  const own = findUserFoodByKey(userId, key);
   if (own) return userHit(own);
-  const recipe = searchRecipes(userId, terms, FOOD_SEARCH_LIMIT.max).find((row) => aliasKey(row.recipe.name) === key);
+  const recipe = findRecipeByKey(userId, key);
   if (recipe) return recipeFood(recipe).hit;
   const reference = findReferenceFoodByAlias(key);
   return reference && referenceHit(reference, locale);

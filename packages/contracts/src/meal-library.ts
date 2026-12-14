@@ -11,6 +11,7 @@ export const MEAL_LIBRARY_LIMITS = {
   // por titular
   recipes: 200,
   savedMeals: 100,
+  userFoods: 1_000,
 } as const;
 
 // códigos de error (cuerpo { error }) que la web distingue

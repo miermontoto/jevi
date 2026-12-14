@@ -82,6 +82,7 @@
       else if (code === NUTRITION_ERRORS.unknownFood) error = m.food_unknown();
       else if (code === NUTRITION_ERRORS.duplicateEan) error = m.userfood_duplicate();
       else if (code === MEAL_LIBRARY_ERRORS.libraryFull) error = m.library_full();
+      else if (code === NUTRITION_ERRORS.rateLimited) error = m.rate_limited();
       else {
         console.error(`[food] ${what} fallido:`, err);
         error = m.error_generic();

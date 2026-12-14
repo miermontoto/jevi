@@ -2,6 +2,7 @@ CREATE TABLE `recipe` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`user_id` integer NOT NULL,
 	`name` text NOT NULL,
+	`name_key` text NOT NULL,
 	`servings` real NOT NULL,
 	`cooked_weight_g` real,
 	`created_at` integer NOT NULL,
@@ -9,7 +10,7 @@ CREATE TABLE `recipe` (
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `idx_recipe_user` ON `recipe` (`user_id`);--> statement-breakpoint
+CREATE INDEX `idx_recipe_user_name_key` ON `recipe` (`user_id`,`name_key`);--> statement-breakpoint
 CREATE TABLE `recipe_item` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`recipe_id` integer NOT NULL,
@@ -67,4 +68,6 @@ CREATE TABLE `saved_meal_item` (
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `idx_saved_meal_item_meal` ON `saved_meal_item` (`saved_meal_id`);
+CREATE INDEX `idx_saved_meal_item_meal` ON `saved_meal_item` (`saved_meal_id`);--> statement-breakpoint
+ALTER TABLE `user_food` ADD `name_key` text;--> statement-breakpoint
+CREATE INDEX `idx_user_food_name_key` ON `user_food` (`user_id`,`name_key`);

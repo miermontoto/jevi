@@ -244,6 +244,9 @@ export const userFood = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    // aliasKey(name): el nombre exacto de una línea de texto se busca por índice. null solo en filas de antes de la
+    // columna hasta que las rellena la apertura de la db (db/name-keys.ts)
+    nameKey: text('name_key'),
     brand: text('brand'),
     ean: text('ean'),
     servingG: real('serving_g'),
@@ -251,7 +254,11 @@ export const userFood = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_user_food_user').on(t.userId), uniqueIndex('uq_user_food_ean').on(t.userId, t.ean).where(sql`ean is not null`)],
+  (t) => [
+    index('idx_user_food_user').on(t.userId),
+    index('idx_user_food_name_key').on(t.userId, t.nameKey),
+    uniqueIndex('uq_user_food_ean').on(t.userId, t.ean).where(sql`ean is not null`),
+  ],
 );
 
 // un acto de registro (una o varias líneas) en un día local y un momento del día. eaten_at solo si se registró el
@@ -309,12 +316,14 @@ export const recipe = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    // aliasKey(name), como el de user_food
+    nameKey: text('name_key').notNull(),
     servings: real('servings').notNull(),
     cookedWeightG: real('cooked_weight_g'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_recipe_user').on(t.userId)],
+  (t) => [index('idx_recipe_user_name_key').on(t.userId, t.nameKey)],
 );
 
 // ingrediente de una receta con sus gramos en crudo y la foto de sus nutrientes al guardarla, como meal_item

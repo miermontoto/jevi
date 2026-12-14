@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "37af633b-74ba-4c4e-9e5a-61ae728ac564",
+  "id": "e0e3addc-810b-4288-b9f8-46d7ad28835a",
   "prevId": "fa478f03-59e8-48f5-b493-50d015e14546",
   "tables": {
     "agent_food_ref": {
@@ -2122,6 +2122,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "servings": {
           "name": "servings",
           "type": "real",
@@ -2152,10 +2159,11 @@
         }
       },
       "indexes": {
-        "idx_recipe_user": {
-          "name": "idx_recipe_user",
+        "idx_recipe_user_name_key": {
+          "name": "idx_recipe_user_name_key",
           "columns": [
-            "user_id"
+            "user_id",
+            "name_key"
           ],
           "isUnique": false
         }
@@ -3666,6 +3674,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "brand": {
           "name": "brand",
           "type": "text",
@@ -3770,6 +3785,14 @@
           "name": "idx_user_food_user",
           "columns": [
             "user_id"
+          ],
+          "isUnique": false
+        },
+        "idx_user_food_name_key": {
+          "name": "idx_user_food_name_key",
+          "columns": [
+            "user_id",
+            "name_key"
           ],
           "isUnique": false
         },

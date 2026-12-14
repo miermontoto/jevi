@@ -1,7 +1,8 @@
 // recetas del titular con sus ingredientes (la foto de nutrientes de cada línea al guardarla). la búsqueda es un like
-// sin acentos por término, como la de los alimentos propios
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+// sin acentos por término y el nombre exacto va por índice (name_key), como en los alimentos propios
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FoodRef, FoodSource, Nutrients } from '@jevi/contracts';
+import { aliasKey } from '@jevi/foods/schema';
 import { getDb } from '../db/connection.js';
 import { recipe, recipeItem, type RecipeItemRow, type RecipeRow } from '../db/schema.js';
 
@@ -65,6 +66,18 @@ export const searchRecipes = (userId: number, terms: readonly string[], limit: n
       .all(),
   );
 
+/** la receta con ese nombre exacto (su aliasKey) y solo sus ingredientes; con varias, la última editada */
+export function findRecipeByKey(userId: number, key: string): RecipeWithItems | null {
+  const row = getDb()
+    .select()
+    .from(recipe)
+    .where(and(eq(recipe.userId, userId), eq(recipe.nameKey, key)))
+    .orderBy(desc(recipe.updatedAt))
+    .limit(1)
+    .get();
+  return row ? withItems(userId, [row])[0]! : null;
+}
+
 export function getRecipe(userId: number, id: number): RecipeWithItems | null {
   const row = getDb().select().from(recipe).where(and(eq(recipe.userId, userId), eq(recipe.id, id))).get();
   return row ? withItems(userId, [row])[0]! : null;
@@ -75,7 +88,7 @@ export const createRecipe = (userId: number, input: NewRecipe, items: readonly N
     const now = new Date();
     const { id } = tx
       .insert(recipe)
-      .values({ userId, ...input, createdAt: now, updatedAt: now })
+      .values({ userId, ...input, nameKey: aliasKey(input.name), createdAt: now, updatedAt: now })
       .returning({ id: recipe.id })
       .get();
     insertItems(userId, tx, id, items);
@@ -87,7 +100,7 @@ export const updateRecipe = (userId: number, id: number, input: NewRecipe, items
   getDb().transaction((tx) => {
     const updated = tx
       .update(recipe)
-      .set({ ...input, updatedAt: new Date() })
+      .set({ ...input, nameKey: aliasKey(input.name), updatedAt: new Date() })
       .where(and(eq(recipe.userId, userId), eq(recipe.id, id)))
       .run().changes;
     if (!updated) return false;

@@ -1,6 +1,6 @@
 // registro del día (/api/days/:fecha, /api/meals, /api/meal-items/:id): el día con sus comidas, totales y estado, la
-// completitud declarada, registrar una comida, partir el texto de una comida en líneas (sin registrar) y corregir o
-// borrar una línea. el texto va en el cuerpo de un post: nunca en el path ni en un log
+// completitud declarada, registrar una comida, partir el texto de una comida en líneas (sin registrar, con un tope
+// por titular) y corregir o borrar una línea. el texto va en el cuerpo de un post: nunca en el path ni en un log
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { DAY_COMPLETENESS, DEFAULT_LOCALE, DEFAULT_TIMEZONE, type DayLogResponse, type MealItemView, type MealTextResponse } from '@jevi/contracts';
@@ -8,7 +8,8 @@ import { deleteMealItem, setDayCompleteness, updateMealItemGrams } from '../quer
 import { parseMealTextLines } from '../services/meal-text.js';
 import { dayLogView, logMeal, mealItemView } from '../services/meals.js';
 import { idSchema, localDateSchema, mealItemPatchSchema, mealSchema, mealTextSchema } from './nutrition-schemas.js';
-import { API_ERRORS, HTTP_STATUS } from '../constants.js';
+import { WindowLimiter } from '../rate-limit.js';
+import { API_ERRORS, HTTP_STATUS, MEAL_TEXT_LIMIT } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
@@ -19,6 +20,7 @@ const LOG_ERRORS = { unknown_food: API_ERRORS.unknownFood, too_much_energy: API_
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
 const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
+const parseLimiter = new WindowLimiter(MEAL_TEXT_LIMIT.max, MEAL_TEXT_LIMIT.windowMs);
 
 const meals = new Hono<AppEnv>();
 MEAL_PATHS.forEach((path) => meals.use(path, requireHealthConsent));
@@ -46,9 +48,10 @@ meals.post('/meals', async (c) => {
 });
 
 meals.post('/meals/parse', async (c) => {
+  const user = c.get('user');
+  if (!parseLimiter.take(String(user.id))) return c.json({ error: API_ERRORS.rateLimited }, HTTP_STATUS.tooManyRequests);
   const body = mealTextSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return invalid(c);
-  const user = c.get('user');
   return c.json<MealTextResponse>({ lines: parseMealTextLines(user.id, body.data.text, user.locale ?? DEFAULT_LOCALE) });
 });
 
