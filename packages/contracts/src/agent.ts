@@ -2,11 +2,11 @@
 // por /api/agent y /api/meal-estimates. los agentes corren en el runner de cada titular; jevi nunca llama a un proveedor
 import type { FoodRef, FoodSource, MealSlot, MealStatus, Nutrients } from './nutrition.js';
 
-// clases de run (rh_run.kind): ping tras confirmar la máquina, meal por cada estimación, weekly tras j4
+// clases de run (rh_run.kind): ping tras confirmar la máquina, meal por cada estimación, weekly por cada revisión semanal
 export const AGENT_RUN_KINDS = ['ping', 'meal', 'weekly'] as const;
 export type AgentRunKind = (typeof AGENT_RUN_KINDS)[number];
 
-// a qué apunta rh_run.subject_id
+// a qué apunta rh_run.subject_id: una estimación de comida o una revisión semanal (weekly_evaluation)
 export const AGENT_SUBJECT_KINDS = ['meal_estimate', 'week'] as const;
 export type AgentSubjectKind = (typeof AGENT_SUBJECT_KINDS)[number];
 
@@ -177,6 +177,8 @@ export const AGENT_ERRORS = {
   photoType: 'photo_type',
   photoTooLarge: 'photo_too_large',
   photoInvalid: 'photo_invalid',
+  // la revisión de una semana que aún no ha acabado
+  weekOpen: 'week_open',
 } as const;
 export type AgentError = (typeof AGENT_ERRORS)[keyof typeof AGENT_ERRORS];
 

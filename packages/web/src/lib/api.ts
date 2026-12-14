@@ -1,6 +1,6 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { ApiError, createHttp } from '@platform/ui/http';
-import { CONSENT_ERROR, MEAL_PHOTO_FIELD, type MealPhotoEstimateFields } from '@jevi/contracts';
+import { CONSENT_ERROR, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFields } from '@jevi/contracts';
 import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
@@ -35,6 +35,10 @@ import type {
   SimulatedBackend,
   UserFood,
   UserFoodInput,
+  GoalResponse,
+  WeeklyEvaluationView,
+  WeeklyProposalDecision,
+  WeeklyStatusResponse,
   WeightRequest,
   WeightsResponse,
 } from '@jevi/contracts';
@@ -91,6 +95,13 @@ export const api = {
   confirmMealEstimate: (id: number, body: MealEstimateConfirm) => post<DayLogResponse>(`/api/meal-estimates/${id}/confirm`, body),
   discardMealEstimate: (id: number) => post<void>(`/api/meal-estimates/${id}/discard`),
   requestMealPhotoEstimate,
+  weekly: (week: string) => get<WeeklyStatusResponse>(`/api/weekly?${query({ [WEEKLY_QUERY.week]: week })}`),
+  requestWeekly: (weekStart: string) => post<WeeklyEvaluationView>('/api/weekly', { weekStart }),
+  setWeeklyStanding: (enabled: boolean) => put<void>('/api/weekly/standing', { enabled }),
+  reportWeekly: (id: number) => post<void>(`/api/weekly/${id}/report`),
+  // la versión vista: si cambió (el agente la sustituyó), 409
+  confirmWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`, decision),
+  dismissWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`, decision),
   runnerRequest: (id: string) => get<RunnerConsentDetail>(`${OAUTH_REQUEST_PATH}/${encodeURIComponent(id)}`),
   runnerDecision: (decision: RunnerDecision) => post<{ redirectTo: string }>(OAUTH_DECISION_PATH, decision),
 };
@@ -107,15 +118,18 @@ async function requestMealPhotoEstimate(fields: MealPhotoEstimateFields, photo: 
   return (await res.json()) as MealEstimateView;
 }
 
-// el código { error } de una respuesta fallida de la api; null si no lo trae (red caída, cuerpo no json)
-export function apiErrorCode(err: unknown): string | null {
+// el cuerpo json de una respuesta fallida de la api; null si no lo hay (red caída, cuerpo no json)
+export function apiErrorBody(err: unknown): { error?: string; [key: string]: unknown } | null {
   if (!(err instanceof ApiError)) return null;
   try {
-    return (JSON.parse(err.message) as { error?: string }).error ?? null;
+    return JSON.parse(err.message) as { error?: string };
   } catch {
     return null;
   }
 }
+
+// su código { error }
+export const apiErrorCode = (err: unknown): string | null => apiErrorBody(err)?.error ?? null;
 
 // sin el consentimiento de salud, comida y peso responden 403 { error: 'consent' }: null, y la pantalla lo pide
 export const ifConsented = <T>(request: Promise<T>): Promise<T | null> =>

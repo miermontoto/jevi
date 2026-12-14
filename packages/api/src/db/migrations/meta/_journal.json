@@ -33,8 +33,15 @@
     {
       "idx": 4,
       "version": "6",
-      "when": 1797280528407,
-      "tag": "0004_recipes_saved_meals",
+      "when": 1797278657679,
+      "tag": "0004_weekly",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797282834696,
+      "tag": "0005_recipes_saved_meals",
       "breakpoints": true
     }
   ]

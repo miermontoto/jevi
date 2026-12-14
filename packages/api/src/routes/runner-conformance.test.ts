@@ -1,9 +1,10 @@
 // la conformidad del cable agent-runner/0 (runConformance de @platform/runner-host/testing) contra el host de jevi,
-// servido en loopback con su origen sacado de la petición: el daemon sintético con el perfil de jevi y, con
-// JEVI_CONFORMANCE_DAEMON_DIR (un duckhunt-runner instalado: <dir>/dist/index.js), el de verdad. con el claude falso de la
-// conformidad (su --help no lista --model ni --effort) el perfil de jevi lo deja idle; con uno que sí los lista, reclama
-// el ping y la comida con foto (baja el adjunto) y los cierra. siempre con un home temporal y parado por su pid exacto.
-// sin esa variable no sale de loopback
+// servido en loopback con su origen sacado de la petición: el daemon sintético con el perfil de jevi (sin las tools de
+// preguntas del kit: questionTools false) y, con JEVI_CONFORMANCE_DAEMON_DIR (un duckhunt-runner instalado:
+// <dir>/dist/index.js), el de verdad. con el claude falso de la conformidad (lista --model y --effort) reclama un ping y
+// lo cierra; el lanzador propio (su claude además responde a auth: backend_info) reclama el ping y la comida con foto
+// (baja el adjunto) y los cierra. siempre con un home temporal y parado por su pid exacto. sin esa variable no sale de
+// loopback
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { RUN_STATUS } from '@platform/runner-host';
 import { V0_FEATURE, V0_OPTIONAL_ENDPOINT } from '@platform/runner-protocol';
-import { runConformance, type ConformanceDriver, type ConformanceUser } from '@platform/runner-host/testing';
+import { FAKE_CLAUDE_HELP_FLAGS, runConformance, type ConformanceDriver, type ConformanceUser } from '@platform/runner-host/testing';
 import app from '../app.js';
 import { createMealEstimate, setMealEstimateRun } from '../queries/meal-estimates.js';
 import { runnerHost, runnerOAuth } from '../services/agent/runner.js';
@@ -33,25 +34,19 @@ after(env.cleanup);
 const DAY = '2026-12-10';
 const DAEMON_DIR = process.env.JEVI_CONFORMANCE_DAEMON_DIR;
 const DAEMON_WAIT_MS = 60_000;
-// el daemon de verdad reclama cada 5 s: tres vueltas sin trabajo bastan para «idle»
-const IDLE_WAIT_MS = 15_000;
 const DAEMON_POLL_MS = 250;
 const DAEMON_STOP_MS = 10_000;
-// un claude que lista los flags que jevi necesita (model, effort y el perfil read) y dice tener una suscripción; un
-// run de verdad falla al momento, sin red
+// el claude falso de la conformidad (los flags que jevi necesita: model, effort y el perfil read) que además dice tener
+// una suscripción; un run de verdad falla al momento, sin red
 const CAPABLE_CLAUDE = `#!/bin/sh
 case "$1" in
   --version) echo "2.1.346 (Claude Code)";;
-  --help) printf '%s\\n' --model --effort --permission-mode --strict-mcp-config --disallowedTools --setting-sources;;
+  --help) printf '%s\\n' ${FAKE_CLAUDE_HELP_FLAGS.join(' ')};;
   auth) echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}';;
   *) echo "claude falso de jevi" >&2; exit 1;;
 esac
 `;
 const DAEMON_DIRS = ['home', 'config', 'state', 'runtime', 'cache', 'data', 'runner', 'bin', 'tmp'] as const;
-// lo que el perfil de jevi no cumple a propósito, con su porqué: el caso entero falla en su primera comprobación
-const KNOWN_GAPS: Readonly<Record<string, string>> = {
-  'mcp: token per-run, uno sin run, uno ajeno y uno de otra audiencia': 'ask_user: jevi no registra las preguntas del kit (questions-lite fuera)',
-};
 
 const users = Object.fromEntries(
   (['a', 'b'] as const).map((key) => {
@@ -60,10 +55,6 @@ const users = Object.fromEntries(
     return [key, user];
   }),
 ) as Record<ConformanceUser, { userId: number; token: string }>;
-const publicIdOf = (run: { publicId: string | null }): string => {
-  assert.ok(run.publicId, 'el kit pone el id público al crear');
-  return run.publicId;
-};
 const machineOf = (user: ConformanceUser, clientId: string) => runnerHost.machines.list(users[user].userId).find((m) => m.clientId === clientId);
 
 // un ping (sin salud), o una comida con foto si pide adjunto
@@ -72,12 +63,12 @@ const driver: ConformanceDriver = {
   async createRun(user, opts = {}) {
     const { userId } = users[user];
     const requires = opts.requires ? { requires: [...opts.requires] } : {};
-    if (!opts.attachment) return publicIdOf(runnerHost.runs.create({ userId, kind: 'ping', ...requires, ext: { subjectKind: null, subjectId: null } }));
+    if (!opts.attachment) return runnerHost.runs.create({ userId, kind: 'ping', ...requires, ext: { subjectKind: null, subjectId: null } }).publicId;
     const estimate = createMealEstimate(userId, { localDate: DAY, slot: 'lunch', input: 'photo', inputText: null });
     await savePhoto(userId, estimate.id);
     const run = runnerHost.runs.create({ userId, kind: 'meal', ...requires, ext: { subjectKind: 'meal_estimate', subjectId: estimate.id } });
     setMealEstimateRun(userId, estimate.id, run.id);
-    return publicIdOf(run);
+    return run.publicId;
   },
   confirmMachine(user, clientId) {
     const machine = machineOf(user, clientId);
@@ -95,6 +86,8 @@ const driver: ConformanceDriver = {
   },
   // un ping no propone comidas
   deniedTool: { name: AGENT_TOOL.proposeMeal, arguments: {} },
+  // jevi no registra ask_user ni get_answer (questions-lite fuera)
+  questionTools: false,
 };
 
 test(`conformidad del host de jevi${DAEMON_DIR ? ' con duckhunt-runner de verdad' : ''}`, { timeout: DAEMON_WAIT_MS * 3 }, async () => {
@@ -102,16 +95,14 @@ test(`conformidad del host de jevi${DAEMON_DIR ? ' con duckhunt-runner de verdad
     app: { fetch: (req) => app.fetch(req) },
     driver,
     features: AGENT_DISCOVERY_FEATURES,
-    ...(DAEMON_DIR ? { daemon: { dir: DAEMON_DIR, expect: 'idle' as const, waitMs: IDLE_WAIT_MS } } : {}),
+    ...(DAEMON_DIR ? { daemon: { dir: DAEMON_DIR, expect: 'claims' as const } } : {}),
   });
   report.cases.forEach((c) => console.log(`[conformance] ${c.ok ? 'ok' : 'FALLA'} ${c.name}${c.skipped ? ` (saltado: ${c.skipped})` : ''}${c.error ? `: ${c.error}` : ''}`));
-  const failed = report.cases.filter((c) => !c.ok);
   assert.deepEqual(
-    failed.map((c) => c.name),
-    Object.keys(KNOWN_GAPS),
-    'solo fallan los huecos conocidos',
+    report.cases.filter((c) => !c.ok).map((c) => c.name),
+    [],
+    'nada falla',
   );
-  assert.ok(failed.every((c) => c.error?.includes('ask_user')), 'y por lo que dicen');
   assert.deepEqual(
     report.cases.filter((c) => c.skipped).map((c) => c.name),
     [],
@@ -166,12 +157,12 @@ test('duckhunt-runner de verdad con un claude capaz: reclama el ping y la comida
     const platform = { protocol: 'agent-runner/0', credential: { baseUrl: base, clientId: credential.clientId, refreshToken: credential.refreshToken } };
     writeFileSync(config, JSON.stringify({ version: 2, label: 'jevi-conformance', platforms: { jevi: platform } }), { mode: 0o600 });
 
-    const ping = publicIdOf(runnerHost.runs.create({ userId: user.userId, kind: 'ping', ext: { subjectKind: null, subjectId: null } }));
+    const ping = runnerHost.runs.create({ userId: user.userId, kind: 'ping', ext: { subjectKind: null, subjectId: null } }).publicId;
     const estimate = createMealEstimate(user.userId, { localDate: DAY, slot: 'lunch', input: 'photo', inputText: null });
     await savePhoto(user.userId, estimate.id);
     const mealRun = runnerHost.runs.create({ userId: user.userId, kind: 'meal', requires: [V0_FEATURE.attachments], ext: { subjectKind: 'meal_estimate', subjectId: estimate.id } });
     setMealEstimateRun(user.userId, estimate.id, mealRun.id);
-    const meal = publicIdOf(mealRun);
+    const meal = mealRun.publicId;
 
     const isolated = {
       HOME: dirs.home,

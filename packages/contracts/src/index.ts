@@ -4,6 +4,7 @@ export * from './dates.js';
 export * from './meal-library.js';
 export * from './metrics.js';
 export * from './nutrition.js';
+export * from './weekly.js';
 
 export const LOCALES = ['en', 'es'] as const;
 export type Locale = (typeof LOCALES)[number];

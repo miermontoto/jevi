@@ -5,12 +5,14 @@ import { sql } from 'drizzle-orm';
 import { defineOAuthTables } from '@platform/oauth-as';
 import { defineRunnerHostTables } from '@platform/runner-host';
 import {
+  AGENT_OPT_IN_KINDS,
   BMR_SEXES,
   CONFIRMED_MEAL,
   CONSENT_KINDS,
   DAY_COMPLETENESS,
   DELETION_SCOPES,
   FOOD_SOURCES,
+  GOAL_KINDS,
   HEVY_CONNECTION_STATUSES,
   ITEM_SOURCES,
   LOCALES,
@@ -20,9 +22,19 @@ import {
   MEAL_SLOTS,
   MEAL_STATUSES,
   UNITS,
+  WEEKLY_PROPOSAL_KINDS,
+  WEEKLY_PROPOSAL_STATUSES,
+  WEEKLY_STATUSES,
+  WEEKLY_TRIGGERS,
   WEIGHT_SOURCES,
+  type Goal,
   type MealProposal,
   type Nutrients,
+  type RoutineChangeProposal,
+  type TargetsProposal,
+  type UserTargets,
+  type WeekBundle,
+  type WeeklyEvaluation,
 } from '@jevi/contracts';
 import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
 import { RH_EXTEND } from './rh-extend.js';
@@ -509,6 +521,90 @@ export const runnerNotice = sqliteTable(
   (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
 );
 
+// ---------- revisión semanal ----------
+// el objetivo del titular (el lunes lo necesita sin navegador) y sus objetivos propios si los fijó: a mano o al
+// confirmar una propuesta del agente. hevy_derived es de los objetivos (una propuesta sobre un bundle con datos de hevy):
+// la desconexión los vacía y el objetivo se queda
+export const userGoal = sqliteTable('user_goal', {
+  userId: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: GOAL_KINDS }).notNull(),
+  ratePct: real('rate_pct').notNull(),
+  targets: text('targets', { mode: 'json' }).$type<UserTargets>(),
+  hevyDerived: hevyDerived(false),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+// las peticiones fijas que el titular pidió a su agente (la revisión de los lunes)
+export const agentOptIn = sqliteTable(
+  'agent_opt_in',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: AGENT_OPT_IN_KINDS }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind] })],
+);
+
+// lo que recibió el agente con get_metrics_bundle: el bundle tras la puerta de hevy, el objetivo y los objetivos propios
+// (si la puerta los deja). el lint compara la evaluación con esto, no con un bundle recalculado
+export interface WeeklySent {
+  bundle: WeekBundle;
+  goal: Goal;
+  userTargets: UserTargets | null;
+}
+
+// la revisión de una semana iso cerrada: una por titular y semana (pedirla otra vez devuelve la misma; una fallida se
+// reabre). hevy_derived si el agente recibió algún dato de hevy en su run
+export const weeklyEvaluation = sqliteTable(
+  'weekly_evaluation',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    weekStart: text('week_start').notNull(),
+    trigger: text('trigger', { enum: WEEKLY_TRIGGERS }).notNull(),
+    status: text('status', { enum: WEEKLY_STATUSES }).notNull().default('evaluating'),
+    // rh_run.id, sin fk como en meal_estimate (el host falso guarda sus runs en memoria)
+    runId: integer('run_id'),
+    requeued: integer('requeued', { mode: 'boolean' }).notNull().default(false),
+    // envíos de submit_evaluation que el lint rechazó
+    attempts: integer('attempts').notNull().default(0),
+    sent: text('sent', { mode: 'json' }).$type<WeeklySent>(),
+    // el hash del bundle que se envió (el suyo, resellado tras nutritionOnly)
+    bundleHash: text('bundle_hash'),
+    evaluation: text('evaluation', { mode: 'json' }).$type<WeeklyEvaluation>(),
+    aiModel: text('ai_model'),
+    aiProvider: text('ai_provider'),
+    reportedAt: integer('reported_at', { mode: 'timestamp_ms' }),
+    hevyDerived: hevyDerived(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_weekly_evaluation_week').on(t.userId, t.weekStart), index('idx_weekly_evaluation_user_run').on(t.userId, t.runId)],
+);
+
+// lo que propone el agente en una revisión (objetivos; con la puerta de hevy, cambios de rutina): una por evaluación,
+// clase y sujeto (el ejercicio de la rutina; vacío en los objetivos). nada cambia hasta que el titular la confirma
+export const weeklyProposal = sqliteTable(
+  'weekly_proposal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    evaluationId: integer('evaluation_id')
+      .notNull()
+      .references(() => weeklyEvaluation.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: WEEKLY_PROPOSAL_KINDS }).notNull(),
+    subject: text('subject').notNull().default(''),
+    payload: text('payload', { mode: 'json' }).$type<TargetsProposal | RoutineChangeProposal>().notNull(),
+    status: text('status', { enum: WEEKLY_PROPOSAL_STATUSES }).notNull().default('proposed'),
+    hevyDerived: hevyDerived(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_weekly_proposal').on(t.evaluationId, t.kind, t.subject), index('idx_weekly_proposal_user').on(t.userId)],
+);
+
 // ---------- runners ----------
 // el servidor de autorización del daemon (dcr, consent, tokens; los per-run del mcp incluidos) y las tablas rh_* del kit
 // con las columnas de jevi (rh-extend.ts). sueltas para drizzle-kit y los trinquetes; los objetos, para los paquetes
@@ -530,3 +626,6 @@ export type OffProductRow = typeof offProduct.$inferSelect;
 export type MealEstimateRow = typeof mealEstimate.$inferSelect;
 export type RunnerNoticeRow = typeof runnerNotice.$inferSelect;
 export type MealPhotoRow = typeof mealPhoto.$inferSelect;
+export type UserGoalRow = typeof userGoal.$inferSelect;
+export type WeeklyEvaluationRow = typeof weeklyEvaluation.$inferSelect;
+export type WeeklyProposalRow = typeof weeklyProposal.$inferSelect;

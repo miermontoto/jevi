@@ -1,28 +1,29 @@
 // la política de jevi para el host de runners (createRunnerHost en runner.ts; createFakeHost en desarrollo): qué máquina
-// trabaja, qué run reclama, con qué toolset y adjuntos, qué hacer con cada informe y cuándo cortar un segmento. todo
+// trabaja, qué run reclama, con qué toolset y adjuntos y qué hacer con cada informe (el tope del segmento es del kit). todo
 // run es de perfil read y sin shell, web, memoria, escritura ni lectura de ficheros (salvo su carpeta de adjuntos):
 // solo las tools de jevi que la puerta deja. los consentimientos se miran en el claim (choose y segment) y en la
 // bajada de cada adjunto, no solo al crear el run: uno caducado por versión no canceló nada. nada de lo que una
 // decisión necesita viaja en RunSpec.host: tras un reinicio el host lo pierde (onResult recibe host undefined), así
 // que todo se deriva de las tablas de jevi
 import { AGENT_PROMPT_PROFILE, AGENT_RUN_ISOLATION, TOOLSET_SHELL, TOOLSET_V1, type ToolsetV1 } from '@platform/runner-protocol';
-import { MACHINE_STATE, RESULT_ACTION, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
+import { MACHINE_STATE, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
 import type { AgentRunKind } from '@jevi/contracts';
 import { createRunnerNotice, deleteRunnerNotices, getAgentReply } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
 import { getMealEstimate, markMealEstimateRequeued, setMealEstimateModel } from '../../queries/meal-estimates.js';
-import { AGENT_KIND, AGENT_KIND_PRIORITY, AGENT_MAX_MACHINES, AGENT_MIN_FEATURES, AGENT_RUN_ERRORS } from '../../constants.js';
-import { agentAccess, agentToolsFor, photosAllowed, runAllowed, segmentExpired } from './access.js';
+import { getWeeklyEvaluation, markWeeklyEvaluationRequeued, moveWeeklyEvaluation, setWeeklyEvaluationModel } from '../../queries/weekly.js';
+import { AGENT_KIND, AGENT_KIND_PRIORITY, AGENT_MAX_MACHINES, AGENT_MIN_FEATURES, AGENT_RUN_ERRORS, WEEKLY } from '../../constants.js';
+import { agentAccess, agentToolsFor, photosAllowed, runAccess, runAllowed } from './access.js';
 import { agentHost, type AgentExt, type AgentRun } from './host.js';
 import { expireEstimateOfRun } from './meal-estimates.js';
 import { mealPhotos } from './photos.js';
 import { AGENT_REQUEUE_INPUT, agentPrompts } from './prompts.js';
 import { cancelAgentRuns } from './revoke.js';
+import { failEvaluationOfRun } from './weekly.js';
 
 const accept: ResultDecision = { action: RESULT_ACTION.accept };
 const requeue: ResultDecision = { action: RESULT_ACTION.requeue, input: AGENT_REQUEUE_INPUT };
 const fail = (error: string): ResultDecision => ({ action: RESULT_ACTION.fail, error });
-const SEGMENT_TIMEOUT = 'segment_timeout';
 
 // la estimación con foto del run
 const photoSubject = (run: AgentRun): number | null => (run.kind === 'meal' && run.subjectKind === 'meal_estimate' ? run.subjectId : null);
@@ -54,7 +55,7 @@ export const agentPolicy: HostPolicy<AgentRunKind, AgentExt> = {
   // platformTools y adjuntos con la foto de consentimientos y conexión de este claim; allow() y la bajada la repiten
   segment: (run) => {
     const kind = AGENT_KIND[run.kind];
-    const access = agentAccess(run.userId);
+    const access = runAccess(run);
     const subject = photoSubject(run);
     const photos = subject !== null && photosAllowed(access) ? mealPhotos().attachments(run.userId, subject) : [];
     return {
@@ -69,7 +70,8 @@ export const agentPolicy: HostPolicy<AgentRunKind, AgentExt> = {
   },
 };
 
-// meal: la propuesta; ping: la respuesta. sin su artefacto, se re-encola una vez y luego falla a la vista
+// meal: la propuesta; ping: la respuesta; weekly: la evaluación. sin su artefacto, se re-encola una vez y luego falla a
+// la vista
 function mealResult(run: AgentRun, model: string | undefined): ResultDecision {
   const estimate = run.subjectId === null ? null : getMealEstimate(run.userId, run.subjectId);
   if (!estimate) return fail(AGENT_RUN_ERRORS.subjectGone);
@@ -84,16 +86,31 @@ function mealResult(run: AgentRun, model: string | undefined): ResultDecision {
 const pingResult = (run: AgentRun): ResultDecision =>
   getAgentReply(run.userId, run.id) !== null ? accept : (run.segment ?? 1) <= 1 ? requeue : fail(AGENT_RUN_ERRORS.noReply);
 
+// una evaluación que gastó sus intentos de submit_evaluation no se re-encola; la de otro run (reabierta) no es suya
+function weeklyResult(run: AgentRun, model: string | undefined): ResultDecision {
+  const evaluation = run.subjectId === null ? null : getWeeklyEvaluation(run.userId, run.subjectId);
+  if (!evaluation || evaluation.runId !== run.id) return fail(AGENT_RUN_ERRORS.subjectGone);
+  if (model) setWeeklyEvaluationModel(run.userId, evaluation.id, model);
+  if (evaluation.status === 'done') return accept;
+  if (evaluation.requeued || evaluation.status !== 'evaluating' || evaluation.attempts >= WEEKLY.maxAttempts) {
+    moveWeeklyEvaluation(run.userId, evaluation.id, ['evaluating'], 'failed');
+    return fail(AGENT_RUN_ERRORS.noEvaluation);
+  }
+  markWeeklyEvaluationRequeued(run.userId, evaluation.id);
+  return requeue;
+}
+
+const RESULTS: Readonly<Record<AgentRunKind, (run: AgentRun, model: string | undefined) => ResultDecision>> = { meal: mealResult, ping: pingResult, weekly: weeklyResult };
+
 export const agentHooks: RunHooks<AgentRunKind, AgentExt> = {
   // `host` nunca se usa: tras un reinicio llega undefined y la decisión sale igual de las tablas
-  onResult: (run, report) => (run.kind === 'meal' ? mealResult(run, report.model) : run.kind === 'ping' ? pingResult(run) : accept),
-  // el kit no corta un segmento por su timeoutMs (lo hace el daemon): un daemon que sigue latiendo pasado el tope se
-  // cancela aquí, y allow() ya le niega las tools
-  onHeartbeat: (run) => (segmentExpired(run, Date.now()) ? { cancel: true, reason: SEGMENT_TIMEOUT } : null),
+  onResult: (run, report) => RESULTS[run.kind](run, report.model),
 };
 
 export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
-  run: expireEstimateOfRun,
+  // cerrado sin su artefacto (también pasado su tope: failed con RH_CLOSE_REASON.timeout, sin onResult): la estimación
+  // caduca, la evaluación falla
+  run: (run) => (run.kind === 'meal' ? expireEstimateOfRun(run) : failEvaluationOfRun(run)),
   feed: () => {},
   question: () => {},
   // vinculada (aviso con revocación, una vez por máquina) o desvinculada desde cualquier lado (cancela los runs vivos
@@ -115,7 +132,7 @@ export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
 export const agentAttachments: AttachmentStore<AgentRunKind, AgentExt> = {
   open: async (run, n) => {
     const subject = photoSubject(run);
-    if (subject === null || segmentExpired(run, Date.now()) || !photosAllowed(agentAccess(run.userId))) return null;
+    if (subject === null || segmentOverdue(run, Date.now()) || !photosAllowed(agentAccess(run.userId))) return null;
     const file = await mealPhotos().open(run.userId, subject, n);
     return file ? { body: file.bytes, size: file.bytes.byteLength, mimeType: file.mimeType } : null;
   },

@@ -5,12 +5,12 @@
 // nombre pone jevi (photo-<n>.<ext>, photos.ts)
 import { V0_ATTACHMENTS_DIR_TOKEN, v0AttachmentFileName } from '@platform/runner-protocol';
 import type { PromptComposer, SegmentPrompts } from '@platform/runner-host';
-import { DEFAULT_LOCALE, type AgentRunKind, type Locale } from '@jevi/contracts';
+import { DEFAULT_LOCALE, WEEKLY_EVAL_LIMITS, type AgentRunKind, type Locale } from '@jevi/contracts';
 import { getUser } from '../../queries/users.js';
-import { AGENT_TOOL, type AgentToolName } from '../../constants.js';
+import { AGENT_TOOL, WEEKLY, type AgentToolName } from '../../constants.js';
 import type { AgentExt, AgentRun } from './host.js';
 
-export const AGENT_PROMPT_VERSION: Readonly<Record<AgentRunKind, string>> = { ping: 'ping/1', meal: 'meal/1', weekly: 'weekly/0' };
+export const AGENT_PROMPT_VERSION: Readonly<Record<AgentRunKind, string>> = { ping: 'ping/1', meal: 'meal/1', weekly: 'weekly/1' };
 // el input con el que onResult re-encola un turno que acabó sin su artefacto: lo escribe jevi, no el titular
 export const AGENT_REQUEUE_INPUT = 'jevi:requeue';
 
@@ -61,25 +61,32 @@ const pingSteps = (facts: PromptFacts): string =>
     'Do nothing else.',
   ].join(PARAGRAPH);
 
-// andamio hasta los bundles de j4 (weekly_eval/1 con submit_evaluation): de momento un resumen en el resultado
+// weekly_eval/1: el bundle de código es la única fuente de números; el lint de submit_evaluation lo comprueba
 const weeklySteps = (facts: PromptFacts): string =>
   [
-    "Task: review the user's last seven days for jevi's weekly check-in.",
+    "Task: write the user's weekly review for one closed ISO week. jevi has already computed every metric of that week in code: your job is to interpret them, not to recompute them.",
     [
-      `1. Call ${AGENT_TOOL.getContext} for today's date, then ${AGENT_TOOL.getDayLog} for each of the seven days before it.`,
-      has(facts, AGENT_TOOL.getRoutine) ? `2. Call ${AGENT_TOOL.getRoutine} and ${AGENT_TOOL.getExerciseHistory} for the main lifts of the user's routines.` : '',
+      `1. Call ${AGENT_TOOL.getContext}, then ${AGENT_TOOL.getMetricsBundle} for the week's bundle: each field has an id, and its anchors are code-computed scores from 1 to 5.`,
+      `2. Call ${AGENT_TOOL.getPriorEvaluations} to see what earlier reviews found and recommended, and follow up on it.`,
+      `3. Only if a day needs a closer look, call ${AGENT_TOOL.getDayLog} for it${has(facts, AGENT_TOOL.getRoutine) ? `, and ${AGENT_TOOL.getRoutine} or ${AGENT_TOOL.getExerciseHistory} for a lift that stands out` : ''}.`,
+      `4. Call ${AGENT_TOOL.submitEvaluation}: a summary, one score per anchor of the bundle (move it more than one point away from the anchor only with a delta_reason), up to ${WEEKLY_EVAL_LIMITS.findings} findings and up to ${WEEKLY_EVAL_LIMITS.recommendations} recommendations, each with a measurable success metric. Every finding and recommendation cites the ids of the bundle fields it rests on as evidence.`,
+      `   jevi checks it in code: every id must exist in the bundle and every number you write must be one the bundle contains (the same value, or that value rounded). Write numbers as digits without thousands separators, dates as YYYY-MM-DD, and never quote a number you computed yourself. If it returns problems, fix exactly those and call it again: you have ${WEEKLY.maxAttempts} attempts.`,
+      `5. Optionally, call ${AGENT_TOOL.proposeTargets} if the bundle supports changing the user's calorie and macro targets${has(facts, AGENT_TOOL.proposeRoutineChange) ? `, and ${AGENT_TOOL.proposeRoutineChange} for up to ${WEEKLY.routineChanges} exercises whose load, reps or sets should change` : ''}. jevi validates each proposal in code and the user decides: nothing changes until they confirm.`,
     ]
       .filter(Boolean)
       .join('\n'),
-    'Finish with at most five sentences on what changed this week and one thing worth keeping an eye on. Only state numbers that the tools returned; never invent them.',
+    'Keep the tone of a supportive coach focused on general wellness: no diagnoses, no medical advice, no judgement about the body. Finish with one short sentence saying the review is ready.',
   ].join(PARAGRAPH);
 
 const STEPS: Readonly<Record<AgentRunKind, (facts: PromptFacts) => string>> = { ping: pingSteps, meal: mealSteps, weekly: weeklySteps };
 
+// la tool cuyo éxito cierra cada clase de run
+const RESULT_TOOL: Readonly<Record<AgentRunKind, AgentToolName>> = { ping: AGENT_TOOL.reply, meal: AGENT_TOOL.proposeMeal, weekly: AGENT_TOOL.submitEvaluation };
+
 // el input del segmento: jevi re-encoló el turno, o el titular mandó algo (se lee por la tool, nunca va aquí)
 const followUp = (run: AgentRun): string =>
   run.inputText === AGENT_REQUEUE_INPUT
-    ? `Your previous turn ended without its result (${run.kind === 'ping' ? AGENT_TOOL.reply : AGENT_TOOL.proposeMeal} was never called successfully). Finish the task now.`
+    ? `Your previous turn ended without its result (${RESULT_TOOL[run.kind]} was never called successfully). Finish the task now.`
     : `The user sent a follow-up: read it with ${AGENT_TOOL.getMealInput} (its followUp field) and update your result.`;
 
 const RETRY = 'Your previous attempt was interrupted before it finished. Continue where you left off and finish the task.';

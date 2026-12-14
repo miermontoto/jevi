@@ -1,16 +1,19 @@
 <script lang="ts">
-  // /reviews: la revisión semanal, calculada solo en código (sin ia): objetivo, peso y su ritmo, gasto (kalman) con
-  // su banda y estado, ingesta, objetivos de esta semana y de la siguiente, las anclas, el resumen de entreno y el
-  // perfil corporal del prior; sin el consentimiento de salud, el que lo pide
+  // /reviews: la revisión semanal calculada en código: objetivo, peso y su ritmo, gasto (kalman) con su banda y estado,
+  // ingesta, objetivos de esta semana y de la siguiente con los propios, las anclas, la revisión con el agente del
+  // titular (opcional), el resumen de entreno y el perfil corporal del prior; sin el consentimiento de salud, el que lo
+  // pide
   import type { MacroTargets } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { TRAINING_PATH } from '$lib/paths';
   import { decimal, grams, kcal } from '$lib/nutrition';
-  import { ANCHOR_LABELS, PAUSE_LABELS, signed, TDEE_LABELS, WEEK_PARAM } from '$lib/metrics';
+  import { ANCHOR_LABELS, goalOf, PAUSE_LABELS, signed, TDEE_LABELS, WEEK_PARAM } from '$lib/metrics';
   import HealthConsent from '$lib/components/HealthConsent.svelte';
   import WeekNav from '$lib/components/metrics/WeekNav.svelte';
   import GoalForm from '$lib/components/metrics/GoalForm.svelte';
   import ProfileForm from '$lib/components/metrics/ProfileForm.svelte';
+  import TargetsForm from '$lib/components/metrics/TargetsForm.svelte';
+  import WeeklyReview from '$lib/components/metrics/WeeklyReview.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -45,7 +48,7 @@
   <HealthConsent readonly={data.readonly} />
 {:else}
   <WeekNav week={data.week} />
-  <GoalForm goal={data.goal} />
+  <GoalForm goal={goalOf(data.goal)} readonly={data.readonly} />
 
   <section class="card">
     <h2>{m.reviews_weight_title()}</h2>
@@ -91,6 +94,7 @@
       {/if}
     </section>
   {/if}
+  <TargetsForm targets={data.goal?.targets ?? null} computed={next ?? targets} readonly={data.readonly} />
 
   {#if fields.anchors.length}
     <section class="card">
@@ -107,6 +111,8 @@
       </ul>
     </section>
   {/if}
+
+  {#if data.weekly}<WeeklyReview initial={data.weekly} week={data.week} readonly={data.readonly} />{/if}
 
   {#if training && training.workouts > 0}
     <section class="card">

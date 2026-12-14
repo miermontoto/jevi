@@ -4,6 +4,7 @@ import { every, initTelemetry } from '@platform/observability';
 import app from './app.js';
 import { closeDb, getDb } from './db/connection.js';
 import { startAgentJobs } from './jobs/agent.js';
+import { startWeeklyJobs } from './jobs/weekly.js';
 import { startBackupJob } from './jobs/backup.js';
 import { startHevyJobs } from './jobs/hevy.js';
 import { startOffJobs } from './jobs/off.js';
@@ -21,7 +22,7 @@ initTelemetry({ service: APP_NAME, version: VERSION });
 const fakeHost = config.agentFakeHost;
 void config.publicOrigin;
 getDb();
-const stopJobs = [every('sweep sessions', SESSION_SWEEP_INTERVAL_MS, cleanupExpiredSessions), startHevyJobs(), startOffJobs(), startBackupJob(), startAgentJobs()];
+const stopJobs = [every('sweep sessions', SESSION_SWEEP_INTERVAL_MS, cleanupExpiredSessions), startHevyJobs(), startOffJobs(), startBackupJob(), startAgentJobs(), startWeeklyJobs()];
 // el host de runners es el de verdad (app.ts); en desarrollo, con AGENT_FAKE_HOST, el falso en memoria
 if (fakeHost) stopJobs.push((await import('./jobs/agent-dev.js')).startDevAgentHost());
 

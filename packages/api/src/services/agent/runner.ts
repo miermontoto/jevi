@@ -14,7 +14,7 @@ import { validateSession } from '../auth.js';
 import { agentHostOptions } from './policy.js';
 import type { AgentExt } from './host.js';
 import type { AppEnv } from '../../app-env.js';
-import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, AGENT_RUN_TOKEN_TTL_MS, RUNNER_OAUTH, SESSION_COOKIE } from '../../constants.js';
+import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, RUNNER_OAUTH, SESSION_COOKIE } from '../../constants.js';
 
 /** lo que concede vincular un runner: solo eso (el consentimiento de ia va aparte y se mira en cada claim) */
 export interface RunnerGrant {
@@ -50,16 +50,9 @@ export const runnerOAuth = createOAuthAs<RunnerGrant, AppEnv>({
       return session && !session.readonly ? { id: session.user.id, ...(session.user.email ? { label: session.user.email } : {}) } : null;
     },
     page: (c, view) => c.redirect(pagePath(view)),
-    // un consent nuevo para un cliente ya vinculado (su client_id es público: va en la url de /authorize) desvincula su
-    // máquina: revoca la cadena vieja y cancela sus runs, y el claim del code nuevo nace pending, con su aviso y contando
-    // para el máximo. nunca hereda el «es mi ordenador» de otra cadena
-    grant: (_c, { user, clientId }) => {
-      runnerHost.machines
-        .list(user.id)
-        .filter((m) => m.clientId === clientId)
-        .forEach((m) => runnerHost.machines.unpair(user.id, m.id));
-      return { grant: { approvedAt: Date.now() } };
-    },
+    // un consent nuevo para un cliente ya vinculado lo desvincula el kit (tokens.onConsent): el claim del code nuevo nace
+    // pending, con su aviso y contando para el máximo
+    grant: () => ({ grant: { approvedAt: Date.now() } }),
   },
 });
 
@@ -70,7 +63,7 @@ export const runnerHost = createRunnerHost<AgentRunKind, AgentExt, never, Runner
   runnerAudience: RUNNER_OAUTH.audience,
   ...agentHostOptions,
   features: AGENT_DISCOVERY_FEATURES,
-  mcp: { serverName: AGENT_MCP.serverName, audience: AGENT_MCP.audience, url: (c) => `${publicBase(c)}${AGENT_MCP.path}`, scope: AGENT_MCP.scope, ttlMs: AGENT_RUN_TOKEN_TTL_MS },
+  mcp: { serverName: AGENT_MCP.serverName, audience: AGENT_MCP.audience, url: (c) => `${publicBase(c)}${AGENT_MCP.path}`, scope: AGENT_MCP.scope },
   baseUrl: publicBase,
   retentionMs: AGENT_RUN_RETENTION_MS,
 });
