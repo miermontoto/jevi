@@ -49,6 +49,10 @@ docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every
 - The inlang message-format plugin loads from jsdelivr: `paraglide-js compile` and the web build need network.
 - Prod runs on this host (container on 127.0.0.1/172.17.0.1:3008). With it up, dev needs another `PORT` in `.env.local`. Smoke-test a build from a copy under the scratchpad (no `.env`, free port) and stop it by exact PID; never `pkill`/broad `pgrep`.
 - `data/` holds health data: excluded from git, Docker context and Syncthing (`(?d)jevi/data`). Secrets live in `/home/mier/secrets/jevi.env`, backups in `/home/mier/backups/jevi`.
+- **Backups**:
+  - `jobs/backup.ts` runs hourly and takes a backup when the newest file is more than a day old. It makes an SQLite online backup to the container's tmp, age-encrypts it to `BACKUP_AGE_RECIPIENT` (Juan's public key only), and writes `jevi-<utc>.db.age` 0600, owned by the host dir's owner.
+  - It keeps 14 daily copies plus the newest of each of the last 8 ISO weeks. Without the recipient, the job is off.
+  - Restore on Juan's machine: `age -d -i <identity> jevi-<utc>.db.age > jevi.db`, then stop the container and replace `jevi.db` in the `jevi-data` volume, removing `-wal`/`-shm`. Hevy deletions since the backup are not replayed yet (J7a).
 - Hevy env: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` (also the webhook HMAC key), `SECRET_BOX_KEYS` + `SECRET_BOX_CURRENT_KID` (sealed tokens), `PUBLIC_BASE_URL` (callback `…/api/hevy/oauth/callback`, or `HEVY_REDIRECT_URI`). Missing any → Hevy is off (status `available: false`, webhook 404). Hevy has no token revocation endpoint: disconnect deletes the sealed tokens. `HEVY_WORKOUT_URL` (Open in Hevy) is unverified.
 - `hevy:types` sanitizes the spec before openapi-typescript (one schema has `required: true`); the weekly drift job only logs.
 - `scripts/deploy-on-stop.sh` is not registered as a hook; it refuses to build with a dirty, unpinned or unpublished platform submodule.

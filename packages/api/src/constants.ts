@@ -11,6 +11,19 @@ export const SESSION_SWEEP_INTERVAL_MS = 24 * 60 * 60_000;
 export const OIDC_STATE_TTL_S = 600;
 
 export const DB_DEFAULT_PATH = './data/jevi.db';
+
+// backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
+// día); se guardan los 14 más recientes y el último de cada una de las 8 semanas iso más recientes
+export const BACKUP = {
+  checkMs: 60 * 60_000,
+  intervalMs: 24 * 60 * 60_000,
+  keepDaily: 14,
+  keepWeekly: 8,
+  fileMode: 0o600,
+  dirDefault: '/app/backups',
+} as const;
+// jevi-20261214T031500Z.db.age: el sello utc del nombre ordena y fecha cada copia sin mirar el mtime
+export const BACKUP_FILE_RE = /^jevi-(\d{8}T\d{6}Z)\.db\.age$/;
 export const OIDC_ISSUER_DEFAULT = 'https://id.mier.info';
 export const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
 export const LOGIN_PATH = '/login';

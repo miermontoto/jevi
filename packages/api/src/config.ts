@@ -1,7 +1,7 @@
 // configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
 // (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
 // process.env suelto.
-import { HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+import { BACKUP, HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
 
 // bytes de una clave aes-256-gcm de la secret box
 const SECRET_BOX_KEY_BYTES = 32;
@@ -25,6 +25,14 @@ export interface OAuthClientConfig {
   clientSecret: string;
   redirectUri: string;
 }
+
+export interface BackupConfig {
+  dir: string;
+  recipient: string;
+}
+
+// destinatario age (x25519 o post-cuántico): la clave pública, nunca la identidad
+const AGE_RECIPIENT_RE = /^age1[0-9a-z]+$/;
 
 export interface SecretBoxConfig {
   keys: Readonly<Record<string, Buffer>>;
@@ -64,6 +72,13 @@ export const config = {
     const origin = config.publicOrigin;
     const redirectUri = text('HEVY_REDIRECT_URI') ?? (origin && `${origin}${HEVY_CALLBACK_PATH}`);
     return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
+  },
+  /** backups cifrados (BACKUP_AGE_RECIPIENT, BACKUP_DIR); null sin destinatario. lanza si no es una clave pública age */
+  get backup(): BackupConfig | null {
+    const recipient = text('BACKUP_AGE_RECIPIENT');
+    if (!recipient) return null;
+    if (!AGE_RECIPIENT_RE.test(recipient)) throw new Error('BACKUP_AGE_RECIPIENT inválido: debe ser la clave pública age (age1…), nunca la identidad');
+    return { dir: text('BACKUP_DIR') ?? BACKUP.dirDefault, recipient };
   },
   /** claves de la secret box (tokens de hevy en reposo); null sin claves. el kid actual debe estar entre ellas */
   get secretBox(): SecretBoxConfig | null {

@@ -23,3 +23,9 @@ overrides:
   # kit 2 pide cookie ^0.6.0 y el arreglo de ghsa-pxg6-pf52-xh8x llegó en 0.7.0, con la misma api (parse/serialize):
   # quítalo cuando kit suba su rango
   '@sveltejs/kit>cookie': ^0.7.2
+  # cripto de age-encryption (backups): sus ^2 resolvían releases de esta semana; fijadas a la última con ≥14 días
+  # (2026-12-14). quítalas cuando las 2.5 cumplan dos semanas
+  '@noble/ciphers': ~2.4.0
+  '@noble/curves': ~2.4.0
+  '@noble/hashes': ~2.4.0
+  '@scure/base': ~2.4.0
