@@ -6,7 +6,7 @@ import { trendAt } from '../body/weight.js';
 import { METRICS_VERSION } from '../version.js';
 import { round } from '../stats.js';
 import type { BuildOptions, History } from '../types.js';
-import { contextOf, DIGITS, roundTargets } from './context.js';
+import { contextOf, dayIntakeOf, DIGITS, roundTargets } from './context.js';
 import { anchor, field, scoreAtLeast, scoreAtMost, seal } from './fields.js';
 import { WEEK_ANCHORS } from './week.js';
 import { setsOf } from '../training/summary.js';
@@ -17,14 +17,7 @@ export function buildDayBundle(history: History, { asOf, goal }: BuildOptions, d
   const cutoff = asOf < date ? asOf : date;
   const ctx = contextOf(history, cutoff, goal);
   const day = date <= asOf ? history.days.find((d) => d.date === date) : undefined;
-  const intake = field<DayIntake>('intake', false, {
-    date,
-    status: day?.status ?? 'unlogged',
-    kcal: round(day?.kcal ?? 0, DIGITS.kcal),
-    protein: round(day?.protein ?? 0, DIGITS.grams),
-    carbs: round(day?.carbs ?? 0, DIGITS.grams),
-    fat: round(day?.fat ?? 0, DIGITS.grams),
-  });
+  const intake = field<DayIntake>('intake', false, dayIntakeOf(date, day));
   const weighIn = ctx.weights.find((w) => w.date === date);
   const weight = weighIn ? field('weight', weighIn.hevy_derived, { date, kg: round(weighIn.kg, DIGITS.kg) }) : null;
   const point = trendAt(ctx.trend, cutoff);
@@ -34,10 +27,10 @@ export function buildDayBundle(history: History, { asOf, goal }: BuildOptions, d
   const remaining =
     targets &&
     field('remaining', targets.hevy_derived, {
-      kcal: round(targets.value.kcal - intake.value.kcal, DIGITS.kcal),
-      protein: round(targets.value.proteinG - intake.value.protein, DIGITS.grams),
-      carbs: round(targets.value.carbsG - intake.value.carbs, DIGITS.grams),
-      fat: round(targets.value.fatG - intake.value.fat, DIGITS.grams),
+      kcal: round(targets.value.kcal - (intake.value.kcal ?? 0), DIGITS.kcal),
+      protein: round(targets.value.proteinG - (intake.value.protein ?? 0), DIGITS.grams),
+      carbs: round(targets.value.carbsG - (intake.value.carbs ?? 0), DIGITS.grams),
+      fat: round(targets.value.fatG - (intake.value.fat ?? 0), DIGITS.grams),
     });
   const workouts = history.workouts
     .filter((workout) => workout.date === date && date <= asOf)
@@ -54,11 +47,11 @@ export function buildDayBundle(history: History, { asOf, goal }: BuildOptions, d
       });
     });
 
-  const complete = intake.value.status === 'complete';
+  const eaten = intake.value.status === 'complete' ? intake.value : null;
   const anchors = [
     anchor('logging', DAY_LOGGING_SCORE[intake.value.status], [intake]),
-    targets && complete ? anchor('energy', scoreAtMost(Math.abs(intake.value.kcal - targets.value.kcal) / targets.value.kcal, WEEK_ANCHORS.energy), [intake, targets]) : null,
-    targets && complete ? anchor('protein', scoreAtLeast(intake.value.protein / targets.value.proteinG, WEEK_ANCHORS.protein), [intake, targets]) : null,
+    targets && eaten?.kcal != null ? anchor('energy', scoreAtMost(Math.abs(eaten.kcal - targets.value.kcal) / targets.value.kcal, WEEK_ANCHORS.energy), [intake, targets]) : null,
+    targets && eaten?.protein != null ? anchor('protein', scoreAtLeast(eaten.protein / targets.value.proteinG, WEEK_ANCHORS.protein), [intake, targets]) : null,
   ].filter((a) => a !== null);
 
   const fields: DayFields = { intake, weight, trend, targets, remaining, workouts, anchors };

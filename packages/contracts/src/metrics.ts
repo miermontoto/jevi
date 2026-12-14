@@ -100,13 +100,14 @@ export interface Anchor {
 }
 
 // ---------- valores ----------
+// un día sin registrar no tiene cantidades (null), nunca cero
 export interface DayIntake {
   date: string;
   status: DayStatus;
-  kcal: number;
-  protein: number;
-  carbs: number;
-  fat: number;
+  kcal: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
 }
 
 // las medias salen solo de los días completos: un día sin registrar nunca cuenta como cero

@@ -25,7 +25,7 @@ import { progressionFor } from '../training/progression.js';
 import { dataQuality, deload, setsOf, trainingWeek, BASELINE_WEEKS } from '../training/summary.js';
 import { RP_LANDMARKS, tallyMuscles, volumeZone } from '../training/volume.js';
 import type { BuildOptions, History } from '../types.js';
-import { contextOf, DIGITS, recordValue, roundOrNull, roundTargets, type Context } from './context.js';
+import { contextOf, dayIntakeOf, DIGITS, recordValue, roundOrNull, roundTargets, type Context } from './context.js';
 import { anchor, field, scoreAtLeast, scoreAtMost, seal, type Thresholds } from './fields.js';
 
 export const TREND_WEEKS = 8;
@@ -52,10 +52,7 @@ function intakeOf(history: History, weekStart: string, cutoff: string): IntakeWe
   const elapsed = Math.max(0, Math.min(DAYS_PER_WEEK, daysBetween(weekStart, cutoff) + 1));
   const days: DayIntake[] = Array.from({ length: elapsed }, (_, i) => {
     const date = addDays(weekStart, i);
-    const day = byDay.get(date);
-    return day
-      ? { date, status: day.status, kcal: round(day.kcal, DIGITS.kcal), protein: round(day.protein, DIGITS.grams), carbs: round(day.carbs, DIGITS.grams), fat: round(day.fat, DIGITS.grams) }
-      : { date, status: 'unlogged', kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    return dayIntakeOf(date, byDay.get(date));
   });
   const complete = days.filter((day) => day.status === 'complete');
   return {
@@ -63,8 +60,8 @@ function intakeOf(history: History, weekStart: string, cutoff: string): IntakeWe
     completeDays: complete.length,
     partialDays: days.filter((day) => day.status === 'partial').length,
     unloggedDays: days.filter((day) => day.status === 'unlogged').length,
-    meanKcal: roundOrNull(mean(complete.map((day) => day.kcal)), DIGITS.kcal),
-    meanProtein: roundOrNull(mean(complete.map((day) => day.protein)), DIGITS.grams),
+    meanKcal: roundOrNull(mean(complete.map((day) => day.kcal ?? 0)), DIGITS.kcal),
+    meanProtein: roundOrNull(mean(complete.map((day) => day.protein ?? 0)), DIGITS.grams),
   };
 }
 
