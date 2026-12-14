@@ -1,7 +1,8 @@
 // alimentos propios del titular (por 100 g). la búsqueda de texto es un like sin acentos por término: son pocos por
-// titular y no merecen fts
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+// titular (MEAL_LIBRARY_LIMITS.userFoods) y no merecen fts. el nombre exacto va por índice (name_key = aliasKey)
+import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
 import type { UserFoodInput } from '@jevi/contracts';
+import { aliasKey } from '@jevi/foods/schema';
 import { getDb } from '../db/connection.js';
 import { userFood, type UserFoodRow } from '../db/schema.js';
 
@@ -12,6 +13,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 const columnsOf = (input: UserFoodInput) => ({
   name: input.name,
+  nameKey: aliasKey(input.name),
   brand: input.brand ?? null,
   ean: input.ean ?? null,
   servingG: input.servingG ?? null,
@@ -40,6 +42,18 @@ export const searchUserFoods = (userId: number, terms: readonly string[], limit:
     .orderBy(asc(userFood.name))
     .limit(limit)
     .all();
+
+export const countUserFoods = (userId: number): number => getDb().select({ n: count() }).from(userFood).where(eq(userFood.userId, userId)).get()?.n ?? 0;
+
+/** el alimento propio con ese nombre exacto (su aliasKey); con varios, el último editado */
+export const findUserFoodByKey = (userId: number, key: string): UserFoodRow | null =>
+  getDb()
+    .select()
+    .from(userFood)
+    .where(and(eq(userFood.userId, userId), eq(userFood.nameKey, key)))
+    .orderBy(desc(userFood.updatedAt))
+    .limit(1)
+    .get() ?? null;
 
 export const getUserFood = (userId: number, id: number): UserFoodRow | null =>
   getDb().select().from(userFood).where(and(eq(userFood.userId, userId), eq(userFood.id, id))).get() ?? null;

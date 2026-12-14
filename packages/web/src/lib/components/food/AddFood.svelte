@@ -1,10 +1,11 @@
 <script lang="ts">
-  // añadir a una comida del día: búsqueda (sin texto, lo reciente), código de barras escaneado o tecleado, alta a
-  // mano de lo comido o de un alimento propio (con el ean si off no lo tiene). cada alta registra una comida con
-  // una línea en la comida elegida
+  // añadir a una comida del día: búsqueda (sin texto, lo reciente), lo comido escrito en una frase, una comida
+  // guardada, código de barras escaneado o tecleado, alta a mano de lo comido o de un alimento propio (con el ean si
+  // off no lo tiene). cada alta registra una comida con sus líneas en la comida elegida
   import { untrack } from 'svelte';
   import {
     MAX_ITEM_KCAL,
+    MEAL_LIBRARY_ERRORS,
     MEAL_SLOTS,
     NUTRITION_ERRORS,
     type FoodDetail,
@@ -18,7 +19,9 @@
   import { defaultSlot, draftToNutrients, emptyDraft, kcal, parseAmount, SLOT_LABELS, SOURCE_LABELS, today } from '$lib/nutrition';
   import BarcodeScanner from './BarcodeScanner.svelte';
   import FoodPanel from './FoodPanel.svelte';
+  import MealText from './MealText.svelte';
   import NutrientFields from './NutrientFields.svelte';
+  import SavedMeals from './SavedMeals.svelte';
 
   let { date, onDone, onCancel }: { date: string; onDone: () => void; onCancel: () => void } = $props();
 
@@ -28,7 +31,7 @@
   // un día pasado o futuro no sabe la hora: la comida del mediodía
   const OTHER_DAY_SLOT: MealSlot = 'lunch';
 
-  type View = 'search' | 'scan' | 'detail' | 'manual' | 'create';
+  type View = 'search' | 'text' | 'saved' | 'scan' | 'detail' | 'manual' | 'create';
 
   let slot = $state<MealSlot>(untrack(() => (date === today() ? defaultSlot() : OTHER_DAY_SLOT)));
   let view = $state<View>('search');
@@ -78,6 +81,8 @@
       if (code === NUTRITION_ERRORS.tooMuchEnergy) error = m.food_too_much_energy({ max: MAX_ITEM_KCAL });
       else if (code === NUTRITION_ERRORS.unknownFood) error = m.food_unknown();
       else if (code === NUTRITION_ERRORS.duplicateEan) error = m.userfood_duplicate();
+      else if (code === MEAL_LIBRARY_ERRORS.libraryFull) error = m.library_full();
+      else if (code === NUTRITION_ERRORS.rateLimited) error = m.rate_limited();
       else {
         console.error(`[food] ${what} fallido:`, err);
         error = m.error_generic();
@@ -93,11 +98,12 @@
       go('detail');
     });
 
-  const log = (item: MealItemInput) =>
+  const logItems = (items: MealItemInput[]) =>
     task('registro', async () => {
-      await api.logMeal({ localDate: date, slot, items: [item] });
+      await api.logMeal({ localDate: date, slot, items });
       onDone();
     });
+  const log = (item: MealItemInput) => logItems([item]);
 
   const addDetail = (grams: number, basis: Exclude<MealItemBasis, 'manual'>) => detail && log({ ref: detail.ref, grams, basis });
 
@@ -173,6 +179,8 @@
   {#if view === 'search'}
     <input type="search" placeholder={m.food_search_placeholder()} aria-label={m.food_search_label()} bind:value={query} />
     <div class="row wrap">
+      <button type="button" class="button secondary" onclick={() => go('text')}>{m.meal_text_open()}</button>
+      <button type="button" class="button secondary" onclick={() => go('saved')}>{m.saved_meals_title()}</button>
       <button type="button" class="button secondary" onclick={() => go('scan')}>{m.barcode_scan()}</button>
       <button type="button" class="button secondary" onclick={() => go('manual')}>{m.manual_entry()}</button>
       <button type="button" class="button secondary" onclick={() => go('create')}>{m.userfood_new()}</button>
@@ -197,6 +205,15 @@
     {:else if query.trim() && searched}
       <p class="muted">{m.food_no_results()}</p>
     {/if}
+  {:else if view === 'text'}
+    <MealText {busy} run={task} onLog={logItems} />
+  {:else if view === 'saved'}
+    <h2>{m.saved_meals_title()}</h2>
+    {#await api.savedMeals() then { meals }}
+      <SavedMeals {meals} {date} {slot} manage onLogged={onDone} />
+    {:catch}
+      <p class="error" role="alert">{m.error_generic()}</p>
+    {/await}
   {:else if view === 'scan'}
     <BarcodeScanner onDetect={lookup} />
   {:else if view === 'detail' && detail}

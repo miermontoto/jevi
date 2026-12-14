@@ -7,13 +7,15 @@
     "build": "svelte-kit sync && vite build",
     "preview": "vite preview",
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide",
-    "check": "svelte-kit sync && pnpm i18n && svelte-check --tsconfig ./tsconfig.json --threshold warning"
+    "check": "svelte-kit sync && pnpm i18n && svelte-check --tsconfig ./tsconfig.json --threshold warning",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
     "@jevi/contracts": "workspace:*",
     "@platform/oauth-as": "workspace:*",
     "@platform/observability": "workspace:*",
-    "@platform/ui": "workspace:*"
+    "@platform/ui": "workspace:*",
+    "@zxing/library": "0.23.0"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "^2.18.2",

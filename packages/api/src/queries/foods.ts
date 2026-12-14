@@ -1,6 +1,6 @@
 // alimentos de referencia (ciqual, usda) de foods.sqlite: datos públicos de solo lectura, sin titular. sin la base
 // (getFoodsDb null) no hay resultados
-import { FOOD_SEARCH_SQL } from '@jevi/foods/schema';
+import { FOOD_BY_ALIAS_SQL, FOOD_SEARCH_SQL } from '@jevi/foods/schema';
 import type { FoodRef, Nutrients } from '@jevi/contracts';
 import { getFoodsDb } from '../db/foods.js';
 
@@ -56,9 +56,15 @@ const toReference = (row: FoodRow): ReferenceFood => ({
   },
 });
 
-/** `ftsQuery` ya construida con toFtsQuery */
-export const searchReferenceFoods = (ftsQuery: string, limit: number): ReferenceFood[] =>
-  getFoodsDb()?.prepare<[string, number], FoodRow>(FOOD_SEARCH_SQL).all(ftsQuery, limit).map(toReference) ?? [];
+/** `match` de toFtsQuery y `key` de aliasKey (su alias exacto va primero) */
+export const searchReferenceFoods = (match: string, key: string, limit: number): ReferenceFood[] =>
+  getFoodsDb()?.prepare<[{ match: string; key: string; limit: number }], FoodRow>(FOOD_SEARCH_SQL).all({ match, key, limit }).map(toReference) ?? [];
+
+/** el alimento de ese alias revisado exacto (`key` de aliasKey); null si no hay */
+export function findReferenceFoodByAlias(key: string): ReferenceFood | null {
+  const row = getFoodsDb()?.prepare<[string], FoodRow>(FOOD_BY_ALIAS_SQL).get(key);
+  return row ? toReference(row) : null;
+}
 
 export function getReferenceFood(ref: FoodRef): (ReferenceFood & { portions: ReferencePortion[] }) | null {
   const db = getFoodsDb();

@@ -1,7 +1,7 @@
 // purga de lo registrado a mano con el consentimiento de salud: comidas y sus líneas, estado de los días, alimentos
-// propios, escaneos vistos, pesos y el perfil corporal (columnas de users), y lo que los agentes generaron con ellos
-// (estimaciones con su foto, alimentos vistos, respuestas, los runs del kit, cuyo input, resultado y feed los llevan, y
-// las revisiones semanales con sus propuestas), y el objetivo con los objetivos propios.
+// propios, recetas y comidas guardadas, escaneos vistos, pesos y el perfil corporal (columnas de users), y lo que los
+// agentes generaron con ellos (estimaciones con su foto, alimentos vistos, respuestas, los runs del kit, cuyo input,
+// resultado y feed los llevan, y las revisiones semanales con sus propuestas), y el objetivo con los objetivos propios.
 // va tras purgeHevyData en la misma transacción (los pesos de hevy ya no están: borra los que queden, de cualquier
 // origen). off_product es compartido y no se toca
 import { and, eq, isNotNull, or } from 'drizzle-orm';
@@ -17,7 +17,11 @@ import {
   mealItem,
   mealPhoto,
   offSeen,
+  recipe,
+  recipeItem,
   rhRun,
+  savedMeal,
+  savedMealItem,
   userFood,
   userGoal,
   users,
@@ -45,6 +49,10 @@ export const purgeHealthData = (userId: number): AuditCounts =>
       goals: tx.delete(userGoal).where(eq(userGoal.userId, userId)).run().changes,
       mealItems: tx.delete(mealItem).where(eq(mealItem.userId, userId)).run().changes,
       meals: tx.delete(meal).where(eq(meal.userId, userId)).run().changes,
+      savedMealItems: tx.delete(savedMealItem).where(eq(savedMealItem.userId, userId)).run().changes,
+      savedMeals: tx.delete(savedMeal).where(eq(savedMeal.userId, userId)).run().changes,
+      recipeItems: tx.delete(recipeItem).where(eq(recipeItem.userId, userId)).run().changes,
+      recipes: tx.delete(recipe).where(eq(recipe.userId, userId)).run().changes,
       dayLogs: tx.delete(dayLog).where(eq(dayLog.userId, userId)).run().changes,
       userFoods: tx.delete(userFood).where(eq(userFood.userId, userId)).run().changes,
       offSeen: tx.delete(offSeen).where(eq(offSeen.userId, userId)).run().changes,

@@ -1,7 +1,7 @@
 // registro de comidas por titular: comidas y sus líneas (con la foto de nutrientes), la completitud declarada de cada
 // día y lo último registrado (recientes y productos de off ya usados, para la búsqueda)
 import { and, asc, desc, eq, gt, inArray, isNotNull, max, sql } from 'drizzle-orm';
-import { CONFIRMED_MEAL, pickNutrients, scaleNutrients, type DayCompleteness, type FoodRef, type ItemSource, type MealItemBasis, type MealSlot, type Nutrients } from '@jevi/contracts';
+import { CONFIRMED_MEAL, MAX_ITEM_KCAL, pickNutrients, scaleNutrients, type DayCompleteness, type FoodRef, type ItemSource, type MealItemBasis, type MealSlot, type Nutrients } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { dayLog, meal, mealItem, type MealItemRow } from '../db/schema.js';
 
@@ -74,6 +74,9 @@ export const setDayCompleteness = (userId: number, localDate: string, completene
     .run();
 };
 
+// la línea escalada pasaría de MAX_ITEM_KCAL, como al registrarla
+export class TooMuchEnergyError extends Error {}
+
 // los nutrientes de la línea escalan con los gramos (la foto no se recalcula desde el alimento, que pudo cambiar).
 // null si no es del titular o no tiene gramos (las manuales)
 export const updateMealItemGrams = (userId: number, id: number, grams: number): MealItemRow | null =>
@@ -84,9 +87,11 @@ export const updateMealItemGrams = (userId: number, id: number, grams: number): 
       .where(and(eq(mealItem.userId, userId), eq(mealItem.id, id)))
       .get();
     if (!item?.grams) return null;
+    const nutrients = scaleNutrients(pickNutrients(item), grams / item.grams);
+    if (nutrients.kcal > MAX_ITEM_KCAL) throw new TooMuchEnergyError();
     return tx
       .update(mealItem)
-      .set({ grams, ...scaleNutrients(pickNutrients(item), grams / item.grams) })
+      .set({ grams, ...nutrients })
       .where(and(eq(mealItem.userId, userId), eq(mealItem.id, id)))
       .returning()
       .get();

@@ -1,6 +1,6 @@
 // registro manual de comidas: cada línea con alimento se resuelve a su ficha y se guarda con la foto de sus
-// nutrientes para esos gramos; una línea manual lleva los suyos. ninguna línea pasa de MAX_ITEM_KCAL. el día suma
-// solo lo confirmado y su estado sale de lo declarado o, sin declarar, de si hay algo registrado
+// nutrientes para esos gramos; una línea manual lleva los suyos. ninguna línea pasa de MAX_ITEM_KCAL ni lleva un
+// nutriente que no sea finito (la ficha de una receta guardada antes de validarlo). el día suma solo lo confirmado y su estado sale de lo declarado o, sin declarar, de si hay algo registrado
 import {
   GRAMS_PER_100,
   localDate,
@@ -14,12 +14,14 @@ import {
   type Locale,
   type MealCreateRequest,
   type MealItemView,
+  type Nutrients,
 } from '@jevi/contracts';
 import { createMeal, getDayCompleteness, listDayMeals, type NewMeal, type NewMealItem } from '../queries/meals.js';
 import { getFood } from './foods.js';
 import type { MealItemRow } from '../db/schema.js';
 
 export type MealLogError = 'unknown_food' | 'too_much_energy';
+const finite = (nutrients: Nutrients): boolean => Object.values(nutrients).every((value) => value === null || Number.isFinite(value));
 export type LogMealResult = { id: number } | { error: MealLogError };
 export interface MealLogContext {
   locale: Locale;
@@ -27,8 +29,13 @@ export interface MealLogContext {
   now: number;
 }
 
+// el momento en que se comió solo se sabe si se registra el mismo día
+export const eatenAtFor = (date: string, { timeZone, now }: Pick<MealLogContext, 'timeZone' | 'now'>): Date | null =>
+  date === localDate(now, timeZone) ? new Date(now) : null;
+
 /** las líneas resueltas a sus fichas (lo que se guardará), o por qué no se puede registrar */
-export function resolveMeal(userId: number, request: MealCreateRequest, { locale, timeZone, now }: MealLogContext): { meal: NewMeal; items: NewMealItem[] } | { error: MealLogError } {
+export function resolveMeal(userId: number, request: MealCreateRequest, context: MealLogContext): { meal: NewMeal; items: NewMealItem[] } | { error: MealLogError } {
+  const { locale } = context;
   const items = request.items.map((input): NewMealItem | null => {
     if (!('ref' in input)) return { foodRef: null, source: MANUAL_SOURCE, name: input.name, brand: null, grams: null, basis: 'manual', nutrients: input.nutrients };
     const food = getFood(userId, input.ref, locale);
@@ -36,9 +43,8 @@ export function resolveMeal(userId: number, request: MealCreateRequest, { locale
   });
   if (items.some((item) => item === null)) return { error: 'unknown_food' };
   const resolved = items as NewMealItem[];
-  if (resolved.some((item) => item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
-  const eatenAt = request.localDate === localDate(now, timeZone) ? new Date(now) : null;
-  return { meal: { localDate: request.localDate, slot: request.slot, eatenAt }, items: resolved };
+  if (resolved.some((item) => !finite(item.nutrients) || item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
+  return { meal: { localDate: request.localDate, slot: request.slot, eatenAt: eatenAtFor(request.localDate, context) }, items: resolved };
 }
 
 export function logMeal(userId: number, request: MealCreateRequest, context: MealLogContext): LogMealResult {
@@ -46,7 +52,8 @@ export function logMeal(userId: number, request: MealCreateRequest, context: Mea
   return 'error' in resolved ? resolved : { id: createMeal(userId, resolved.meal, resolved.items) };
 }
 
-export const mealItemView = (item: MealItemRow): MealItemView => ({
+// también las de una comida guardada (saved_meal_item: mismas columnas salvo la comida)
+export const mealItemView = (item: Omit<MealItemRow, 'mealId'>): MealItemView => ({
   id: item.id,
   ref: item.foodRef && parseFoodRef(item.foodRef) ? (item.foodRef as MealItemView['ref']) : null,
   source: item.source,

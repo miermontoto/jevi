@@ -1,10 +1,10 @@
 // alimentos (/api/foods/*): búsqueda con precedencia, ficha, código de barras (propios y open food facts) y los
-// alimentos propios del titular. lo que identifica un alimento va en la query o el cuerpo, nunca en el path: el
+// alimentos propios del titular, con tope por titular. lo que identifica un alimento va en la query o el cuerpo, nunca en el path: el
 // access log registra el path y no la query
 import { Hono, type Context } from 'hono';
-import { DEFAULT_LOCALE, HEALTH_DATA_CONSENT, type BarcodeResponse, type FoodDetail, type FoodSearchResponse, type UserFood, type UserFoodsResponse } from '@jevi/contracts';
+import { DEFAULT_LOCALE, HEALTH_DATA_CONSENT, MEAL_LIBRARY_LIMITS, type BarcodeResponse, type FoodDetail, type FoodSearchResponse, type UserFood, type UserFoodsResponse } from '@jevi/contracts';
 import { hasActiveConsent } from '../queries/consents.js';
-import { DuplicateEanError, createUserFood, deleteUserFood, listUserFoods, updateUserFood } from '../queries/user-foods.js';
+import { DuplicateEanError, countUserFoods, createUserFood, deleteUserFood, listUserFoods, updateUserFood } from '../queries/user-foods.js';
 import { getFood, lookupBarcode, searchFoods, userFoodView } from '../services/foods.js';
 import { foodRefSchema, gtinSchema, idSchema, searchLimitSchema, userFoodSchema } from './nutrition-schemas.js';
 import { API_ERRORS, FOOD_QUERY_MAX_LENGTH, HTTP_STATUS } from '../constants.js';
@@ -48,8 +48,10 @@ foods.get('/mine', (c) => c.json<UserFoodsResponse>({ foods: listUserFoods(c.get
 foods.post('/mine', async (c) => {
   const input = userFoodSchema.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return invalid(c);
+  const userId = c.get('user').id;
+  if (countUserFoods(userId) >= MEAL_LIBRARY_LIMITS.userFoods) return c.json({ error: API_ERRORS.libraryFull }, HTTP_STATUS.conflict);
   try {
-    return c.json<UserFood>(userFoodView(createUserFood(c.get('user').id, input.data)), HTTP_STATUS.created);
+    return c.json<UserFood>(userFoodView(createUserFood(userId, input.data)), HTTP_STATUS.created);
   } catch (err) {
     if (err instanceof DuplicateEanError) return duplicateEan(c);
     throw err;

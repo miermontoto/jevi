@@ -1,13 +1,23 @@
 <script lang="ts">
   // /food: el día con navegación por fechas, totales y estado (el titular lo declara completo o parcial), comidas por
-  // franja con sus líneas (cambiar gramos, quitar), el alta de alimentos y, con un runner, la estimación con ia; sin
-  // consentimiento de salud, el que lo pide
+  // franja con sus líneas (cambiar gramos, quitar) y guardarlas para repetirlas, el alta de alimentos, el enlace a
+  // las recetas y, con un runner, la estimación con ia; sin consentimiento de salud, el que lo pide
   import { goto, invalidate } from '$app/navigation';
-  import { addDays, MEAL_SLOTS, type DayCompleteness, type MealItemView } from '@jevi/contracts';
+  import {
+    addDays,
+    MAX_ITEM_KCAL,
+    MEAL_LIBRARY_ERRORS,
+    MEAL_LIBRARY_LIMITS,
+    MEAL_SLOTS,
+    NUTRITION_ERRORS,
+    type DayCompleteness,
+    type MealItemView,
+    type MealSlot,
+  } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { api } from '$lib/api';
+  import { api, apiErrorCode } from '$lib/api';
   import { getLocale } from '$lib/i18n';
-  import { DATE_PARAM, DAY_DEPENDENCY, FOOD_PATH } from '$lib/paths';
+  import { DATE_PARAM, DAY_DEPENDENCY, FOOD_PATH, RECIPES_PATH } from '$lib/paths';
   import { grams as gramsLabel, kcal, parseAmount, SLOT_LABELS, SOURCE_LABELS, today } from '$lib/nutrition';
   import AddFood from '$lib/components/food/AddFood.svelte';
   import DayTotals from '$lib/components/food/DayTotals.svelte';
@@ -23,7 +33,9 @@
   let adding = $state(false);
   let editing = $state<{ id: number; amount: string } | null>(null);
   let busy = $state(false);
-  let failed = $state(false);
+  let failure = $state<string | null>(null);
+  let saving = $state<{ slot: MealSlot; name: string } | null>(null);
+  let saveNotice = $state<string | null>(null);
 
   const day = $derived(data.day);
   // el agente puede estimar ya: consentimiento de ia y un ordenador confirmado
@@ -40,13 +52,16 @@
 
   async function run(what: string, task: () => Promise<unknown>) {
     busy = true;
-    failed = false;
+    failure = null;
     try {
       await task();
       await invalidate(DAY_DEPENDENCY);
     } catch (err) {
-      console.error(`[food] ${what} fallido:`, err);
-      failed = true;
+      if (apiErrorCode(err) === NUTRITION_ERRORS.tooMuchEnergy) failure = m.food_too_much_energy({ max: MAX_ITEM_KCAL });
+      else {
+        console.error(`[food] ${what} fallido:`, err);
+        failure = m.error_generic();
+      }
     } finally {
       busy = false;
     }
@@ -62,6 +77,29 @@
       await api.setItemGrams(item.id, value);
       editing = null;
     });
+  }
+
+  async function saveMeal(event: SubmitEvent) {
+    event.preventDefault();
+    const name = saving?.name.trim();
+    if (!saving || !name || !day) return;
+    busy = true;
+    saveNotice = null;
+    try {
+      await api.saveMeal({ name, localDate: day.date, slot: saving.slot });
+      saving = null;
+      saveNotice = m.saved_meal_saved();
+    } catch (err) {
+      const code = apiErrorCode(err);
+      if (code === MEAL_LIBRARY_ERRORS.libraryFull) saveNotice = m.library_full();
+      else if (code === MEAL_LIBRARY_ERRORS.tooManyItems) saveNotice = m.saved_meal_too_many();
+      else {
+        console.error('[food] guardar comida fallido:', err);
+        failure = m.error_generic();
+      }
+    } finally {
+      busy = false;
+    }
   }
 
   async function added() {
@@ -99,10 +137,14 @@
   {:else if adding}
     <AddFood date={day.date} onDone={added} onCancel={() => (adding = false)} />
   {:else}
-    <button type="button" class="button" onclick={() => (adding = true)}>{m.food_add()}</button>
+    <div class="row">
+      <button type="button" class="button" onclick={() => (adding = true)}>{m.food_add()}</button>
+      <a class="button secondary" href={RECIPES_PATH}>{m.recipes_title()}</a>
+    </div>
   {/if}
 
-  {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+  {#if failure}<p class="error" role="alert">{failure}</p>{/if}
+  {#if saveNotice}<p class="notice" role="status">{saveNotice}</p>{/if}
 
   {#if data.agent?.available && !data.readonly}
     <MealEstimates date={day.date} estimates={data.estimates ?? []} ready={agentReady} />
@@ -143,6 +185,25 @@
           </li>
         {/each}
       </ul>
+      {#if !data.readonly}
+        {#if saving?.slot === group.slot}
+          <form class="edit" onsubmit={saveMeal}>
+            <input
+              class="name"
+              type="text"
+              required
+              maxlength={MEAL_LIBRARY_LIMITS.nameChars}
+              aria-label={m.field_name()}
+              placeholder={m.saved_meal_name_placeholder()}
+              bind:value={saving.name}
+            />
+            <button class="button" type="submit" disabled={busy}>{m.action_save()}</button>
+            <button type="button" class="button secondary" onclick={() => (saving = null)}>{m.action_cancel()}</button>
+          </form>
+        {:else}
+          <button type="button" class="link" onclick={() => (saving = { slot: group.slot, name: '' })}>{m.saved_meal_save()}</button>
+        {/if}
+      {/if}
     </section>
   {:else}
     <p class="muted">{m.day_empty()}</p>
@@ -156,6 +217,11 @@
   .daynav {
     display: flex;
     align-items: center;
+    gap: var(--sp-2);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-2);
   }
   .daynav strong {
@@ -189,6 +255,10 @@
   }
   .edit input {
     max-width: 7em;
+  }
+  .edit input.name {
+    flex: 1;
+    max-width: none;
   }
   .link {
     padding: 0;

@@ -9,7 +9,15 @@ import { after, test } from 'node:test';
 import { and, count, eq, getTableColumns, is } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { createBlobStore } from '@platform/media';
-import { CONSENT_ERROR, CONSENT_VERSION, type DayLogResponse, type UserFoodsResponse, type WeightsResponse } from '@jevi/contracts';
+import {
+  CONSENT_ERROR,
+  CONSENT_VERSION,
+  type DayLogResponse,
+  type RecipesResponse,
+  type SavedMealsResponse,
+  type UserFoodsResponse,
+  type WeightsResponse,
+} from '@jevi/contracts';
 import type { Hono } from 'hono';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
@@ -25,7 +33,11 @@ import {
   mealItem,
   mealPhoto,
   offSeen,
+  recipe,
+  recipeItem,
   rhRun,
+  savedMeal,
+  savedMealItem,
   userFood,
   userGoal,
   weeklyEvaluation,
@@ -46,6 +58,8 @@ import { SESSION_COOKIE } from '../constants.js';
 import foods from './foods.js';
 import mealEstimates from './meal-estimates.js';
 import meals from './meals.js';
+import recipes from './recipes.js';
+import savedMeals from './saved-meals.js';
 import weekly from './weekly.js';
 import weights from './weights.js';
 import type { AppEnv } from '../app-env.js';
@@ -63,6 +77,8 @@ const HEALTH_ROUTERS: readonly [string, Hono<AppEnv>][] = [
   ['/api', meals],
   ['/api/weights', weights],
   ['/api/meal-estimates', mealEstimates],
+  ['/api/recipes', recipes],
+  ['/api/saved-meals', savedMeals],
   ['/api/weekly', weekly],
 ];
 
@@ -85,6 +101,10 @@ const OWNED_TABLES = {
   agentRuns: rhRun,
   agentFoodRefs: agentFoodRef,
   agentReplies: agentReply,
+  savedMealItems: savedMealItem,
+  savedMeals: savedMeal,
+  recipeItems: recipeItem,
+  recipes: recipe,
   goals: userGoal,
   weeklyEvaluations: weeklyEvaluation,
   weeklyProposals: weeklyProposal,
@@ -103,12 +123,15 @@ const gatedRoutes = HEALTH_ROUTERS.flatMap(([base, router]) =>
     .map((route) => ({ method: route.method, path: route.path === '/' ? base : `${base}${route.path.replace(/:\w+/g, (param) => PARAMS[param] ?? param)}` })),
 );
 
-// todo lo que se puede registrar: comida con línea, estado del día, alimento propio, escaneo (off_seen), pesos
-// manual y de hevy el mismo día, lo que deja un agente (estimación con su foto, su run, alimento visto, respuesta), el
-// objetivo con objetivos propios y una revisión semanal con su propuesta
+// todo lo que se puede registrar: comida con línea (guardada también como comida guardada), estado del día, alimento
+// propio, receta, escaneo (off_seen), pesos manual y de hevy el mismo día, lo que deja un agente (estimación con su
+// foto, su run, alimento visto, respuesta), el objetivo con objetivos propios y una revisión semanal con su propuesta
 async function logEverything(userId: number, token: string) {
   assert.equal((await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'lunch', items: [{ ref: FIXTURE_FOODS.chicken, grams: 150, basis: 'grams' }] })).status, 201);
   assert.equal((await send(token, 'PUT', `/api/days/${DAY}/completeness`, { completeness: 'complete' })).status, 200);
+  assert.equal((await send(token, 'POST', '/api/saved-meals', { name: 'Comida de siempre', localDate: DAY, slot: 'lunch' })).status, 201);
+  const recipeBody = { name: 'Arroz con pollo', servings: 2, items: [{ ref: FIXTURE_FOODS.chicken, grams: 300 }] };
+  assert.equal((await send(token, 'POST', '/api/recipes', recipeBody)).status, 201);
   assert.equal((await send(token, 'POST', '/api/foods/mine', { name: 'Tortilla de patatas', brand: null, ean: '8480000160164', servingG: 150, per100: nutrients(190) })).status, 201);
   assert.equal((await get(token, `/api/foods/barcode?ean=${EAN}`)).status, 200);
   assert.equal((await send(token, 'PUT', `/api/weights/${DAY}`, { kg: 79.5 })).status, 204);
@@ -158,28 +181,17 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
     agentRuns: 1,
     agentFoodRefs: 1,
     agentReplies: 1,
+    savedMealItems: 1,
+    savedMeals: 1,
+    recipeItems: 1,
+    recipes: 1,
     goals: 1,
     weeklyEvaluations: 1,
     weeklyProposals: 1,
   });
 
   assert.equal((await withdraw(owner.token)).status, 204);
-  assert.deepEqual(rowsOf(owner.userId), {
-    mealItems: 0,
-    meals: 0,
-    dayLogs: 0,
-    userFoods: 0,
-    offSeen: 0,
-    weights: 0,
-    mealEstimates: 0,
-    mealPhotos: 0,
-    agentRuns: 0,
-    agentFoodRefs: 0,
-    agentReplies: 0,
-    goals: 0,
-    weeklyEvaluations: 0,
-    weeklyProposals: 0,
-  });
+  assert.deepEqual(rowsOf(owner.userId), Object.fromEntries(Object.keys(OWNED_TABLES).map((name) => [name, 0])));
   assert.deepEqual(rowsOf(other.userId), before, 'lo de otro titular no se toca');
   assert.ok(getOffProduct(EAN), 'la caché compartida de off se queda');
   assert.ok(await blobs().has(PHOTO_SHA), 'el blob de la misma foto sigue: otro titular lo cita');
@@ -202,6 +214,10 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
         goals: 1,
         mealItems: 1,
         meals: 1,
+        savedMealItems: 1,
+        savedMeals: 1,
+        recipeItems: 1,
+        recipes: 1,
         dayLogs: 1,
         userFoods: 1,
         offSeen: 1,
@@ -236,6 +252,8 @@ test('volver a consentir empieza con el registro vacío y funciona', async () =>
   assert.deepEqual([empty.status, empty.meals], ['unlogged', []]);
   assert.deepEqual(((await (await get(token, `/api/weights?from=${DAY}&to=${DAY}`)).json()) as WeightsResponse).entries, []);
   assert.deepEqual(((await (await get(token, '/api/foods/mine')).json()) as UserFoodsResponse).foods, []);
+  assert.deepEqual(((await (await get(token, '/api/recipes')).json()) as RecipesResponse).recipes, []);
+  assert.deepEqual(((await (await get(token, '/api/saved-meals')).json()) as SavedMealsResponse).meals, []);
   assert.equal((await get(token, `/api/foods/item?ref=off:${EAN}`)).status, 404, 'el escaneo de antes ya no abre la caché');
 
   const logged = await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'dinner', items: [{ ref: FIXTURE_FOODS.banana, grams: 120, basis: 'grams' }] });

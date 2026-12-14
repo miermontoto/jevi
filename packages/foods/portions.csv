@@ -57,3 +57,58 @@ ciqual:15047,1 cucharada,1 tablespoon,12
 ciqual:15034,1 cucharada,1 tablespoon,10
 ciqual:25621,1 cucharada,1 tablespoon,15
 ciqual:11000,1 diente de ajo,1 garlic clove,3
+ciqual:36017,1 filete de pechuga,1 chicken breast fillet,125
+ciqual:36018,1 filete de pechuga,1 chicken breast fillet,95
+ciqual:6206,1 filete,1 steak,125
+ciqual:26036,1 lomo de salmón,1 salmon fillet,125
+ciqual:26044,1 filete de merluza,1 hake fillet,125
+ciqual:28900,1 loncha,1 slice,15
+ciqual:28845,1 loncha,1 slice,15
+ciqual:28964,1 loncha,1 slice,12
+ciqual:12736,1 loncha,1 slice,20
+usda:173423,1 huevo frito,1 fried egg,46
+ciqual:20385,1 tomate mediano,1 medium tomato,125
+ciqual:13397,1 pera mediana (sin piel),1 medium pear (peeled),150
+ciqual:20034,1 cebolla mediana,1 medium onion,110
+ciqual:20009,1 zanahoria mediana,1 medium carrot,60
+ciqual:4008,1 patata mediana (pelada),1 medium potato (peeled),150
+ciqual:4101,1 boniato mediano (pelado),1 medium sweet potato (peeled),130
+ciqual:20087,1 pimiento mediano,1 medium pepper,120
+ciqual:20085,1 pimiento mediano,1 medium pepper,120
+ciqual:20020,1 calabacín mediano,1 medium courgette,200
+ciqual:7001,1 trozo de barra,1 piece of baguette,50
+ciqual:7001,1 rebanada,1 slice,25
+ciqual:7001,1 barra,1 baguette,250
+ciqual:7110,1 trozo,1 piece,50
+ciqual:7110,1 rebanada,1 slice,25
+ciqual:7603,1 cruasán,1 croissant,50
+ciqual:24632,1 magdalena,1 madeleine,30
+ciqual:13014,1 fresa,1 strawberry,12
+ciqual:13011,1 dátil (sin hueso),1 date (pitted),7
+ciqual:13100,1 ciruela (sin hueso),1 plum (pitted),60
+ciqual:13000,1 albaricoque (sin hueso),1 apricot (pitted),35
+ciqual:13399,1 nectarina mediana (sin hueso),1 medium nectarine (pitted),140
+ciqual:13012,1 higo,1 fig,50
+ciqual:15000,1 puñado (30 g),1 handful (30 g),30
+ciqual:15005,1 puñado (30 g),1 handful (30 g),30
+ciqual:15053,1 puñado (30 g),1 handful (30 g),30
+ciqual:15054,1 puñado (30 g),1 handful (30 g),30
+ciqual:15009,1 puñado (30 g),1 handful (30 g),30
+ciqual:15004,1 puñado (30 g),1 handful (30 g),30
+usda:170585,1 puñado (30 g),1 handful (30 g),30
+ciqual:13033,1 aceituna,1 olive,4
+ciqual:18071,1 café solo (40 ml),1 espresso (40 ml),40
+ciqual:18020,1 taza (250 ml),1 cup (250 ml),250
+ciqual:18022,1 taza (250 ml),1 cup (250 ml),250
+ciqual:18066,1 vaso (200 ml),1 glass (200 ml),200
+ciqual:18066,1 botella (500 ml),1 bottle (500 ml),500
+ciqual:31016,1 sobre,1 sachet,8
+ciqual:31074,1 onza,1 square,8
+ciqual:31004,1 onza,1 square,8
+ciqual:22510,1 pincho,1 slice (pincho),110
+ciqual:25516,1 porción,1 slice,100
+ciqual:39527,1 bola,1 scoop,50
+ciqual:19674,1 flan (100 g),1 flan pot (100 g),100
+ciqual:39229,1 tarrina (125 g),1 pot (125 g),125
+ciqual:11058,1 pizca,1 pinch,0.5
+ciqual:11018,1 cucharada,1 tablespoon,15

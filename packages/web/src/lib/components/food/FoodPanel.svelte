@@ -1,6 +1,7 @@
 <script lang="ts">
-  // ficha para registrar un alimento: valores por 100 g, raciones (las de la fuente y la del envase), gramos con
-  // vista previa, aviso atwater-ue si la energía declarada no cuadra con los macros y la atribución de off
+  // ficha para registrar un alimento: valores por 100 g, raciones (las de la fuente y la del envase o la receta) y
+  // cuántas, gramos con vista previa, aviso atwater-ue si la energía declarada no cuadra con los macros y la
+  // atribución de off
   import { untrack } from 'svelte';
   import { GRAMS_PER_100, scaleNutrients, type FoodDetail, type MealItemBasis } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
@@ -20,17 +21,26 @@
   // por defecto la ración del envase o 100 g; la ficha se monta de nuevo con cada alimento
   let amount = $state(untrack(() => String(food.servingG ?? GRAMS_PER_100)));
   let portionGrams = $state<number | null>(untrack(() => food.servingG));
+  // cuántas raciones de la elegida (2 de una receta, media de un envase)
+  let count = $state('1');
+  const GRAM_DECIMALS = 10;
   const grams = $derived(parseAmount(amount));
+  const times = $derived(Math.max(parseAmount(count) ?? 1, 0));
+  const portionTotal = $derived(portionGrams === null ? null : Math.round(times * portionGrams * GRAM_DECIMALS) / GRAM_DECIMALS);
   const preview = $derived(grams && grams > 0 ? scaleNutrients(food.per100, grams / GRAMS_PER_100) : null);
 
   function pick(value: number) {
-    amount = String(value);
     portionGrams = value;
+    amount = String(portionTotal);
+  }
+
+  function recount() {
+    if (portionTotal) amount = String(portionTotal);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (grams && grams > 0) onAdd(grams, grams === portionGrams ? 'portion' : 'grams');
+    if (grams && grams > 0) onAdd(grams, grams === portionTotal ? 'portion' : 'grams');
   }
 </script>
 
@@ -51,11 +61,15 @@
   {#if portions.length}
     <div class="chips">
       {#each portions as portion (portion.label)}
-        <button type="button" class="chip" class:active={portionGrams === portion.grams && grams === portion.grams} onclick={() => pick(portion.grams)}>
+        <button type="button" class="chip" class:active={portionGrams === portion.grams && grams === portionTotal} onclick={() => pick(portion.grams)}>
           {portion.label} · {gramsLabel(portion.grams)}
         </button>
       {/each}
     </div>
+    <label class="count">
+      <span>{m.food_portions_count()}</span>
+      <input type="text" inputmode="decimal" autocomplete="off" bind:value={count} oninput={recount} />
+    </label>
   {/if}
 
   <label>
@@ -105,5 +119,8 @@
   }
   .small {
     font-size: 0.8rem;
+  }
+  .count input {
+    max-width: 6em;
   }
 </style>

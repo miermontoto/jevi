@@ -10,7 +10,7 @@ import Database from 'better-sqlite3';
 import { forEachCsvRow } from './csv.js';
 import { parseCiqual, parseTeneur } from './ciqual.js';
 import { parseCuration } from './curation.js';
-import { FOOD_SEARCH_SQL, toFtsQuery } from './schema.js';
+import { aliasKey, FOOD_BY_ALIAS_SQL, FOOD_SEARCH_SQL, toFtsQuery } from './schema.js';
 import { parseUsda, type UsdaFile } from './usda.js';
 import { writeFoodsDb } from './write.js';
 
@@ -120,6 +120,8 @@ test('curación: el primer alias es el nombre; referencias inválidas o colgante
   const curation = parseCuration('ref,lang,alias\nciqual:13005,es,Plátano\nciqual:13005,es,banana\nciqual:13005,en,Banana\n', 'ref,label_es,label_en,grams\nciqual:13005,1 plátano mediano,1 medium banana,120\n');
   assert.deepEqual(curation.aliases.get('ciqual:13005'), { es: ['Plátano', 'banana'], en: ['Banana'] });
   assert.throws(() => parseCuration('ref,lang,alias\nbedca:1,es,x\n', 'ref,label_es,label_en,grams\n'), /aliases.csv:2/);
+  assert.throws(() => parseCuration('ref,lang,alias\nciqual:13005,es,banana\nciqual:13004,en,Bananas\n', 'ref,label_es,label_en,grams\n'), /aliases.csv:3: "Bananas" ya es de ciqual:13005/);
+  assert.equal(curation.keys.get('platano'), 'ciqual:13005', 'una clave por alias, plegada y en singular');
   assert.throws(() => parseCuration('ref,lang,alias\n', 'ref,label_es,label_en,grams\nciqual:1,a,b,0\n'), /portions.csv:2/);
   const { foods } = parseCiqual(ALIM_XML, COMPO_XML);
   const dangling = parseCuration('ref,lang,alias\nciqual:99999,es,Nada\n', 'ref,label_es,label_en,grams\n');
@@ -137,14 +139,27 @@ test('búsqueda fts: sin acentos, plurales, palabras vacías y alias antes que n
 
   const path = join(dir, 'foods.sqlite');
   const { foods } = parseCiqual(ALIM_XML, COMPO_XML);
-  const curation = parseCuration('ref,lang,alias\nciqual:13005,es,Plátano\nciqual:36018,es,"Pechuga de pollo, cruda"\nciqual:36018,en,"Chicken breast, raw"\n', 'ref,label_es,label_en,grams\n');
+  // la feta con "pollo pollo" gana en bm25; "pollo" a secas es alias exacto de la pechuga y va primero
+  const curation = parseCuration(
+    'ref,lang,alias\nciqual:13005,es,Plátano\nciqual:36018,es,"Pechuga de pollo, cruda"\nciqual:36018,en,"Chicken breast, raw"\nciqual:36018,es,pollo\nciqual:20000,es,pollo pollo feta\n',
+    'ref,label_es,label_en,grams\n',
+  );
   const written = writeFoodsDb(path, { foods, sources: [], curation, inputsSha256: 'x' });
-  assert.deepEqual(written, { foods: 3, aliased: 2, portions: 0 });
+  assert.deepEqual(written, { foods: 3, aliased: 3, portions: 0 });
   const db = new Database(path, { readonly: true });
-  const search = (q: string) => db.prepare<[string, number], { ref: string; label_es: string | null }>(FOOD_SEARCH_SQL).all(toFtsQuery(q)!, 5).map((r) => r.ref);
+  const search = (q: string) =>
+    db
+      .prepare<[{ match: string; key: string; limit: number }], { ref: string }>(FOOD_SEARCH_SQL)
+      .all({ match: toFtsQuery(q)!, key: aliasKey(q), limit: 5 })
+      .map((r) => r.ref);
   assert.deepEqual(search('platano'), ['ciqual:13005']);
   assert.deepEqual(search('pechuga de pollo'), ['ciqual:36018']);
   assert.deepEqual(search('chicken breast'), ['ciqual:36018']);
   assert.deepEqual(search('poulet'), ['ciqual:36018'], 'el nombre francés también se indexa');
+  assert.deepEqual(search('pollo'), ['ciqual:36018', 'ciqual:20000'], 'el alias exacto antes que bm25');
+  assert.deepEqual(search('feta'), ['ciqual:20000']);
+  const exact = (q: string) => db.prepare<[string], { ref: string }>(FOOD_BY_ALIAS_SQL).get(aliasKey(q))?.ref ?? null;
+  assert.equal(exact('pollo, pechuga de, cruda'), 'ciqual:36018', 'la clave no depende del orden ni de las palabras vacías');
+  assert.equal(exact('pechuga'), null, 'un alias exacto, no un prefijo');
   db.close();
 });

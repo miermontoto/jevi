@@ -1,6 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
-import { AGENT_ERRORS, CONSENT_ERROR, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51e';
 export const APP_NAME = 'jevi';
@@ -128,6 +128,8 @@ export const FOOD_QUERY_MAX_LENGTH = 100;
 export const FOOD_NAME_MAX_LENGTH = 120;
 export const MAX_MEAL_ITEMS = 30;
 export const MAX_ITEM_GRAMS = 5_000;
+// /api/meals/parse por titular: de sobra para quien escribe y corrige, y un techo al coste de hasta 30 líneas por texto
+export const MEAL_TEXT_LIMIT = { max: 20, windowMs: 5 * 60_000 } as const;
 // pesos que devuelve /api/weights sin rango explícito
 export const WEIGHTS_DEFAULT_DAYS = 90;
 export const WEIGHTS_MAX_DAYS = 3_660;
@@ -184,6 +186,7 @@ export const API_ERRORS = {
   badSignature: 'bad_signature',
   consent: CONSENT_ERROR,
   ...NUTRITION_ERRORS,
+  ...MEAL_LIBRARY_ERRORS,
   ...AGENT_ERRORS,
 } as const;
 

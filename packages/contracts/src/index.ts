@@ -1,6 +1,7 @@
 // vocabulario compartido entre la api y la web: enums de dominio y las formas que viajan por /api
 export * from './agent.js';
 export * from './dates.js';
+export * from './meal-library.js';
 export * from './metrics.js';
 export * from './nutrition.js';
 export * from './weekly.js';

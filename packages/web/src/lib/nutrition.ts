@@ -35,6 +35,7 @@ export const STATUS_LABELS: Record<DayStatus, () => string> = {
 
 export const SOURCE_LABELS: Record<ItemSource | FoodSource, () => string> = {
   user: m.source_user,
+  recipe: m.source_recipe,
   ciqual: m.source_ciqual,
   usda: m.source_usda,
   off: m.source_off,
