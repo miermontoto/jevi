@@ -12,8 +12,6 @@ import {
   DEFAULT_TIMEZONE,
   EMPTY_BODY_PROFILE,
   localDate,
-  MANUAL_SOURCE,
-  MANUAL_WEIGHT_SOURCE,
   weekStartOf,
   type BodyProfile,
   type DayBundle,
@@ -23,13 +21,13 @@ import {
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
-import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, nutritionOnly, syntheticHistory, type History } from '@jevi/metrics';
+import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, nutritionOnly, syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { auditLog, hevyRoutine, hevyTemplate, hevyWorkout, weightEntry } from '../db/schema.js';
-import { createMeal, setDayCompleteness } from '../queries/meals.js';
+import { auditLog, hevyWorkout } from '../db/schema.js';
 import { loadHistory, METRICS_HISTORY_DAYS } from '../services/metrics.js';
 import { testUser } from '../testing/hevy-env.js';
+import { storeHistory } from '../testing/metrics-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { SESSION_COOKIE } from '../constants.js';
 import metrics from './metrics.js';
@@ -43,7 +41,6 @@ const WEEKS = 10;
 const PROFILE: BodyProfile = { sex: 'female', birthYear: 1990, heightCm: 168 };
 const GOAL: Goal = { kind: 'cut', ratePctPerWeek: 0.75 };
 const GOAL_QUERY = `goal=${GOAL.kind}&rate=${GOAL.ratePctPerWeek}`;
-const MINUTE_MS = 60_000;
 
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
 const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
@@ -64,69 +61,8 @@ const START = addDays(weekStartOf(today()), -WEEKS * 7);
 const LAST_WEEK = addDays(START, (WEEKS - 1) * 7);
 const history = syntheticHistory({ seed: 21, start: START, weeks: WEEKS, profile: PROFILE });
 
-// el historial como lo guardarían la sync de hevy y el registro de comida y peso
-function store(userId: number, h: History) {
-  const now = new Date();
-  const db = getDb();
-  h.templates.forEach((t) =>
-    db
-      .insert(hevyTemplate)
-      .values({ userId, id: t.id, title: t.title, type: t.type, primaryMuscleGroup: t.primary, secondaryMuscleGroups: t.secondary, syncedAt: now, hevyDerived: t.hevy_derived })
-      .run(),
-  );
-  const exercises = h.repRanges.map((r) => ({ exercise_template_id: r.templateId, sets: [{ type: 'normal', rep_range: { start: r.min, end: r.max } }, { type: 'normal', rep_range: { start: null, end: null } }] }));
-  db.insert(hevyRoutine)
-    .values({ userId, id: 'syn-routine', title: 'Rutina', updatedAt: now, payloadJson: JSON.stringify({ id: 'syn-routine', exercises }), syncedAt: now })
-    .run();
-  h.workouts.forEach((w) => {
-    const payload = {
-      id: w.id,
-      title: w.title,
-      exercises: w.exercises.map((e) => ({
-        exercise_template_id: e.templateId,
-        title: e.title,
-        sets: e.sets.map((s) => ({ type: s.type, weight_kg: s.weightKg, reps: s.reps, rpe: s.rpe, distance_meters: s.distanceM, duration_seconds: s.durationS })),
-      })),
-    };
-    db.insert(hevyWorkout)
-      .values({
-        userId,
-        id: w.id,
-        title: w.title,
-        startTime: new Date(w.startMs),
-        endTime: new Date(w.startMs + w.durationMin * MINUTE_MS),
-        updatedAt: now,
-        payloadJson: JSON.stringify(payload),
-        syncedAt: now,
-        hevyDerived: w.hevy_derived,
-      })
-      .run();
-  });
-  h.weights.forEach((w) =>
-    db
-      .insert(weightEntry)
-      .values({ userId, localDate: w.date, kg: w.kg, fatPct: null, source: w.hevy_derived ? 'hevy' : MANUAL_WEIGHT_SOURCE, hevyDerived: w.hevy_derived, updatedAt: now })
-      .run(),
-  );
-  // los completos se declaran; los parciales, la mitad sí y la otra mitad salen de tener algo registrado
-  h.days.forEach((d, i) => {
-    createMeal(userId, { localDate: d.date, slot: 'lunch', eatenAt: null }, [
-      {
-        foodRef: null,
-        source: MANUAL_SOURCE,
-        name: 'Comida',
-        brand: null,
-        grams: null,
-        basis: 'manual',
-        nutrients: { kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat, fiber: null, sugars: null, satFat: null, salt: null, alcohol: null },
-      },
-    ]);
-    if (d.status === 'complete' || i % 2 === 0) setDayCompleteness(userId, d.date, d.status);
-  });
-}
-
 const owner = testUser('metrics-sub');
-store(owner.userId, history);
+storeHistory(owner.userId, history);
 
 test('cada ruta de /api/metrics pide el consentimiento de salud', async () => {
   const { token } = testUser('metrics-no-consent', { consent: false });
@@ -254,7 +190,7 @@ test('retirar el consentimiento de salud borra el perfil corporal, con su recuen
 
 test('el objetivo vive en el servidor: el bundle lo usa por defecto y la query lo sustituye', async () => {
   const { userId, token } = testUser('metrics-goal');
-  store(userId, history);
+  storeHistory(userId, history);
   assert.equal((await put(token, `${BASE}/profile`, PROFILE)).status, 204);
   assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: null, targets: null });
   for (const body of [{ kind: 'cut', ratePctPerWeek: 2 }, { kind: 'shred', ratePctPerWeek: 0.5 }, { kind: 'cut' }, { ...GOAL, extra: 1 }, null])
@@ -267,7 +203,7 @@ test('el objetivo vive en el servidor: el bundle lo usa por defecto y la query l
 
 test('objetivos propios: las reglas del motor frente a la semana en curso, 422 con los motivos y vuelta a los calculados', async () => {
   const { userId, token } = testUser('metrics-targets');
-  store(userId, history);
+  storeHistory(userId, history);
   const current = await getJson<WeekBundle>(token, `${BASE}/week`);
   const base = (current.fields.nextTargets ?? current.fields.targets)!.value;
   const valid = { kcal: Math.round(base.kcal), proteinG: Math.round(base.weightKg * 1.8), fatG: Math.ceil(Math.max(base.weightKg * 0.6, (base.kcal * 0.2) / 9)) + 5 };
