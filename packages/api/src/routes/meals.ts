@@ -4,7 +4,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { DAY_COMPLETENESS, DEFAULT_LOCALE, DEFAULT_TIMEZONE, type DayLogResponse, type MealItemView, type MealTextResponse } from '@jevi/contracts';
-import { deleteMealItem, setDayCompleteness, updateMealItemGrams } from '../queries/meals.js';
+import { deleteMealItem, setDayCompleteness, TooMuchEnergyError, updateMealItemGrams } from '../queries/meals.js';
 import { parseMealTextLines } from '../services/meal-text.js';
 import { dayLogView, logMeal, mealItemView } from '../services/meals.js';
 import { idSchema, localDateSchema, mealItemPatchSchema, mealSchema, mealTextSchema } from './nutrition-schemas.js';
@@ -59,8 +59,13 @@ meals.patch('/meal-items/:id', async (c) => {
   const id = idSchema.safeParse(c.req.param('id'));
   const body = mealItemPatchSchema.safeParse(await c.req.json().catch(() => null));
   if (!id.success || !body.success) return invalid(c);
-  const item = updateMealItemGrams(c.get('user').id, id.data, body.data.grams);
-  return item ? c.json<MealItemView>(mealItemView(item)) : notFound(c);
+  try {
+    const item = updateMealItemGrams(c.get('user').id, id.data, body.data.grams);
+    return item ? c.json<MealItemView>(mealItemView(item)) : notFound(c);
+  } catch (err) {
+    if (err instanceof TooMuchEnergyError) return c.json({ error: API_ERRORS.tooMuchEnergy }, HTTP_STATUS.unprocessable);
+    throw err;
+  }
 });
 
 meals.delete('/meal-items/:id', (c) => {

@@ -3,7 +3,17 @@
   // franja con sus líneas (cambiar gramos, quitar) y guardarlas para repetirlas, el alta de alimentos, el enlace a
   // las recetas y, con un runner, la estimación con ia; sin consentimiento de salud, el que lo pide
   import { goto, invalidate } from '$app/navigation';
-  import { addDays, MEAL_LIBRARY_ERRORS, MEAL_LIBRARY_LIMITS, MEAL_SLOTS, type DayCompleteness, type MealItemView, type MealSlot } from '@jevi/contracts';
+  import {
+    addDays,
+    MAX_ITEM_KCAL,
+    MEAL_LIBRARY_ERRORS,
+    MEAL_LIBRARY_LIMITS,
+    MEAL_SLOTS,
+    NUTRITION_ERRORS,
+    type DayCompleteness,
+    type MealItemView,
+    type MealSlot,
+  } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { getLocale } from '$lib/i18n';
@@ -23,7 +33,7 @@
   let adding = $state(false);
   let editing = $state<{ id: number; amount: string } | null>(null);
   let busy = $state(false);
-  let failed = $state(false);
+  let failure = $state<string | null>(null);
   let saving = $state<{ slot: MealSlot; name: string } | null>(null);
   let saveNotice = $state<string | null>(null);
 
@@ -42,13 +52,16 @@
 
   async function run(what: string, task: () => Promise<unknown>) {
     busy = true;
-    failed = false;
+    failure = null;
     try {
       await task();
       await invalidate(DAY_DEPENDENCY);
     } catch (err) {
-      console.error(`[food] ${what} fallido:`, err);
-      failed = true;
+      if (apiErrorCode(err) === NUTRITION_ERRORS.tooMuchEnergy) failure = m.food_too_much_energy({ max: MAX_ITEM_KCAL });
+      else {
+        console.error(`[food] ${what} fallido:`, err);
+        failure = m.error_generic();
+      }
     } finally {
       busy = false;
     }
@@ -82,7 +95,7 @@
       else if (code === MEAL_LIBRARY_ERRORS.tooManyItems) saveNotice = m.saved_meal_too_many();
       else {
         console.error('[food] guardar comida fallido:', err);
-        failed = true;
+        failure = m.error_generic();
       }
     } finally {
       busy = false;
@@ -130,7 +143,7 @@
     </div>
   {/if}
 
-  {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+  {#if failure}<p class="error" role="alert">{failure}</p>{/if}
   {#if saveNotice}<p class="notice" role="status">{saveNotice}</p>{/if}
 
   {#if data.agent?.available && !data.readonly}

@@ -124,6 +124,10 @@ test('corregir gramos escala la foto; borrar la última línea borra la comida; 
   close(edited.nutrients.kcal, 135.75);
   close(edited.nutrients.fiber, 4.05);
   close((await day(token)).totals.kcal, 135.75 + 90);
+  // 5 kg de plátano pasan de MAX_ITEM_KCAL: la línea se queda como estaba
+  const heavy = await send(token, 'PATCH', `/api/meal-items/${banana!.id}`, { grams: 5000 });
+  assert.deepEqual([heavy.status, await heavy.json()], [422, { error: 'too_much_energy' }]);
+  close((await day(token)).totals.kcal, 135.75 + 90);
 
   assert.equal((await send(token, 'DELETE', `/api/meal-items/${banana!.id}`)).status, 204);
   assert.equal((await day(token)).meals[0]?.items.length, 1);
