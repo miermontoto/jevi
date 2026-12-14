@@ -7,7 +7,7 @@ import app from '../app.js';
 import { createSavedMeal } from '../queries/saved-meals.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv } from '../testing/nutrition-env.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { MAX_MEAL_ITEMS, SESSION_COOKIE } from '../constants.js';
 
 const { cleanup } = nutritionTestEnv('jevi-saved-meals-routes-');
 after(cleanup);
@@ -85,6 +85,16 @@ test('sin nada registrado ese día en ese momento no hay qué guardar; el cuerpo
     assert.equal((await send(token, 'POST', '/api/saved-meals', body)).status, 400, JSON.stringify(body));
   }
   assert.equal((await send(token, 'POST', '/api/saved-meals/1/log', { localDate: DAY })).status, 400);
+});
+
+test('un momento con más líneas de las que caben en una comida no se guarda a medias', async () => {
+  const { token } = testUser('saved-too-many');
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `Línea ${i}`, nutrients: nutrients(10) }));
+  await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'dinner', items: lines(MAX_MEAL_ITEMS) });
+  await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'dinner', items: lines(1) });
+  const res = await send(token, 'POST', '/api/saved-meals', { name: 'Cena larga', localDate: DAY, slot: 'dinner' });
+  assert.deepEqual([res.status, await res.json()], [422, { error: 'too_many_items' }]);
+  assert.deepEqual(await list(token), []);
 });
 
 test('el tope de comidas guardadas por titular devuelve library_full', async () => {

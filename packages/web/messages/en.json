@@ -278,6 +278,7 @@
   "saved_meal_save": "Save as a meal",
   "saved_meal_name_placeholder": "Usual breakfast",
   "saved_meal_saved": "Saved. Add it again from Saved meals when you add food.",
+  "saved_meal_too_many": "This meal has too many foods to save.",
   "saved_meal_delete_confirm": "Delete the saved meal “{name}”? What you already logged stays.",
   "recipes_title": "Recipes",
   "recipes_empty": "No recipes yet. Create one with its ingredients and how many servings it makes.",

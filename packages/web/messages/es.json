@@ -278,6 +278,7 @@
   "saved_meal_save": "Guardar como comida",
   "saved_meal_name_placeholder": "Desayuno de siempre",
   "saved_meal_saved": "Guardada. Vuelve a añadirla desde Comidas guardadas al añadir un alimento.",
+  "saved_meal_too_many": "Esta comida tiene demasiados alimentos para guardarla.",
   "saved_meal_delete_confirm": "¿Borrar la comida guardada «{name}»? Lo que ya registraste se queda.",
   "recipes_title": "Recetas",
   "recipes_empty": "Aún no tienes recetas. Crea una con sus ingredientes y cuántas raciones salen.",

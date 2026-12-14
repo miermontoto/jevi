@@ -13,6 +13,7 @@ import type { AppEnv } from '../app-env.js';
 const SAVE_ERRORS = {
   not_found: [API_ERRORS.notFound, HTTP_STATUS.notFound],
   library_full: [API_ERRORS.libraryFull, HTTP_STATUS.conflict],
+  too_many_items: [API_ERRORS.tooManyItems, HTTP_STATUS.unprocessable],
 } as const;
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);

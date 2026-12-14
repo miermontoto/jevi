@@ -77,7 +77,9 @@
       saving = null;
       saveNotice = m.saved_meal_saved();
     } catch (err) {
-      if (apiErrorCode(err) === MEAL_LIBRARY_ERRORS.libraryFull) saveNotice = m.library_full();
+      const code = apiErrorCode(err);
+      if (code === MEAL_LIBRARY_ERRORS.libraryFull) saveNotice = m.library_full();
+      else if (code === MEAL_LIBRARY_ERRORS.tooManyItems) saveNotice = m.saved_meal_too_many();
       else {
         console.error('[food] guardar comida fallido:', err);
         failed = true;

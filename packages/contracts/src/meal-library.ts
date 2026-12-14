@@ -20,6 +20,8 @@ export const MEAL_LIBRARY_LIMITS = {
 // códigos de error (cuerpo { error }) que la web distingue
 export const MEAL_LIBRARY_ERRORS = {
   libraryFull: 'library_full',
+  // ese momento del día tiene más líneas de las que caben en una comida
+  tooManyItems: 'too_many_items',
 } as const;
 
 export interface RecipeItemInput {
