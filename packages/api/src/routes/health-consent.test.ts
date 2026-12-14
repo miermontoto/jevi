@@ -1,19 +1,26 @@
 // comida y peso bajo el consentimiento de salud, como hevy: sin él, 403 { error: 'consent' } en cada ruta (la tabla
 // sale de los routers: una ruta nueva entra sola) sin tocar las de cuenta; retirarlo purga lo del titular en la misma
-// petición, compuesto con la purga de hevy, y lo apunta con recuentos; volver a consentir empieza de cero
+// petición, compuesto con la purga de hevy, y lo apunta con recuentos; volver a consentir empieza de cero. toda tabla
+// de usuario la borra una de las purgas o queda exenta con su porqué
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, getTableColumns, is } from 'drizzle-orm';
+import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { CONSENT_ERROR, CONSENT_VERSION, type DayLogResponse, type UserFoodsResponse, type WeightsResponse } from '@jevi/contracts';
 import type { Hono } from 'hono';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { auditLog, dayLog, deletionLedger, meal, mealItem, offSeen, userFood, weightEntry } from '../db/schema.js';
+import * as schema from '../db/schema.js';
+import { agentFoodRef, agentReply, auditLog, dayLog, deletionLedger, meal, mealEstimate, mealItem, offSeen, userFood, weightEntry } from '../db/schema.js';
+import { addAgentReply, recordAgentFoodRefs } from '../queries/agent.js';
+import { createMealEstimate } from '../queries/meal-estimates.js';
 import { getOffProduct } from '../queries/off.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv, offProduct } from '../testing/nutrition-env.js';
 import { SESSION_COOKIE } from '../constants.js';
 import foods from './foods.js';
+import mealEstimates from './meal-estimates.js';
 import meals from './meals.js';
 import weights from './weights.js';
 import type { AppEnv } from '../app-env.js';
@@ -30,6 +37,7 @@ const HEALTH_ROUTERS: readonly [string, Hono<AppEnv>][] = [
   ['/api/foods', foods],
   ['/api', meals],
   ['/api/weights', weights],
+  ['/api/meal-estimates', mealEstimates],
 ];
 
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
@@ -39,7 +47,18 @@ const send = (token: string, method: string, path: string, body?: unknown) =>
   app.request(path, { method, headers: { ...cookie(token), ...WRITE }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 const nutrients = (kcal: number) => ({ kcal, protein: 0, carbs: 0, fat: 0, fiber: null, sugars: null, satFat: null, salt: null, alcohol: null });
-const OWNED_TABLES = { mealItems: mealItem, meals: meal, dayLogs: dayLog, userFoods: userFood, offSeen, weights: weightEntry } as const;
+const OWNED_TABLES = {
+  mealItems: mealItem,
+  meals: meal,
+  dayLogs: dayLog,
+  userFoods: userFood,
+  offSeen,
+  weights: weightEntry,
+  mealEstimates: mealEstimate,
+  agentFoodRefs: agentFoodRef,
+  agentReplies: agentReply,
+} as const;
+const AGENT_RUN_ID = 1;
 const rowsOf = (userId: number) =>
   Object.fromEntries(
     Object.entries(OWNED_TABLES).map(([name, table]) => [name, getDb().select({ n: count() }).from(table).where(eq(table.userId, userId)).get()?.n ?? 0]),
@@ -51,8 +70,8 @@ const gatedRoutes = HEALTH_ROUTERS.flatMap(([base, router]) =>
     .map((route) => ({ method: route.method, path: route.path === '/' ? base : `${base}${route.path.replace(/:\w+/g, (param) => PARAMS[param] ?? param)}` })),
 );
 
-// todo lo que se puede registrar: comida con línea, estado del día, alimento propio, escaneo (off_seen) y pesos
-// manual y de hevy el mismo día
+// todo lo que se puede registrar: comida con línea, estado del día, alimento propio, escaneo (off_seen), pesos
+// manual y de hevy el mismo día y lo que deja un agente (estimación, alimento visto, respuesta)
 async function logEverything(userId: number, token: string) {
   assert.equal((await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'lunch', items: [{ ref: FIXTURE_FOODS.chicken, grams: 150, basis: 'grams' }] })).status, 201);
   assert.equal((await send(token, 'PUT', `/api/days/${DAY}/completeness`, { completeness: 'complete' })).status, 200);
@@ -60,6 +79,9 @@ async function logEverything(userId: number, token: string) {
   assert.equal((await get(token, `/api/foods/barcode?ean=${EAN}`)).status, 200);
   assert.equal((await send(token, 'PUT', `/api/weights/${DAY}`, { kg: 79.5 })).status, 204);
   getDb().insert(weightEntry).values({ userId, localDate: DAY, kg: 80.1, fatPct: null, source: 'hevy', hevyDerived: true, updatedAt: new Date() }).run();
+  createMealEstimate(userId, { localDate: DAY, slot: 'dinner', input: 'text', inputText: 'arroz con pollo' });
+  recordAgentFoodRefs(userId, AGENT_RUN_ID, [FIXTURE_FOODS.chicken]);
+  addAgentReply(userId, AGENT_RUN_ID, 'listo');
 }
 
 const withdraw = (token: string) => send(token, 'POST', '/api/consents/withdraw', { kind: 'health_data' });
@@ -84,17 +106,17 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
   await logEverything(owner.userId, owner.token);
   await logEverything(other.userId, other.token);
   const before = rowsOf(other.userId);
-  assert.deepEqual(rowsOf(owner.userId), { mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 2 });
+  assert.deepEqual(rowsOf(owner.userId), { mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 2, mealEstimates: 1, agentFoodRefs: 1, agentReplies: 1 });
 
   assert.equal((await withdraw(owner.token)).status, 204);
-  assert.deepEqual(rowsOf(owner.userId), { mealItems: 0, meals: 0, dayLogs: 0, userFoods: 0, offSeen: 0, weights: 0 });
+  assert.deepEqual(rowsOf(owner.userId), { mealItems: 0, meals: 0, dayLogs: 0, userFoods: 0, offSeen: 0, weights: 0, mealEstimates: 0, agentFoodRefs: 0, agentReplies: 0 });
   assert.deepEqual(rowsOf(other.userId), before, 'lo de otro titular no se toca');
   assert.ok(getOffProduct(EAN), 'la caché compartida de off se queda');
 
   const audit = getDb().select().from(auditLog).where(and(eq(auditLog.userId, owner.userId), eq(auditLog.action, 'health.purge'))).all();
   assert.deepEqual(
     audit.map((row) => row.counts),
-    [{ hevy: 1, mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 1 }],
+    [{ hevy: 1, mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 1, mealEstimates: 1, agentFoodRefs: 1, agentReplies: 1 }],
   );
   const ledger = getDb().select({ scope: deletionLedger.scope }).from(deletionLedger).where(eq(deletionLedger.subject, `user:${owner.userId}`)).all();
   assert.deepEqual(ledger.map((row) => row.scope).sort(), ['health', 'hevy']);
@@ -127,4 +149,40 @@ test('volver a consentir empieza con el registro vacío y funciona', async () =>
   const logged = await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'dinner', items: [{ ref: FIXTURE_FOODS.banana, grams: 120, basis: 'grams' }] });
   assert.equal(logged.status, 201);
   assert.equal(((await logged.json()) as DayLogResponse).meals.length, 1);
+});
+
+// las tablas de usuario que no borra ninguna purga de datos, cada una con su porqué
+const PURGE_EXEMPT: Readonly<Record<string, string>> = {
+  users: 'el titular: se borra con la cuenta (j7a)',
+  authSession: 'sesiones de la cuenta, sin datos de salud',
+  consents: 'el ledger de consentimientos se conserva (prueba de la base legal)',
+  auditLog: 'solo acciones y recuentos, nunca valores',
+  runnerNotice: 'avisos de vinculación (máquina y fecha), sin datos de salud; se borran al desvincular',
+};
+// las purgas por titular: salud y hevy (retirar el consentimiento de salud) e ia (retirar el de ia)
+const PURGE_SOURCES = ['../queries/health.ts', '../queries/hevy.ts', '../queries/agent.ts'] as const;
+const PURGE_FN_RE = /export const purge(?:Health|Hevy|Ai)Data = [\s\S]*?\n {2}}\);/g;
+const DELETE_RE = /\.delete\((\w+)\)/g;
+
+test('toda tabla de usuario la borra una purga del titular o está exenta con su porqué', () => {
+  const userTables = Object.entries(schema as Record<string, unknown>)
+    .filter((entry): entry is [string, SQLiteTable] => is(entry[1], SQLiteTable))
+    .filter(([name, table]) => name === 'users' || Object.values(getTableColumns(table)).some((column) => column.name === 'user_id'))
+    .map(([name]) => name);
+  const purged = new Set(
+    PURGE_SOURCES.flatMap((file) =>
+      [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(PURGE_FN_RE)].flatMap(([fn]) => [...fn.matchAll(DELETE_RE)].map(([, table]) => table!)),
+    ),
+  );
+  assert.ok(purged.has('mealEstimate') && purged.has('hevyWorkout'), 'las purgas se leen de su fuente');
+  assert.deepEqual(
+    userTables.filter((table) => !purged.has(table) && !(table in PURGE_EXEMPT)),
+    [],
+    'sin purga ni exención',
+  );
+  assert.deepEqual(
+    Object.keys(PURGE_EXEMPT).filter((table) => !userTables.includes(table) || purged.has(table)),
+    [],
+    'la exención solo encoge',
+  );
 });
