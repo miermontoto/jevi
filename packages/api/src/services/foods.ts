@@ -19,7 +19,7 @@ import {
 } from '@jevi/contracts';
 import { getReferenceFood, searchReferenceFoods, type ReferenceFood } from '../queries/foods.js';
 import { listLastLoggedFoods } from '../queries/meals.js';
-import { getOffProduct } from '../queries/off.js';
+import { getOffProduct, hasSeenOffProduct, markOffSeen } from '../queries/off.js';
 import { findUserFoodByEan, getUserFood, searchUserFoods } from '../queries/user-foods.js';
 import { lookupOffProduct } from './off.js';
 import type { MealItemRow, OffProductRow, UserFoodRow } from '../db/schema.js';
@@ -93,8 +93,9 @@ export function getFood(userId: number, ref: FoodRef, locale: Locale): FoodDetai
     const row = getUserFood(userId, Number(parsed.id));
     return row && detailOf(userHit(row), { portions: [], servingG: row.servingG, ean: row.ean });
   }
+  // un producto de off solo si el titular lo vio o lo registró: si no, igual que uno que no existe
   if (parsed.source === 'off') {
-    const row = getOffProduct(parsed.id);
+    const row = hasSeenOffProduct(userId, parsed.id) ? getOffProduct(parsed.id) : null;
     return row && offDetail(row, locale);
   }
   const food = getReferenceFood(ref);
@@ -115,6 +116,7 @@ export async function lookupBarcode(userId: number, ean: string, locale: Locale)
   const off = await lookupOffProduct(userId, ean);
   if (off === 'rate_limited') return off;
   if (off === 'pending') return { status: 'pending', ean, retryAfterMs: OFF_PENDING_RETRY_MS };
+  if (off.data) markOffSeen(userId, ean);
   const food = offDetail(off, locale);
   if (food) return { status: 'found', food };
   return { status: 'not_found', ean, name: off.data ? (off.data.names[locale] ?? off.data.name) : null, brand: off.data?.brand ?? null };

@@ -1,6 +1,7 @@
 // open food facts: solo GET /api/v2/product/{gtin}.json en un fallo de caché, con el user-agent de la app (sin datos
 // personales). la caché (off_product) guarda la forma normalizada; not_found es la negativa. el cupo es global (12 por
-// minuto entre todos) y cada titular tiene su tope de búsquedas que salen a off. sin hueco u off caído, la búsqueda
+// minuto entre todos) y cada titular tiene su tope; los dos los gasta todo ean nuevo para el titular, en caché o
+// no (off_seen marca los que ya vio, que repiten gratis mientras sigan frescos). sin hueco u off caído, la búsqueda
 // queda pendiente (off_pending) y drainOffLookups la reintenta con espera creciente. la petición sale sin span: su
 // url lleva el código de un producto que alguien come, y los logs solo llevan el status
 import { context, ROOT_CONTEXT } from '@opentelemetry/api';
@@ -8,7 +9,7 @@ import { z } from 'zod';
 import { createLogger } from '@platform/observability';
 import { MAX_KCAL_PER_100G, GRAMS_PER_100, type Nutrients } from '@jevi/contracts';
 import { config } from '../config.js';
-import { dropOffLookup, enqueueOffLookup, getOffProduct, listDueOffLookups, rescheduleOffLookup, saveOffProduct } from '../queries/off.js';
+import { dropOffLookup, enqueueOffLookup, getOffProduct, hasSeenOffProduct, listDueOffLookups, rescheduleOffLookup, saveOffProduct } from '../queries/off.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError, createRequestBudget } from '../request-budget.js';
 import type { OffProductData, OffProductRow } from '../db/schema.js';
@@ -129,16 +130,25 @@ const isFresh = (row: OffProductRow, now: number): boolean =>
 
 export type OffLookup = OffProductRow | 'pending' | 'rate_limited';
 
-/** la caché si está fresca; si no, off (o lo caducado si off no puede ahora, o pendiente si no hay nada) */
+/**
+ * la caché si el titular ya vio el producto y sigue fresca; si no, off. un ean nuevo para el titular gasta su tope y
+ * un hueco del cupo global aunque esté en caché, y lo caducado solo vuelve a quien ya lo vio: ni el coste ni la
+ * respuesta delatan si otro titular lo escaneó
+ */
 export async function lookupOffProduct(userId: number, ean: string): Promise<OffLookup> {
   const now = Date.now();
   const cached = getOffProduct(ean);
-  if (cached && isFresh(cached, now)) return cached;
-  if (!userLimiter.take(String(userId))) return cached ?? 'rate_limited';
-  if (!(await hasRoom())) {
-    if (!cached) enqueueOffLookup(ean, new Date(now));
-    return cached ?? 'pending';
-  }
+  const fresh = cached && isFresh(cached, now) ? cached : null;
+  const visible = hasSeenOffProduct(userId, ean) ? cached : null;
+  if (visible && fresh) return fresh;
+  // diferencia aceptada: un acierto de caché responde antes que una petición a off
+  if (!userLimiter.take(String(userId))) return visible ?? 'rate_limited';
+  const pending = (retryAt: number): OffLookup => {
+    if (!fresh) enqueueOffLookup(ean, new Date(retryAt));
+    return visible ?? 'pending';
+  };
+  if (!(await hasRoom())) return pending(now);
+  if (fresh) return fresh;
   try {
     const { status, data } = await fetchOffProduct(ean);
     const fetchedAt = new Date();
@@ -147,8 +157,7 @@ export async function lookupOffProduct(userId: number, ean: string): Promise<Off
   } catch (err) {
     if (!(err instanceof OffUnavailableError)) throw err;
     log.warn(`open food facts no disponible (${err.message}): búsqueda pendiente`);
-    if (!cached) enqueueOffLookup(ean, new Date(now + OFF_PENDING.retryBaseMs));
-    return cached ?? 'pending';
+    return pending(now + OFF_PENDING.retryBaseMs);
   }
 }
 

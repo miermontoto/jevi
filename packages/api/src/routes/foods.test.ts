@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import type { BarcodeResponse, FoodDetail, FoodSearchResponse, UserFood, UserFoodInput } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { authSession, offPending } from '../db/schema.js';
+import { authSession, offPending, offProduct as offProductTable, offSeen } from '../db/schema.js';
 import { drainOffLookups, offBudget } from '../services/off.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv, offProduct } from '../testing/nutrition-env.js';
@@ -190,4 +190,50 @@ test('la búsqueda de texto ofrece los productos de off que el titular registró
   await send(token, 'POST', '/api/meals', { localDate: '2026-12-18', slot: 'snack', items: [{ ref: 'off:8480000590008', grams: 50, basis: 'grams' }] });
   assert.deepEqual((await search(token, 'hummus')).map((hit) => hit.ref), ['off:8480000590008']);
   assert.deepEqual(await search(other.token, 'hummus'), []);
+});
+
+test('la caché de off no delata lo que escanean otros: ficha y registro como un ean desconocido, y su primera búsqueda cuesta', async () => {
+  nextWindow();
+  const a = testUser('oracle-a');
+  const b = testUser('oracle-b');
+  const scanned = '8420000000015';
+  const unknown = '8420000000022';
+  off.put(scanned, offProduct('Gazpacho', 45, 1, 5, 2.5));
+  assert.equal((await barcode(a.token, scanned)).status, 'found');
+
+  const item = async (ean: string) => {
+    const res = await get(b.token, `/api/foods/item?ref=off:${ean}`);
+    return [res.status, await res.json()];
+  };
+  assert.deepEqual(await item(scanned), await item(unknown));
+  const logOff = async (token: string, ean: string) => {
+    const res = await send(token, 'POST', '/api/meals', { localDate: '2026-12-18', slot: 'dinner', items: [{ ref: `off:${ean}`, grams: 250, basis: 'grams' }] });
+    return [res.status, await res.json()];
+  };
+  assert.deepEqual(await logOff(b.token, scanned), await logOff(b.token, unknown));
+  assert.deepEqual((await logOff(b.token, scanned))[0], 422);
+
+  // cinco eans nuevos y el de la caché agotan el tope de b: la caché no le sale gratis la primera vez
+  for (const ean of ['8420000000039', '8420000000046', '8420000000053', '8420000000060']) assert.equal((await get(b.token, `/api/foods/barcode?ean=${ean}`)).status, 200);
+  assert.equal((await get(b.token, `/api/foods/barcode?ean=${unknown}`)).status, 200);
+  assert.equal((await barcode(b.token, scanned)).status, 'found');
+  assert.equal(off.count(scanned), 1, 'servido de la caché');
+  assert.equal((await get(b.token, '/api/foods/barcode?ean=8420000000077')).status, 429);
+  assert.equal((await barcode(b.token, scanned)).status, 'found', 'repetir uno que ya vio no gasta');
+  assert.equal((await get(b.token, `/api/foods/item?ref=off:${scanned}`)).status, 200);
+
+  // lo registrado se sigue resolviendo sin la fila de visto
+  assert.equal((await logOff(a.token, scanned))[0], 201);
+  getDb().delete(offSeen).where(eq(offSeen.userId, a.userId)).run();
+  assert.equal((await get(a.token, `/api/foods/item?ref=off:${scanned}`)).status, 200);
+  assert.equal((await logOff(a.token, scanned))[0], 201);
+
+  // con el cupo global lleno, lo caducado solo vuelve a quien ya lo vio; a los demás, pendiente como lo no cacheado
+  nextWindow();
+  getDb().update(offProductTable).set({ fetchedAt: new Date(0) }).where(eq(offProductTable.ean, scanned)).run();
+  for (let i = 0; i < OFF_BUDGET.requests; i += 1) await offBudget.take(0).catch(() => undefined);
+  const c = testUser('oracle-c');
+  assert.equal((await barcode(c.token, scanned)).status, 'pending');
+  assert.equal((await barcode(c.token, '8420000000084')).status, 'pending');
+  assert.equal((await barcode(a.token, scanned)).status, 'found');
 });

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e8a49dd8-b0f6-4003-b735-a0757ab235c9",
+  "id": "67237383-55aa-491c-855b-ad88efcbd1a0",
   "prevId": "e4bf1157-c607-42dc-b99a-6dfe3b2db447",
   "tables": {
     "audit_log": {
@@ -1207,6 +1207,59 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "off_seen": {
+      "name": "off_seen",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ean": {
+          "name": "ean",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "off_seen_user_id_users_id_fk": {
+          "name": "off_seen_user_id_users_id_fk",
+          "tableFrom": "off_seen",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "off_seen_user_id_ean_pk": {
+          "columns": [
+            "user_id",
+            "ean"
+          ],
+          "name": "off_seen_user_id_ean_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

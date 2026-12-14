@@ -322,6 +322,18 @@ export const offPending = sqliteTable(
   (t) => [index('idx_off_pending_next').on(t.nextAt)],
 );
 
+// productos de off que cada titular obtuvo al buscar su código: sin esta fila (ni una línea registrada con él), su
+// referencia off:<ean> no resuelve aunque esté en la caché global, que así no delata lo que escanean otros
+export const offSeen = sqliteTable(
+  'off_seen',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    ean: text('ean').notNull(),
+    firstSeenAt: integer('first_seen_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ean] })],
+);
+
 export type User = typeof users.$inferSelect;
 export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;

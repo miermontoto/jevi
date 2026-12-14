@@ -58,6 +58,14 @@ CREATE TABLE `off_product` (
 	`fetched_at` integer NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `off_seen` (
+	`user_id` integer NOT NULL,
+	`ean` text NOT NULL,
+	`first_seen_at` integer NOT NULL,
+	PRIMARY KEY(`user_id`, `ean`),
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
 CREATE TABLE `user_food` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`user_id` integer NOT NULL,
