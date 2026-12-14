@@ -5,6 +5,7 @@ import { RUN_STATUS, RUNNER_HOST_ERROR, type RunStatus } from '@platform/runner-
 import {
   AGENT_ERRORS,
   AI_PROCESSING_CONSENT,
+  backendProvider,
   isApiKeyBackend,
   MACHINE_ONLINE_MS,
   type AgentError,
@@ -50,7 +51,7 @@ export const machineView = (m: AgentMachine, now: number): AgentMachineView => (
   online: now - m.lastSeenAt.getTime() < MACHINE_ONLINE_MS,
   lastSeenAt: m.lastSeenAt.getTime(),
   createdAt: m.createdAt.getTime(),
-  backend: m.backendInfo ? { authMethod: m.backendInfo.auth_method ?? null, apiProvider: m.backendInfo.api_provider ?? null } : null,
+  backend: m.backendInfo ? { authMethod: m.backendInfo.auth_method ?? null, apiProvider: backendProvider(m.backendInfo) } : null,
   apiKey: isApiKeyBackend(m.backendInfo?.auth_method),
 });
 

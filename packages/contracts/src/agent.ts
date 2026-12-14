@@ -169,3 +169,7 @@ export const MACHINE_ONLINE_MS = 30_000;
 // auth_method de un login con suscripción (claude auth status); cualquier otro son credenciales de api o de la nube
 export const SUBSCRIPTION_AUTH_METHOD = 'claude.ai';
 export const isApiKeyBackend = (authMethod: string | null | undefined): boolean => !!authMethod && authMethod !== SUBSCRIPTION_AUTH_METHOD;
+// api_provider de la api de anthropic: el de la suscripción aunque no lo informe
+export const FIRST_PARTY_PROVIDER = 'firstParty';
+export const backendProvider = (info: { auth_method?: string; api_provider?: string } | null | undefined): string | null =>
+  info?.api_provider ?? (info?.auth_method === SUBSCRIPTION_AUTH_METHOD ? FIRST_PARTY_PROVIDER : null);

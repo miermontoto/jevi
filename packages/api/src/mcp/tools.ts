@@ -7,6 +7,7 @@
 import { z } from 'zod/v4';
 import { defineTool, imageContent, rawContent, TOOL_ACCESS, type JsonObject, type McpTool, type McpToolCall, type ToolAccess } from '@platform/mcp-server';
 import {
+  backendProvider,
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   isLocalDate,
@@ -295,7 +296,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       const built = buildMealProposal(principal.userId, run.id, input, userOf(principal).locale);
       if ('issues' in built) throw new ToolUserError(issuesText(built.issues));
       const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
-      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, { model: run.model ?? AGENT_KIND.meal.model, provider: machine?.backendInfo?.api_provider ?? null });
+      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, { model: run.model ?? AGENT_KIND.meal.model, provider: backendProvider(machine?.backendInfo) });
       if (!saved) throw new ToolUserError('this meal is closed: the user already confirmed or discarded it');
       return {
         status: 'proposed',

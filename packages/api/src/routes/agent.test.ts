@@ -91,7 +91,7 @@ test('vincular: pending hasta «es mi ordenador», un aviso por máquina, máxim
   const confirmed = (await (await send(user.token, 'POST', `/api/agent/machines/${first.machine.id}/confirm`)).json()) as AgentStatusResponse;
   assert.equal(confirmed.machines[0]!.confirmed, true);
   assert.equal(confirmed.notices.length, 1, 'confirmar no duplica el aviso');
-  assert.deepEqual(confirmed.machines[0]!.backend, { authMethod: 'claude.ai', apiProvider: null });
+  assert.deepEqual(confirmed.machines[0]!.backend, { authMethod: 'claude.ai', apiProvider: 'firstParty' }, 'la suscripción es de anthropic');
   assert.equal(confirmed.machines[0]!.apiKey, false);
   assert.deepEqual(confirmed.machines[0]!.missingFeatures, []);
 
@@ -172,7 +172,7 @@ test('una comida por texto: el agente propone con alimentos que vio, jevi calcul
   assert.equal(host.runs.list(user.userId, { kind: ['meal'] })[0]?.status, RUN_STATUS.done);
   const [shown] = await estimatesOf(user.token);
   assert.equal(shown!.status, 'proposed');
-  assert.deepEqual(shown!.ai, { model: REPORTED_MODEL, provider: null });
+  assert.deepEqual(shown!.ai, { model: REPORTED_MODEL, provider: 'firstParty' });
   assert.deepEqual(
     shown!.proposal!.items.map((item) => [item.ref, item.grams.est, item.basis, item.implicit]),
     [[FIXTURE_FOODS.chicken, 150, 'stated', false]],
