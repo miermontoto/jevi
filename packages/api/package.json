@@ -27,6 +27,8 @@
     "@platform/core-api": "workspace:*",
     "@platform/db": "workspace:*",
     "@platform/mcp-server": "workspace:*",
+    "@platform/media": "workspace:*",
+    "@platform/oauth-as": "workspace:*",
     "@platform/observability": "workspace:*",
     "@platform/oidc-rp": "workspace:*",
     "@platform/runner-host": "workspace:*",
