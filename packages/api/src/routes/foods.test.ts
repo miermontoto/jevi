@@ -11,7 +11,7 @@ import { authSession, offPending, offProduct as offProductTable, offSeen } from 
 import { drainOffLookups, offBudget } from '../services/off.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv, offProduct } from '../testing/nutrition-env.js';
-import { OFF_BUDGET, SESSION_COOKIE, VERSION } from '../constants.js';
+import { FOOD_SEARCH_LIMIT, OFF_BUDGET, SESSION_COOKIE, VERSION } from '../constants.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-foods-routes-');
 // reloj falso: cada test de código de barras empieza con el cupo global y el tope por titular en una ventana nueva
@@ -236,4 +236,23 @@ test('la caché de off no delata lo que escanean otros: ficha y registro como un
   assert.equal((await barcode(c.token, scanned)).status, 'pending');
   assert.equal((await barcode(c.token, '8420000000084')).status, 'pending');
   assert.equal((await barcode(a.token, scanned)).status, 'found');
+});
+
+test('?limit= es un entero de 1 al máximo; negativo, cero, decimal, texto o de más dan el de por defecto', async () => {
+  const { token } = testUser('limit-param');
+  const total = FOOD_SEARCH_LIMIT.max + 5;
+  for (let i = 0; i < total; i += 1) await send(token, 'POST', '/api/foods/mine', { ...homemade, ean: null, name: `Galleta ${i}` });
+  const count = async (limit: string) => ((await (await get(token, `/api/foods/search?q=galleta&limit=${limit}`)).json()) as FoodSearchResponse).results.length;
+  for (const limit of ['-5', '0', '1.5', 'abc', '1e3', String(FOOD_SEARCH_LIMIT.max + 1), '']) assert.equal(await count(limit), FOOD_SEARCH_LIMIT.default, `limit=${limit}`);
+  assert.equal(await count('2'), 2);
+  assert.equal(await count(String(FOOD_SEARCH_LIMIT.max)), FOOD_SEARCH_LIMIT.max);
+  assert.equal((await search(token, 'galleta')).length, FOOD_SEARCH_LIMIT.default);
+});
+
+test('los ids del path son enteros positivos', async () => {
+  const { token } = testUser('id-param');
+  for (const id of ['0', '-1', '1.5', '1e3', 'abc', '01']) {
+    assert.equal((await send(token, 'DELETE', `/api/foods/mine/${id}`, {})).status, 400, `foods ${id}`);
+    assert.equal((await send(token, 'DELETE', `/api/meal-items/${id}`, {})).status, 400, `meal-items ${id}`);
+  }
 });

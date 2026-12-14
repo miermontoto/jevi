@@ -5,11 +5,9 @@ import { Hono, type Context } from 'hono';
 import { DEFAULT_LOCALE, type BarcodeResponse, type FoodDetail, type FoodSearchResponse, type UserFood, type UserFoodsResponse } from '@jevi/contracts';
 import { DuplicateEanError, createUserFood, deleteUserFood, listUserFoods, updateUserFood } from '../queries/user-foods.js';
 import { getFood, lookupBarcode, searchFoods, userFoodView } from '../services/foods.js';
-import { foodRefSchema, gtinSchema, userFoodSchema } from './nutrition-schemas.js';
-import { API_ERRORS, FOOD_QUERY_MAX_LENGTH, FOOD_SEARCH_LIMIT, HTTP_STATUS } from '../constants.js';
+import { foodRefSchema, gtinSchema, idSchema, searchLimitSchema, userFoodSchema } from './nutrition-schemas.js';
+import { API_ERRORS, FOOD_QUERY_MAX_LENGTH, HTTP_STATUS } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
-
-const ID_RE = /^[1-9]\d{0,9}$/;
 
 const localeOf = (c: Context<AppEnv>) => c.get('user').locale ?? DEFAULT_LOCALE;
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
@@ -20,7 +18,7 @@ const foods = new Hono<AppEnv>();
 
 foods.get('/search', (c) => {
   const query = c.req.query('q') ?? '';
-  const limit = Math.min(Number(c.req.query('limit')) || FOOD_SEARCH_LIMIT.default, FOOD_SEARCH_LIMIT.max);
+  const limit = searchLimitSchema.parse(c.req.query('limit'));
   if (query.length > FOOD_QUERY_MAX_LENGTH) return invalid(c);
   return c.json<FoodSearchResponse>({ results: searchFoods(c.get('user').id, query, localeOf(c), limit) });
 });
@@ -53,10 +51,11 @@ foods.post('/mine', async (c) => {
 });
 
 foods.put('/mine/:id', async (c) => {
+  const id = idSchema.safeParse(c.req.param('id'));
   const input = userFoodSchema.safeParse(await c.req.json().catch(() => null));
-  if (!input.success || !ID_RE.test(c.req.param('id'))) return invalid(c);
+  if (!id.success || !input.success) return invalid(c);
   try {
-    const row = updateUserFood(c.get('user').id, Number(c.req.param('id')), input.data);
+    const row = updateUserFood(c.get('user').id, id.data, input.data);
     return row ? c.json<UserFood>(userFoodView(row)) : notFound(c);
   } catch (err) {
     if (err instanceof DuplicateEanError) return duplicateEan(c);
@@ -66,8 +65,9 @@ foods.put('/mine/:id', async (c) => {
 
 // las líneas ya registradas con él conservan su foto de nutrientes
 foods.delete('/mine/:id', (c) => {
-  if (!ID_RE.test(c.req.param('id'))) return invalid(c);
-  return deleteUserFood(c.get('user').id, Number(c.req.param('id'))) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
+  const id = idSchema.safeParse(c.req.param('id'));
+  if (!id.success) return invalid(c);
+  return deleteUserFood(c.get('user').id, id.data) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
 });
 
 export default foods;

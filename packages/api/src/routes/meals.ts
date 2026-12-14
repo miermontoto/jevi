@@ -5,11 +5,10 @@ import { z } from 'zod';
 import { DAY_COMPLETENESS, DEFAULT_LOCALE, DEFAULT_TIMEZONE, type DayLogResponse, type MealItemView } from '@jevi/contracts';
 import { deleteMealItem, setDayCompleteness, updateMealItemGrams } from '../queries/meals.js';
 import { dayLogView, logMeal, mealItemView } from '../services/meals.js';
-import { localDateSchema, mealItemPatchSchema, mealSchema } from './nutrition-schemas.js';
+import { idSchema, localDateSchema, mealItemPatchSchema, mealSchema } from './nutrition-schemas.js';
 import { API_ERRORS, HTTP_STATUS } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
 
-const ID_RE = /^[1-9]\d{0,9}$/;
 const completenessSchema = z.object({ completeness: z.enum(DAY_COMPLETENESS) }).strict();
 const LOG_ERRORS = { unknown_food: API_ERRORS.unknownFood, too_much_energy: API_ERRORS.tooMuchEnergy } as const;
 
@@ -41,15 +40,17 @@ meals.post('/meals', async (c) => {
 });
 
 meals.patch('/meal-items/:id', async (c) => {
+  const id = idSchema.safeParse(c.req.param('id'));
   const body = mealItemPatchSchema.safeParse(await c.req.json().catch(() => null));
-  if (!body.success || !ID_RE.test(c.req.param('id'))) return invalid(c);
-  const item = updateMealItemGrams(c.get('user').id, Number(c.req.param('id')), body.data.grams);
+  if (!id.success || !body.success) return invalid(c);
+  const item = updateMealItemGrams(c.get('user').id, id.data, body.data.grams);
   return item ? c.json<MealItemView>(mealItemView(item)) : notFound(c);
 });
 
 meals.delete('/meal-items/:id', (c) => {
-  if (!ID_RE.test(c.req.param('id'))) return invalid(c);
-  return deleteMealItem(c.get('user').id, Number(c.req.param('id'))) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
+  const id = idSchema.safeParse(c.req.param('id'));
+  if (!id.success) return invalid(c);
+  return deleteMealItem(c.get('user').id, id.data) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
 });
 
 export default meals;

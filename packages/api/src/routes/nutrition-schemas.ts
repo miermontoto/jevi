@@ -11,10 +11,12 @@ import {
   type FoodRef,
   type Nutrients,
 } from '@jevi/contracts';
-import { FOOD_NAME_MAX_LENGTH, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS } from '../constants.js';
+import { FOOD_NAME_MAX_LENGTH, FOOD_SEARCH_LIMIT, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS } from '../constants.js';
 
 // una línea manual puede declarar más de MAX_ITEM_KCAL: la rechaza el servicio con su propio error
 const MAX_MANUAL_KCAL = 100_000;
+// id de fila en el path: entero positivo en decimal, sin signo, exponente ni ceros delante
+const ID_RE = /^[1-9]\d{0,9}$/;
 
 const amount = (max: number) => z.number().finite().min(0).max(max);
 const optionalAmount = (max: number) =>
@@ -46,6 +48,14 @@ const optionalText = z
   .transform((value) => value || null);
 
 export const localDateSchema = z.string().refine(isLocalDate);
+
+export const idSchema = z
+  .string()
+  .regex(ID_RE)
+  .transform(Number);
+
+// ?limit= entero de 1 al máximo; ausente o inválido, el de por defecto (en sqlite un LIMIT negativo no limita)
+export const searchLimitSchema = z.coerce.number().int().min(1).max(FOOD_SEARCH_LIMIT.max).catch(FOOD_SEARCH_LIMIT.default);
 
 export const gtinSchema = z
   .string()
