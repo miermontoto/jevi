@@ -2,7 +2,7 @@
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
 import { AGENT_ERRORS, CONSENT_ERROR, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
-export const VERSION = '26w51c';
+export const VERSION = '26w51d';
 export const APP_NAME = 'jevi';
 
 // cookies __Host-: solo https, path / y sin domain, así ningún subdominio hermano de *.mier.info las planta
