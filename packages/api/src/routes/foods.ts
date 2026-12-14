@@ -7,6 +7,7 @@ import { DuplicateEanError, createUserFood, deleteUserFood, listUserFoods, updat
 import { getFood, lookupBarcode, searchFoods, userFoodView } from '../services/foods.js';
 import { foodRefSchema, gtinSchema, idSchema, searchLimitSchema, userFoodSchema } from './nutrition-schemas.js';
 import { API_ERRORS, FOOD_QUERY_MAX_LENGTH, HTTP_STATUS } from '../constants.js';
+import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
 const localeOf = (c: Context<AppEnv>) => c.get('user').locale ?? DEFAULT_LOCALE;
@@ -15,6 +16,7 @@ const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, 
 const duplicateEan = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.duplicateEan }, HTTP_STATUS.conflict);
 
 const foods = new Hono<AppEnv>();
+foods.use(requireHealthConsent);
 
 foods.get('/search', (c) => {
   const query = c.req.query('q') ?? '';

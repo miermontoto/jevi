@@ -1,5 +1,5 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
-import { NUTRITION_ERRORS } from '@jevi/contracts';
+import { CONSENT_ERROR, NUTRITION_ERRORS } from '@jevi/contracts';
 
 export const VERSION = '26w50d';
 export const APP_NAME = 'jevi';
@@ -147,6 +147,7 @@ export const API_ERRORS = {
   invalid: 'invalid_request',
   notFound: 'not_found',
   badSignature: 'bad_signature',
+  consent: CONSENT_ERROR,
   ...NUTRITION_ERRORS,
 } as const;
 

@@ -7,15 +7,19 @@ import { deleteMealItem, setDayCompleteness, updateMealItemGrams } from '../quer
 import { dayLogView, logMeal, mealItemView } from '../services/meals.js';
 import { idSchema, localDateSchema, mealItemPatchSchema, mealSchema } from './nutrition-schemas.js';
 import { API_ERRORS, HTTP_STATUS } from '../constants.js';
+import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
 const completenessSchema = z.object({ completeness: z.enum(DAY_COMPLETENESS) }).strict();
+// va en /api: un use('*') alcanzaría también las rutas de cuenta, así que el gate de salud va por prefijo
+const MEAL_PATHS = ['/days/*', '/meals', '/meal-items/*'] as const;
 const LOG_ERRORS = { unknown_food: API_ERRORS.unknownFood, too_much_energy: API_ERRORS.tooMuchEnergy } as const;
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
 const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
 
 const meals = new Hono<AppEnv>();
+MEAL_PATHS.forEach((path) => meals.use(path, requireHealthConsent));
 
 meals.get('/days/:date', (c) => {
   const date = localDateSchema.safeParse(c.req.param('date'));

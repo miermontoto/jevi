@@ -71,6 +71,8 @@ export type HevyConnectionStatus = (typeof HEVY_CONNECTION_STATUSES)[number];
 // motivos con los que el callback oauth de hevy vuelve a ajustes (?error=); ?connected marca el éxito
 export const HEVY_CONNECT_ERRORS = ['unconfigured', 'readonly', 'consent', 'denied', 'state', 'session', 'exchange', 'linked_elsewhere', 'rate_limited'] as const;
 export type HevyConnectError = (typeof HEVY_CONNECT_ERRORS)[number];
+// sin el consentimiento de salud vigente: el mismo motivo al conectar hevy y en el 403 { error } de comida y peso
+export const CONSENT_ERROR = 'consent' satisfies HevyConnectError;
 export const HEVY_ERROR_PARAM = 'error';
 export const HEVY_CONNECTED_PARAM = 'connected';
 export const HEVY_RELINK_PARAM = 'relink';

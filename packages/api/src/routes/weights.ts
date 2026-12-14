@@ -6,6 +6,7 @@ import { addDays, DEFAULT_TIMEZONE, localDate, WEIGHT_LIMITS, type WeightsRespon
 import { deleteManualWeight, listEffectiveWeights, upsertManualWeight } from '../queries/weights.js';
 import { localDateSchema } from './nutrition-schemas.js';
 import { API_ERRORS, HTTP_STATUS, WEIGHTS_DEFAULT_DAYS, WEIGHTS_MAX_DAYS } from '../constants.js';
+import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
 // un día de margen: la zona del navegador puede ir por delante de la guardada
@@ -35,6 +36,7 @@ function routeDate(c: Context<AppEnv>): string | null {
 }
 
 const weights = new Hono<AppEnv>();
+weights.use(requireHealthConsent);
 
 weights.get('/', (c) => {
   const to = c.req.query('to') ?? todayOf(c);

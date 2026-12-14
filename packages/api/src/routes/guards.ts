@@ -1,6 +1,10 @@
 // defensas del borde de /api antes del gate: cookie de sesión duplicada (cookie tossing desde un subdominio
-// hermano) y escrituras que no vienen de la propia app (Sec-Fetch-Site), salvo las de máquinas con su propia auth
+// hermano) y escrituras que no vienen de la propia app (Sec-Fetch-Site), salvo las de máquinas con su propia auth.
+// tras el gate, el de datos de salud de las rutas de comida y peso
 import type { MiddlewareHandler } from 'hono';
+import { HEALTH_DATA_CONSENT } from '@jevi/contracts';
+import { hasActiveConsent } from '../queries/consents.js';
+import type { AppEnv } from '../app-env.js';
 import {
   API_ERRORS,
   HTTP_STATUS,
@@ -35,3 +39,7 @@ export const requireSameOriginWrites: MiddlewareHandler = async (c, next) =>
   c.req.header('sec-fetch-site') === SAME_ORIGIN
     ? next()
     : c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
+
+// rgpd art. 9: sin el consentimiento de salud vigente no se lee ni se escribe nada de salud (el mismo que pide hevy)
+export const requireHealthConsent: MiddlewareHandler<AppEnv> = async (c, next) =>
+  hasActiveConsent(c.get('user').id, HEALTH_DATA_CONSENT) ? next() : c.json({ error: API_ERRORS.consent }, HTTP_STATUS.forbidden);
