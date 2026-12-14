@@ -1,5 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
-import { CONSENT_ERROR, NUTRITION_ERRORS } from '@jevi/contracts';
+import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
+import { AGENT_ERRORS, CONSENT_ERROR, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51b';
 export const APP_NAME = 'jevi';
@@ -150,7 +151,18 @@ export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
 // claves vivas por limitador de ventana (rate-limit.ts)
 export const RATE_LIMIT_MAX_KEYS = 10_000;
 
-export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others', 'hevy.connect', 'hevy.disconnect', 'health.purge'] as const;
+export const AUDIT_ACTIONS = [
+  'login',
+  'logout',
+  'sessions.logout_others',
+  'hevy.connect',
+  'hevy.disconnect',
+  'health.purge',
+  'ai.purge',
+  'runner.pair',
+  'runner.confirm',
+  'runner.unpair',
+] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 // filas borradas por tabla: nunca un valor
 export type AuditCounts = Readonly<Record<string, number>>;
@@ -164,6 +176,7 @@ export const API_ERRORS = {
   badSignature: 'bad_signature',
   consent: CONSENT_ERROR,
   ...NUTRITION_ERRORS,
+  ...AGENT_ERRORS,
 } as const;
 
 export const HTTP_STATUS = {
@@ -174,7 +187,120 @@ export const HTTP_STATUS = {
   unauthorized: 401,
   forbidden: 403,
   notFound: 404,
+  accepted: 202,
   conflict: 409,
   unprocessable: 422,
   tooManyRequests: 429,
 } as const;
+
+// ---------- agentes (j5) ----------
+// la puerta de ia de hevy (términos de hevy: sus datos solo llegan a una ia con su aprobación). none = solo las
+// cuentas del responsable (HEVY_AI_OWNER_SUBS); on_demand y standing, las condiciones de la aprobación
+export const HEVY_AI_APPROVALS = ['none', 'on_demand', 'standing'] as const;
+export type HevyAiApproval = (typeof HEVY_AI_APPROVALS)[number];
+export const HEVY_AI_APPROVAL_DEFAULT: HevyAiApproval = 'none';
+
+// el runner que se vincula: un comando en la máquina del titular
+export const RUNNER_SETUP = { package: 'duckhunt-runner@latest', as: 'jevi' } as const;
+export const AGENT_MAX_MACHINES = 2;
+// sin ellas, upgrade_required: solo un runner >= 0.50 anuncia toolset.fs_read (plan §4)
+export const AGENT_MIN_FEATURES: readonly string[] = [V0_FEATURE.toolsetV1, V0_FEATURE.model, V0_FEATURE.toolsetFsRead];
+// lo que lista el discovery de jevi (P4b): además, esfuerzo, adjuntos y la cuenta del backend
+export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURES, V0_FEATURE.effort, V0_FEATURE.attachments, V0_FEATURE.backendInfo];
+// el mcp de jevi en el run (mcpServers[].name) y el scope del token per-run
+export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', scope: 'run' } as const;
+// el http de cada error de /api/agent y /api/meal-estimates
+export const AGENT_ERROR_STATUS = {
+  ai_consent: HTTP_STATUS.forbidden,
+  no_runner: HTTP_STATUS.conflict,
+  quota: HTTP_STATUS.tooManyRequests,
+  machine_limit: HTTP_STATUS.conflict,
+  closed: HTTP_STATUS.conflict,
+} as const satisfies Record<AgentError, number>;
+// por qué cierra en failed un run cuyo turno acabó sin su artefacto (tras re-encolarlo una vez)
+export const AGENT_RUN_ERRORS = { noProposal: 'no_proposal', noReply: 'no_reply', subjectGone: 'subject_gone' } as const;
+
+// tools del mcp de jevi para los agentes (platformTools del toolset: sin prefijo)
+export const AGENT_TOOL = {
+  getContext: 'get_context',
+  reply: 'reply',
+  getMealInput: 'get_meal_input',
+  getMealContext: 'get_meal_context',
+  getMealPhoto: 'get_meal_photo',
+  foodSearch: 'food_search',
+  foodGet: 'food_get',
+  barcodeLookup: 'barcode_lookup',
+  getDayLog: 'get_day_log',
+  proposeMeal: 'propose_meal',
+  getExerciseHistory: 'get_exercise_history',
+  getRoutine: 'get_routine',
+} as const;
+export type AgentToolName = (typeof AGENT_TOOL)[keyof typeof AGENT_TOOL];
+
+// datos que toca una tool: nutrition (salud), hevy (la puerta de ia de hevy) y photo (la foto de la comida). sin
+// scope, el registro pregunta por su acceso (read, write)
+export const AGENT_TOOL_SCOPE = { nutrition: 'nutrition', hevy: 'hevy', photo: 'photo' } as const;
+export type AgentToolScope = (typeof AGENT_TOOL_SCOPE)[keyof typeof AGENT_TOOL_SCOPE];
+export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | null>> = {
+  get_context: null,
+  reply: null,
+  get_meal_input: AGENT_TOOL_SCOPE.nutrition,
+  get_meal_context: AGENT_TOOL_SCOPE.nutrition,
+  get_meal_photo: AGENT_TOOL_SCOPE.photo,
+  food_search: AGENT_TOOL_SCOPE.nutrition,
+  food_get: AGENT_TOOL_SCOPE.nutrition,
+  barcode_lookup: AGENT_TOOL_SCOPE.nutrition,
+  get_day_log: AGENT_TOOL_SCOPE.nutrition,
+  propose_meal: AGENT_TOOL_SCOPE.nutrition,
+  get_exercise_history: AGENT_TOOL_SCOPE.hevy,
+  get_routine: AGENT_TOOL_SCOPE.hevy,
+};
+
+// cada clase de run (plan §9): modelo y esfuerzo, tope del segmento, caducidad en cola y sus tools antes de la puerta.
+// weekly es andamio hasta los bundles de j4 (get_metrics_bundle, submit_evaluation, propose_targets y
+// propose_routine_change llegan con ellos)
+export const AGENT_KIND = {
+  ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
+  meal: {
+    model: 'sonnet',
+    effort: 'low',
+    timeoutMs: 5 * 60_000,
+    ttlMs: 6 * 60 * 60_000,
+    tools: [
+      AGENT_TOOL.getContext,
+      AGENT_TOOL.getMealInput,
+      AGENT_TOOL.getMealContext,
+      AGENT_TOOL.getMealPhoto,
+      AGENT_TOOL.foodSearch,
+      AGENT_TOOL.foodGet,
+      AGENT_TOOL.barcodeLookup,
+      AGENT_TOOL.getDayLog,
+      AGENT_TOOL.proposeMeal,
+    ],
+  },
+  weekly: {
+    model: 'opus',
+    effort: 'high',
+    timeoutMs: 20 * 60_000,
+    ttlMs: 48 * 60 * 60_000,
+    tools: [AGENT_TOOL.getContext, AGENT_TOOL.getDayLog, AGENT_TOOL.getExerciseHistory, AGENT_TOOL.getRoutine],
+  },
+} as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; tools: readonly AgentToolName[] }>;
+// orden en que una máquina reclama la cola del titular (choose)
+export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
+
+// cupos por titular: estimaciones de comida en 24 h y pings por hora
+export const MEAL_ESTIMATE_DAILY_QUOTA = 30;
+export const MEAL_ESTIMATE_QUOTA_WINDOW_MS = 24 * 60 * 60_000;
+export const PING_LIMIT = { max: 5, windowMs: 60 * 60_000 } as const;
+
+// lo que entra por una tool como texto que no es de jevi (nombres de off, títulos de hevy, la respuesta del agente):
+// recortado y sin caracteres de control
+export const AGENT_TEXT_MAX = { name: 120, reply: 1_000 } as const;
+export const FOOD_SEARCH_AGENT_LIMIT = 15;
+export const AGENT_RECENT_ITEMS = 20;
+export const HEVY_HISTORY = { sessions: 5, maxSessions: 10, scanWorkouts: 200 } as const;
+
+// cordura de una propuesta: gramos frente a la ración de referencia (o un tope sin ella), anchura del rango y energía
+// de la comida entera. son avisos, no rechazos: el agente puede corregir y volver a proponer
+export const PROPOSAL_SANITY = { maxPortionMultiple: 5, minPortionMultiple: 0.05, noPortionMaxG: 1_000, wideRangeRatio: 3, mealKcalWarn: 2_500 } as const;

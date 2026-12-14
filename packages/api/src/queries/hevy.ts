@@ -337,6 +337,14 @@ export const listHevyWorkouts = (userId: number, limit: number) =>
     .limit(limit)
     .all();
 
+export const listHevyRoutines = (userId: number) =>
+  getDb()
+    .select({ id: hevyRoutine.id, title: hevyRoutine.title, payloadJson: hevyRoutine.payloadJson })
+    .from(hevyRoutine)
+    .where(eq(hevyRoutine.userId, userId))
+    .orderBy(hevyRoutine.title)
+    .all();
+
 // toda fila sacada de hevy del titular, conexión y tokens incluidos, y su apunte en el ledger de borrados (de
 // momento solo registro: nada lo re-aplica aún tras restaurar un backup, eso llega en J7a). devuelve las filas borradas
 export const purgeHevyData = (userId: number): number =>

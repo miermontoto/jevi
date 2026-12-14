@@ -11,11 +11,14 @@ import {
   HEVY_CONNECTION_STATUSES,
   ITEM_SOURCES,
   LOCALES,
+  MEAL_ESTIMATE_STATUSES,
+  MEAL_INPUT_KINDS,
   MEAL_ITEM_BASES,
   MEAL_SLOTS,
   MEAL_STATUSES,
   UNITS,
   WEIGHT_SOURCES,
+  type MealProposal,
   type Nutrients,
 } from '@jevi/contracts';
 import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
@@ -335,9 +338,80 @@ export const offSeen = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.ean] })],
 );
 
+// ---------- agentes ----------
+// una comida que el titular pidió estimar a su agente (texto, dictado o foto). la propuesta del agente vive aquí y no
+// cuenta hasta que el titular la confirma: entonces se registra como cualquier comida (meal_id) y el día la suma
+export const mealEstimate = sqliteTable(
+  'meal_estimate',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    localDate: text('local_date').notNull(),
+    slot: text('slot', { enum: MEAL_SLOTS }).notNull(),
+    input: text('input', { enum: MEAL_INPUT_KINDS }).notNull(),
+    // lo que escribió o dictó el titular, recortado y sin caracteres de control
+    inputText: text('input_text'),
+    status: text('status', { enum: MEAL_ESTIMATE_STATUSES }).notNull().default('estimating'),
+    // el run del agente (rh_run.id: la fk llega con las tablas del kit)
+    runId: integer('run_id'),
+    // ya se re-encoló una vez por acabar sin propuesta
+    requeued: integer('requeued', { mode: 'boolean' }).notNull().default(false),
+    proposal: text('proposal', { mode: 'json' }).$type<MealProposal>(),
+    aiModel: text('ai_model'),
+    aiProvider: text('ai_provider'),
+    // la comida que salió al confirmar
+    mealId: integer('meal_id').references(() => meal.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_meal_estimate_user_date').on(t.userId, t.localDate), index('idx_meal_estimate_user_run').on(t.userId, t.runId)],
+);
+
+// alimentos que un run vio por sus tools (búsqueda, ficha, código de barras, contexto): propose_meal solo acepta
+// estos. persistido, no en memoria del host: sobrevive a un reinicio con el run en vuelo
+export const agentFoodRef = sqliteTable(
+  'agent_food_ref',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runId: integer('run_id').notNull(),
+    foodRef: text('food_ref').notNull(),
+    seenAt: integer('seen_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.runId, t.foodRef] })],
+);
+
+// texto plano que un agente deja al titular con la tool reply (el ping del asistente de vinculación)
+export const agentReply = sqliteTable(
+  'agent_reply',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runId: integer('run_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_agent_reply_user_run').on(t.userId, t.runId)],
+);
+
+// aviso de cada máquina vinculada (rh_runner.id), visible con su revocación hasta que el titular lo descarta
+export const runnerNotice = sqliteTable(
+  'runner_notice',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runnerId: integer('runner_id').notNull(),
+    label: text('label'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    dismissedAt: integer('dismissed_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;
 export type UserFoodRow = typeof userFood.$inferSelect;
 export type MealItemRow = typeof mealItem.$inferSelect;
 export type OffProductRow = typeof offProduct.$inferSelect;
+export type MealEstimateRow = typeof mealEstimate.$inferSelect;
+export type RunnerNoticeRow = typeof runnerNotice.$inferSelect;

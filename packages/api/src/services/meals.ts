@@ -15,13 +15,20 @@ import {
   type MealCreateRequest,
   type MealItemView,
 } from '@jevi/contracts';
-import { createMeal, getDayCompleteness, listDayMeals, type NewMealItem } from '../queries/meals.js';
+import { createMeal, getDayCompleteness, listDayMeals, type NewMeal, type NewMealItem } from '../queries/meals.js';
 import { getFood } from './foods.js';
 import type { MealItemRow } from '../db/schema.js';
 
-export type LogMealResult = { id: number } | { error: 'unknown_food' | 'too_much_energy' };
+export type MealLogError = 'unknown_food' | 'too_much_energy';
+export type LogMealResult = { id: number } | { error: MealLogError };
+export interface MealLogContext {
+  locale: Locale;
+  timeZone: string;
+  now: number;
+}
 
-export function logMeal(userId: number, request: MealCreateRequest, { locale, timeZone, now }: { locale: Locale; timeZone: string; now: number }): LogMealResult {
+/** las líneas resueltas a sus fichas (lo que se guardará), o por qué no se puede registrar */
+export function resolveMeal(userId: number, request: MealCreateRequest, { locale, timeZone, now }: MealLogContext): { meal: NewMeal; items: NewMealItem[] } | { error: MealLogError } {
   const items = request.items.map((input): NewMealItem | null => {
     if (!('ref' in input)) return { foodRef: null, source: MANUAL_SOURCE, name: input.name, brand: null, grams: null, basis: 'manual', nutrients: input.nutrients };
     const food = getFood(userId, input.ref, locale);
@@ -31,7 +38,12 @@ export function logMeal(userId: number, request: MealCreateRequest, { locale, ti
   const resolved = items as NewMealItem[];
   if (resolved.some((item) => item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
   const eatenAt = request.localDate === localDate(now, timeZone) ? new Date(now) : null;
-  return { id: createMeal(userId, { localDate: request.localDate, slot: request.slot, eatenAt }, resolved) };
+  return { meal: { localDate: request.localDate, slot: request.slot, eatenAt }, items: resolved };
+}
+
+export function logMeal(userId: number, request: MealCreateRequest, context: MealLogContext): LogMealResult {
+  const resolved = resolveMeal(userId, request, context);
+  return 'error' in resolved ? resolved : { id: createMeal(userId, resolved.meal, resolved.items) };
 }
 
 export const mealItemView = (item: MealItemRow): MealItemView => ({

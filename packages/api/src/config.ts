@@ -1,12 +1,23 @@
 // configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
 // (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
 // process.env suelto.
-import { BACKUP, FOODS_DB_DEFAULT_PATH, HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+import {
+  BACKUP,
+  FOODS_DB_DEFAULT_PATH,
+  HEVY_AI_APPROVAL_DEFAULT,
+  HEVY_AI_APPROVALS,
+  HEVY_CALLBACK_PATH,
+  OIDC_CALLBACK_PATH,
+  OIDC_ISSUER_DEFAULT,
+  type HevyAiApproval,
+} from './constants.js';
 
 // bytes de una clave aes-256-gcm de la secret box
 const SECRET_BOX_KEY_BYTES = 32;
 const KID_SEPARATOR = ':';
 const LIST_SEPARATOR = ',';
+const FLAG_ON = '1';
+const PRODUCTION = 'production';
 
 // el valor sin espacios a los lados; undefined si falta o queda vacío
 const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
@@ -92,5 +103,18 @@ export const config = {
     const currentKid = text('SECRET_BOX_CURRENT_KID') ?? '';
     if (!(currentKid in keys)) throw new Error(`SECRET_BOX_CURRENT_KID inválido: "${currentKid}" no está en SECRET_BOX_KEYS`);
     return { keys, currentKid };
+  },
+  /** puerta de ia de hevy (HEVY_AI_APPROVAL); un valor desconocido cuenta como none: falla cerrada */
+  get hevyAiApproval(): HevyAiApproval {
+    const value = text('HEVY_AI_APPROVAL');
+    return HEVY_AI_APPROVALS.find((approval) => approval === value) ?? HEVY_AI_APPROVAL_DEFAULT;
+  },
+  /** cuentas del responsable (HEVY_AI_OWNER_SUBS, subs de mier id separados por comas): bajo none, las únicas cuyos datos de hevy llegan a un agente */
+  get hevyAiOwnerSubs(): ReadonlySet<string> {
+    return new Set((text('HEVY_AI_OWNER_SUBS') ?? '').split(LIST_SEPARATOR).map((sub) => sub.trim()).filter(Boolean));
+  },
+  /** solo en desarrollo (AGENT_FAKE_HOST=1, nunca con NODE_ENV=production): el host de runners falso en memoria */
+  get agentFakeHost(): boolean {
+    return text('AGENT_FAKE_HOST') === FLAG_ON && process.env.NODE_ENV !== PRODUCTION;
   },
 };
