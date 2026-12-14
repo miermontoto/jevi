@@ -7,15 +7,16 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, isNotNull } from 'drizzle-orm';
 import { RUN_STATUS } from '@platform/runner-host';
 import { OAUTH_PATH, WELL_KNOWN_PATH } from '@platform/oauth-as';
 import { AGENT_RUN_EVENT_KIND, V0_FEATURE, V0_OPTIONAL_ENDPOINT, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
-import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD, RUNNER_PAGES } from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD, RUNNER_PAGE_PARAM, RUNNER_PAGES } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, authSession, consents, mealPhoto, offSeen, rhEvent, rhRun, weightEntry } from '../db/schema.js';
+import { agentFoodRef, authSession, consents, mealEstimate, mealPhoto, oauthAccessToken, offSeen, rhEvent, rhRun, weightEntry } from '../db/schema.js';
+import { listRunnerNotices } from '../queries/agent.js';
 import { mealPhotos } from '../services/agent/photos.js';
 import { cancelUnconsentedRuns } from '../services/agent/revoke.js';
 import { runnerHost } from '../services/agent/runner.js';
@@ -23,9 +24,22 @@ import { disconnectHevy } from '../services/hevy/connect.js';
 import { connectHevyRow, grantAiConsent, PHOTO } from '../testing/agent-env.js';
 import { testUser } from '../testing/hevy-env.js';
 import { nutritionTestEnv, offProduct, TEST_ORIGIN } from '../testing/nutrition-env.js';
-import { mcpRpc, pairDaemon, type TestDaemon } from '../testing/runner-daemon.js';
+import { authorizeClient, mcpRpc, pairDaemon, SUBSCRIPTION, type TestDaemon } from '../testing/runner-daemon.js';
 import { MCP_INTERNAL_ERROR } from '../mcp/errors.js';
-import { AGENT_BARCODE_LIMIT, AGENT_DISCOVERY_FEATURES, AGENT_KIND, AGENT_MCP, AGENT_RUNNER_WELL_KNOWN_PATH, AGENT_TOOL, SESSION_COOKIE } from '../constants.js';
+import {
+  AGENT_BARCODE_LIMIT,
+  AGENT_DISCOVERY_FEATURES,
+  AGENT_KIND,
+  AGENT_MCP,
+  AGENT_RUN_TOKEN_TTL_MS,
+  AGENT_RUNNER_WELL_KNOWN_PATH,
+  AGENT_SEGMENT_GRACE_MS,
+  AGENT_TOOL,
+  CLIENT_IP_HEADER,
+  MEAL_PHOTO,
+  RUNNER_OAUTH,
+  SESSION_COOKIE,
+} from '../constants.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-runner-');
 after(() => {
@@ -107,7 +121,7 @@ test('vincular: sin sesión o con una de solo lectura, el consent no tiene titul
   const start = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.authorize}?${query}`);
   const page = new URL(start.headers.get('location') ?? '', TEST_ORIGIN);
   assert.equal(page.pathname, RUNNER_PAGES.consent);
-  const detailPath = `${TEST_ORIGIN}${OAUTH_PATH.request.replace(':id', page.searchParams.get('request') ?? '')}`;
+  const detailPath = `${TEST_ORIGIN}${OAUTH_PATH.request.replace(':id', page.searchParams.get(RUNNER_PAGE_PARAM.request) ?? '')}`;
   const anonymous = (await (await app.request(detailPath)).json()) as { user: unknown; client: { name: string; registeredAt: number }; csrf: unknown };
   assert.deepEqual([anonymous.user, anonymous.csrf, anonymous.client.name], [null, null, 'duckhunt-runner']);
   assert.ok(anonymous.client.registeredAt > 0, 'la edad del registro dcr viaja para la pantalla');
@@ -290,4 +304,125 @@ test('una máquina sin adjuntos (anterior a 0.57) sale como «actualiza» y no r
   assert.equal((await daemon.claim()).run, null);
   const view = (await (await app.request('/api/agent', { headers: cookie(user.token) })).json()) as { machines: { missingFeatures: string[] }[] };
   assert.deepEqual(view.machines[0]?.missingFeatures, [V0_FEATURE.attachments]);
+});
+
+test('un consent nuevo para un cliente ya vinculado lo desvincula: la cadena vieja muere y el claim nuevo nace pending, con su aviso', async () => {
+  const user = await agentUser('runner-reconsent');
+  const first = user.daemon.machine;
+  assert.deepEqual(
+    listRunnerNotices(user.userId).map((notice) => notice.runnerId),
+    [first.id],
+  );
+  // el client_id es público: otro empieza el authorize con el suyo y su propio pkce, y el titular aprueba
+  const again = await pairDaemon(user.userId, SUBSCRIPTION, await authorizeClient(user.userId, user.daemon.clientId));
+  assert.notEqual(again.machine.id, first.id);
+  assert.equal(again.machine.confirmedAt, null, '«es mi ordenador» otra vez');
+  assert.equal((await again.claim()).state, V0_RUNNER_STATE.paused);
+  assert.deepEqual(
+    listRunnerNotices(user.userId).map((notice) => notice.runnerId),
+    [again.machine.id],
+  );
+  await assert.rejects(user.daemon.claim(), 'el bearer de la cadena vieja ya no vale');
+});
+
+test('/oauth/*: su propio tope de cuerpo (413) y /oauth/token con cupo por ip (429)', async () => {
+  const big = 'x'.repeat(RUNNER_OAUTH.bodyBytes);
+  const form = { 'content-type': 'application/x-www-form-urlencoded' };
+  const register = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.register}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_name: big, redirect_uris: ['http://127.0.0.1:43123/callback'] }),
+  });
+  assert.equal(register.status, 413);
+  assert.equal((await app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: form, body: `grant_type=refresh_token&refresh_token=${big}` })).status, 413);
+
+  const attempt = (ip: string) =>
+    app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: { ...form, [CLIENT_IP_HEADER]: ip }, body: 'grant_type=refresh_token&refresh_token=nope&client_id=nope' });
+  for (let i = 0; i < RUNNER_OAUTH.tokenLimit.max; i++) assert.notEqual((await attempt('203.0.113.7')).status, 429, `intento ${i + 1}`);
+  assert.equal((await attempt('203.0.113.7')).status, 429);
+  assert.notEqual((await attempt('203.0.113.8')).status, 429, 'otra ip, otro cupo');
+});
+
+test('la foto mira consentimiento, runner y cupo antes de leer el cuerpo, y las subidas tienen tope por titular', async () => {
+  const oversized = new Uint8Array(MEAL_PHOTO.bodyBytes + 1);
+  const lone = testUser('runner-photo-gate');
+  assert.equal((await uploadPhoto(lone.token, oversized)).status, 403, 'sin ia, antes que el 413');
+  grantAiConsent(lone.userId);
+  assert.equal((await uploadPhoto(lone.token, oversized)).status, 409, 'sin runner, antes que el 413');
+
+  const user = await agentUser('runner-photo-limit');
+  const broken = new Uint8Array(Buffer.from('hola'));
+  for (let i = 0; i < MEAL_PHOTO.uploadLimit.max; i++) assert.equal((await uploadPhoto(user.token, broken)).status, 415);
+  assert.equal((await uploadPhoto(user.token)).status, 429, 'las rechazadas también cuentan');
+});
+
+test('una retirada mientras se guarda la foto: ni run ni estimación', async () => {
+  const user = await agentUser('runner-photo-withdraw');
+  const store = mealPhotos();
+  const save = store.save.bind(store);
+  store.save = async (...args) => {
+    await save(...args);
+    assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
+  };
+  try {
+    assert.equal((await uploadPhoto(user.token)).status, 403);
+  } finally {
+    Reflect.deleteProperty(store, 'save');
+  }
+  assert.deepEqual(runnerHost.runs.list(user.userId), []);
+  assert.equal(getDb().select({ n: count() }).from(mealEstimate).where(eq(mealEstimate.userId, user.userId)).get()?.n, 0);
+});
+
+test('el token per-run vive lo que el segmento más largo con su margen, y pasado el tope del segmento el adjunto no baja', async () => {
+  const user = await agentUser('runner-run-token');
+  assert.equal((await uploadPhoto(user.token)).status, 202);
+  const before = Date.now();
+  const { run } = await claimRun(user.daemon);
+  const issued = getDb()
+    .select({ expiresAt: oauthAccessToken.expiresAt })
+    .from(oauthAccessToken)
+    .where(and(eq(oauthAccessToken.userId, user.userId), isNotNull(oauthAccessToken.runId)))
+    .get();
+  assert.ok(issued && issued.expiresAt.getTime() >= before + AGENT_RUN_TOKEN_TTL_MS && issued.expiresAt.getTime() <= Date.now() + AGENT_RUN_TOKEN_TTL_MS);
+  assert.ok(await user.daemon.attachment(run.id, 1));
+  getDb()
+    .update(rhRun)
+    .set({ claimedAt: new Date(Date.now() - AGENT_KIND.meal.timeoutMs - AGENT_SEGMENT_GRACE_MS - 1) })
+    .where(eq(rhRun.publicId, run.id))
+    .run();
+  assert.equal(await user.daemon.attachment(run.id, 1), null);
+});
+
+test('el detalle de un consent pendiente no deja su id en el access log, y la pantalla lo recibe con nombre de secreto', async () => {
+  const reg = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.register}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_name: 'duckhunt-runner', redirect_uris: ['http://127.0.0.1:43123/callback'] }),
+  });
+  const { client_id } = (await reg.json()) as { client_id: string };
+  const query = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: 'http://127.0.0.1:43123/callback',
+    code_challenge: 'a'.repeat(43),
+    code_challenge_method: 'S256',
+    resource: `${TEST_ORIGIN}/api/runner`,
+  });
+  const page = new URL((await app.request(`${TEST_ORIGIN}${OAUTH_PATH.authorize}?${query}`)).headers.get('location') ?? '', TEST_ORIGIN);
+  const id = page.searchParams.get(RUNNER_PAGE_PARAM.request) ?? '';
+  assert.ok(id);
+  const written: string[] = [];
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: never[]) => {
+    written.push(String(chunk));
+    return write(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  try {
+    assert.equal((await app.request(`${TEST_ORIGIN}${OAUTH_PATH.request.replace(':id', id)}`)).status, 200);
+    await app.request(`${TEST_ORIGIN}${AGENT_RUNNER_WELL_KNOWN_PATH}`);
+  } finally {
+    process.stdout.write = write;
+  }
+  assert.ok(written.some((line) => line.includes(AGENT_RUNNER_WELL_KNOWN_PATH)), 'el access log está activo');
+  assert.ok(!written.some((line) => line.includes(id)));
 });

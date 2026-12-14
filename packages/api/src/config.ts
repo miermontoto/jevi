@@ -20,6 +20,8 @@ const LIST_SEPARATOR = ',';
 const FLAG_ON = '1';
 // los entornos donde el host de runners falso puede existir: fuera de ellos, pedirlo es un error de despliegue
 const FAKE_HOST_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
+// en producción el emisor oauth, los recursos y /mcp salen de PUBLIC_BASE_URL, nunca de la cabecera Host
+const PRODUCTION_ENV = 'production';
 
 // el valor sin espacios a los lados; undefined si falta o queda vacío
 const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
@@ -69,9 +71,11 @@ export const config = {
   get foodsDbPath(): string {
     return text('FOODS_DB_PATH') ?? FOODS_DB_DEFAULT_PATH;
   },
-  /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar */
+  /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar (en producción, lanza) */
   get publicOrigin(): string | null {
-    return baseUrl('PUBLIC_BASE_URL') ?? null;
+    const origin = baseUrl('PUBLIC_BASE_URL') ?? null;
+    if (!origin && process.env.NODE_ENV === PRODUCTION_ENV) throw new Error('PUBLIC_BASE_URL es obligatorio con NODE_ENV production');
+    return origin;
   },
   /** cliente oidc de mier id; null sin client id, secret o redirect (explícito o derivado de PUBLIC_BASE_URL) */
   get oidc(): OidcConfig | null {

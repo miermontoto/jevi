@@ -66,12 +66,16 @@ export async function approveAuthorize(sessionToken: string, authorizeUrl: strin
   return ((await decided.json()) as { redirectTo: string }).redirectTo;
 }
 
-/** el baile de vincular como duckhunt-runner contra `origin` (el de la app en proceso, o uno servido en loopback): dcr,
- *  authorize, consent del titular y el code por el bearer y el refresh token */
-export async function pairCredential(userId: number, origin = TEST_ORIGIN): Promise<{ clientId: string; bearer: string; refreshToken: string }> {
-  const at = (path: string, init?: RequestInit) => Promise.resolve(app.request(`${origin}${path}`, init));
-  const reg = await at(OAUTH_PATH.register, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ client_name: 'duckhunt-runner (test)', redirect_uris: [LOOPBACK] }) });
-  const clientId = ((await reg.json()) as { client_id: string }).client_id;
+/** una credencial de daemon: su cliente dcr, el bearer de acceso y el refresh token */
+export interface TestCredential {
+  clientId: string;
+  bearer: string;
+  refreshToken: string;
+}
+
+/** authorize, consent del titular y el code por tokens para un cliente dcr ya registrado (el suyo, u otro que conoce
+ *  su client_id, que es público) */
+export async function authorizeClient(userId: number, clientId: string, origin = TEST_ORIGIN): Promise<TestCredential> {
   const verifier = randomBytes(PKCE_BYTES).toString('base64url');
   const resource = `${origin}${RUNNER_HOST_MOUNT}`;
   const query = new URLSearchParams({
@@ -85,17 +89,25 @@ export async function pairCredential(userId: number, origin = TEST_ORIGIN): Prom
   });
   const back = new URL(await approveAuthorize(createSession(userId).token, `${origin}${OAUTH_PATH.authorize}?${query}`));
   const form = new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: verifier, redirect_uri: LOOPBACK, client_id: clientId, resource });
-  const token = await at(OAUTH_PATH.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+  const token = await app.request(`${origin}${OAUTH_PATH.token}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
   assert.equal(token.status, HTTP_OK, await token.clone().text());
   const body = (await token.json()) as { access_token: string; refresh_token: string };
   return { clientId, bearer: body.access_token, refreshToken: body.refresh_token };
 }
 
+/** el baile de vincular como duckhunt-runner contra `origin` (el de la app en proceso, o uno servido en loopback): dcr
+ *  y authorizeClient */
+export async function pairCredential(userId: number, origin = TEST_ORIGIN): Promise<TestCredential> {
+  const reg = await app.request(`${origin}${OAUTH_PATH.register}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ client_name: 'duckhunt-runner (test)', redirect_uris: [LOOPBACK] }) });
+  return authorizeClient(userId, ((await reg.json()) as { client_id: string }).client_id, origin);
+}
+
 export type TestDaemon = Awaited<ReturnType<typeof pairDaemon>>;
 
-/** un daemon vinculado de `userId`; su primer claim (con `announce`) crea la fila de la máquina, pending */
-export async function pairDaemon(userId: number, announce: TestAnnounce = SUBSCRIPTION) {
-  const { clientId, bearer } = await pairCredential(userId);
+/** un daemon vinculado de `userId` (con `credential`, o uno nuevo); su primer claim (con `announce`) crea la fila de la
+ *  máquina, pending */
+export async function pairDaemon(userId: number, announce: TestAnnounce = SUBSCRIPTION, credential?: TestCredential) {
+  const { clientId, bearer } = credential ?? (await pairCredential(userId));
   let last = announce;
   const wire = (path: string, body?: unknown) =>
     request(path, {

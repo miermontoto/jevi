@@ -124,3 +124,19 @@ test('AGENT_FAKE_HOST solo con NODE_ENV development o test: en otro entorno lanz
     Object.entries({ AGENT_FAKE_HOST: saved.flag, NODE_ENV: saved.env }).forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value)));
   }
 });
+
+test('producción sin PUBLIC_BASE_URL no arranca: leerlo lanza (index.ts lo lee al arrancar), y fuera de producción es opcional', () => {
+  const saved = { PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL, NODE_ENV: process.env.NODE_ENV };
+  try {
+    delete process.env.PUBLIC_BASE_URL;
+    process.env.NODE_ENV = 'production';
+    assert.throws(() => config.publicOrigin, /PUBLIC_BASE_URL es obligatorio/);
+    process.env.PUBLIC_BASE_URL = 'https://jevi.example/';
+    assert.equal(config.publicOrigin, 'https://jevi.example');
+    delete process.env.PUBLIC_BASE_URL;
+    process.env.NODE_ENV = 'development';
+    assert.equal(config.publicOrigin, null);
+  } finally {
+    Object.entries(saved).forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value)));
+  }
+});

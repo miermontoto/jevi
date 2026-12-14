@@ -16,8 +16,10 @@ loadAppEnv(import.meta.url);
 // export otlp solo con OTEL_EXPORTER_OTLP_ENDPOINT
 initTelemetry({ service: APP_NAME, version: VERSION });
 
-// lanza antes de abrir nada si AGENT_FAKE_HOST se pide fuera de development o test
+// lanza antes de abrir nada si AGENT_FAKE_HOST se pide fuera de development o test, o si producción no tiene
+// PUBLIC_BASE_URL
 const fakeHost = config.agentFakeHost;
+void config.publicOrigin;
 getDb();
 const stopJobs = [every('sweep sessions', SESSION_SWEEP_INTERVAL_MS, cleanupExpiredSessions), startHevyJobs(), startOffJobs(), startBackupJob(), startAgentJobs()];
 // el host de runners es el de verdad (app.ts); en desarrollo, con AGENT_FAKE_HOST, el falso en memoria

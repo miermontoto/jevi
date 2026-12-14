@@ -3,7 +3,7 @@
 // registrado, y se apunta la purga (solo recuentos); una sync en vuelo ya no escribe (el enlace no existe). el de ia
 // purga lo que los agentes dejaron (estimaciones con su foto, alimentos vistos, respuestas y los runs con su feed). los
 // dos cancelan antes los runs vivos del titular, y con ellos sus tokens per-run (la purga borra sus filas), y después
-// borran del almacén los blobs de foto que ya no cita nadie
+// borran del almacén los blobs de sus fotos que ya no cita nadie (el resto del almacén es del barrido)
 import { AI_PROCESSING_CONSENT, HEALTH_DATA_CONSENT, type ConsentKind } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { purgeAiData } from '../queries/agent.js';
@@ -11,6 +11,7 @@ import { recordAudit } from '../queries/audit.js';
 import { withdrawConsent } from '../queries/consents.js';
 import { purgeHealthData } from '../queries/health.js';
 import { getHevyConnection, purgeHevyData } from '../queries/hevy.js';
+import { listMealPhotoShas } from '../queries/meal-photos.js';
 import { mealPhotos } from './agent/photos.js';
 import { cancelAgentRuns } from './agent/revoke.js';
 
@@ -19,6 +20,8 @@ export async function withdrawUserConsent(userId: number, kind: ConsentKind): Pr
   const health = kind === HEALTH_DATA_CONSENT;
   const ai = kind === AI_PROCESSING_CONSENT;
   const connected = health && getHevyConnection(userId) !== null;
+  // los blobs de sus fotos, antes de que la purga borre las filas que los citan
+  const shas = health || ai ? listMealPhotoShas(userId) : [];
   if (health || ai) cancelAgentRuns(userId);
   const withdrawn = getDb().transaction(() => {
     const closed = withdrawConsent(userId, kind) > 0;
@@ -28,6 +31,6 @@ export async function withdrawUserConsent(userId: number, kind: ConsentKind): Pr
     return closed;
   });
   if (connected) recordAudit(userId, 'hevy.disconnect');
-  if (health || ai) await mealPhotos().purge(userId);
+  if (shas.length) await mealPhotos().forget(shas);
   return withdrawn;
 }

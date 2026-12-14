@@ -1,9 +1,11 @@
 // composición de la api de jevi sobre el hono base de @platform/core-api. privada: todo /api pasa por el gate de
 // sesión salvo lo pre-auth (sondas, login, máquinas con su propia auth); los runners (oauth-as, el cable v0, su
 // discovery y /mcp) traen su propia auth; la spa es pública y se monta la última
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
-import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
+import { createPlatformApp, DEFAULT_QUIET_PATHS, mountSpa, sessionGate } from '@platform/core-api';
+import { OAUTH_PATH } from '@platform/oauth-as';
 import { RUNNER_HOST_MOUNT } from '@platform/runner-host';
 import account from './routes/account.js';
 import agent from './routes/agent.js';
@@ -20,11 +22,20 @@ import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrit
 import { installAgentHost } from './services/agent/host.js';
 import { runnerHost } from './services/agent/runner.js';
 import { validateSession, type Session } from './services/auth.js';
-import { API_ERRORS, HEVY_WEBHOOK_PATH, HTTP_STATUS, MEAL_PHOTO, SESSION_COOKIE, VERSION } from './constants.js';
+import { WindowLimiter } from './rate-limit.js';
+import { API_ERRORS, CLIENT_IP_HEADER, HEVY_WEBHOOK_PATH, HTTP_STATUS, MEAL_PHOTO, RUNNER_OAUTH, SESSION_COOKIE, VERSION } from './constants.js';
 import type { AppEnv } from './app-env.js';
+
+// el detalle de un consent pendiente lleva su id en el path y core-api solo tapa los parámetros con nombre de secreto:
+// esa ruta va sin span ni access log
+const CONSENT_REQUEST_PREFIX = OAUTH_PATH.request.slice(0, OAUTH_PATH.request.indexOf(':'));
+// los rechazos de delante de oauth-as, con sus códigos (rfc 6749)
+const OAUTH_REFUSAL = { tooLarge: 'invalid_request', busy: 'temporarily_unavailable' } as const;
+const tokenLimiter = new WindowLimiter(RUNNER_OAUTH.tokenLimit.max, RUNNER_OAUTH.tokenLimit.windowMs);
 
 // errores y trazas del cliente con el titular de la cookie de sesión
 const app = createPlatformApp<AppEnv>({
+  quietPaths: new RegExp(`${DEFAULT_QUIET_PATHS.source}|^${CONSENT_REQUEST_PREFIX}`),
   clientTelemetry: {
     identify: (c) => {
       const token = getCookie(c, SESSION_COOKIE);
@@ -41,6 +52,12 @@ installAgentHost(runnerHost);
 // el csp va en el html (kit.csp); aquí lo que un meta no puede: frame-ancestors vía x-frame-options, hsts, nosniff…
 app.use('*', secureHeaders({ xFrameOptions: 'DENY' }));
 app.use('/api/*', rejectDuplicateSessionCookie, requireSameOriginWrites);
+// oauth-as va en la raíz, sin sesión: su tope de cuerpo (el de /api no lo cubre) y el del token por ip
+app.use('/oauth/*', bodyLimit({ maxSize: RUNNER_OAUTH.bodyBytes, onError: (c) => c.json({ error: OAUTH_REFUSAL.tooLarge }, HTTP_STATUS.payloadTooLarge) }));
+app.post(OAUTH_PATH.token, async (c, next) => {
+  if (!tokenLimiter.take(c.req.header(CLIENT_IP_HEADER) ?? '')) return c.json({ error: OAUTH_REFUSAL.busy }, HTTP_STATUS.tooManyRequests);
+  await next();
+});
 app.use(
   '/api/*',
   sessionGate<AppEnv, Session>({

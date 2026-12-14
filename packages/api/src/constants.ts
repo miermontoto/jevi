@@ -220,10 +220,12 @@ export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURE
 export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', audience: 'mcp', scope: 'run' } as const;
 // tope del cuerpo de /mcp y de llamadas por titular (un mensaje json-rpc por POST: cuenta mensajes, no peticiones)
 export const AGENT_MCP_LIMITS = { bodyBytes: 256 * 1024, rate: { max: 120, windowMs: 60_000 } } as const;
-// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize) y registros dcr por ip y hora
-export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20 } as const;
+// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize), registros dcr por ip y hora, y
+// lo que app.ts le pone delante (va en la raíz: el tope de 1 MiB de /api no lo cubre): su tope de cuerpo (el dcr
+// válido más grande ronda 21 KiB) y el de /oauth/token por ip (cada daemon refresca su acceso)
+export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20, bodyBytes: 32 * 1024, tokenLimit: { max: 120, windowMs: 60 * 60_000 } } as const;
+export const CLIENT_IP_HEADER = 'x-real-ip';
 export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
-// la pantalla de consent de la spa (con el detalle del cliente dcr) y la del código out-of-band
 // barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
 export const AGENT_SWEEP_INTERVAL_MS = 60_000;
 export const AGENT_RUN_RETENTION_MS = 90 * 24 * 60 * 60_000;
@@ -243,8 +245,15 @@ export const AGENT_ERROR_STATUS = {
   photo_invalid: HTTP_STATUS.unprocessable,
 } as const satisfies Record<AgentError, number>;
 // la foto de una comida (@platform/media): tope por lado (la web manda MEAL_PHOTO_CLIENT_PX), el cuerpo multipart que
-// acepta su ruta (la foto y sus campos) y cuánto vive tras cerrar su estimación (plan §12)
-export const MEAL_PHOTO = { maxPx: 4096, bodyBytes: MEAL_PHOTO_MAX_BYTES + 64 * 1024, retentionMs: 30 * 24 * 60 * 60_000, path: '/api/meal-estimates/photo' } as const;
+// acepta su ruta (la foto y sus campos), cuánto vive tras cerrar su estimación (plan §12) y las subidas por titular
+// (rechazadas incluidas: el cupo diario solo cuenta las aceptadas)
+export const MEAL_PHOTO = {
+  maxPx: 4096,
+  bodyBytes: MEAL_PHOTO_MAX_BYTES + 64 * 1024,
+  retentionMs: 30 * 24 * 60 * 60_000,
+  path: '/api/meal-estimates/photo',
+  uploadLimit: { max: 10, windowMs: 10 * 60_000 },
+} as const;
 // por qué cierra en failed un run cuyo turno acabó sin su artefacto (tras re-encolarlo una vez)
 export const AGENT_RUN_ERRORS = { noProposal: 'no_proposal', noReply: 'no_reply', subjectGone: 'subject_gone' } as const;
 
@@ -318,6 +327,8 @@ export const AGENT_KIND = {
     tools: [AGENT_TOOL.getContext, AGENT_TOOL.getDayLog, AGENT_TOOL.getExerciseHistory, AGENT_TOOL.getRoutine],
   },
 } as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; tools: readonly AgentToolName[] }>;
+// el token per-run del mcp no sobrevive al segmento más largo con su margen (el del kit, 24 h, sí)
+export const AGENT_RUN_TOKEN_TTL_MS = Math.max(...Object.values(AGENT_KIND).map((kind) => kind.timeoutMs)) + AGENT_SEGMENT_GRACE_MS;
 // orden en que una máquina reclama la cola del titular (choose)
 export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
 

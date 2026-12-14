@@ -1,8 +1,9 @@
 // estimar comidas con el agente del titular (/api/meal-estimates): las del día (estimando, propuestas, caducadas),
 // pedir una por texto, dictado o foto, confirmar las líneas que se queda (se registra como cualquier comida) o
 // descartarla. todo bajo el consentimiento de salud; pedir, además, bajo el de ia y con un runner confirmado. la foto
-// llega en multipart con su propio tope de cuerpo, tras la sesión (el de 1 MiB de /api la exime)
-import { Hono, type Context } from 'hono';
+// llega en multipart con su propio tope de cuerpo, tras la sesión (el de 1 MiB de /api la exime), y antes de leerlo
+// se miran lo barato (runner, consentimiento y cupo) y el tope de subidas del titular
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import {
@@ -19,7 +20,8 @@ import {
   type MealEstimateView,
 } from '@jevi/contracts';
 import { dayLogView } from '../services/meals.js';
-import { confirmMealEstimateItems, discardMealEstimate, listDayEstimates, requestMealEstimate } from '../services/agent/meal-estimates.js';
+import { confirmMealEstimateItems, discardMealEstimate, listDayEstimates, mealEstimateAllowed, requestMealEstimate } from '../services/agent/meal-estimates.js';
+import { WindowLimiter } from '../rate-limit.js';
 import { idSchema, localDateSchema } from './nutrition-schemas.js';
 import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS, MEAL_PHOTO } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
@@ -60,6 +62,14 @@ const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HT
 const accepted = (c: Context<AppEnv>, result: MealEstimateView | { error: AgentError }) =>
   'error' in result ? c.json({ error: result.error }, AGENT_ERROR_STATUS[result.error]) : c.json<MealEstimateView>(result, HTTP_STATUS.accepted);
 const photoTooLarge = (c: Context<AppEnv>) => c.json({ error: AGENT_ERRORS.photoTooLarge }, AGENT_ERROR_STATUS.photo_too_large);
+const uploadLimiter = new WindowLimiter(MEAL_PHOTO.uploadLimit.max, MEAL_PHOTO.uploadLimit.windowMs);
+const photoGate: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const userId = c.get('user').id;
+  const allowed = mealEstimateAllowed(userId, Date.now());
+  if ('error' in allowed) return c.json({ error: allowed.error }, AGENT_ERROR_STATUS[allowed.error]);
+  if (!uploadLimiter.take(String(userId))) return c.json({ error: AGENT_ERRORS.quota }, AGENT_ERROR_STATUS.quota);
+  await next();
+};
 
 const estimates = new Hono<AppEnv>();
 estimates.use('*', requireHealthConsent);
@@ -75,7 +85,7 @@ estimates.post('/', async (c) => {
   return accepted(c, await requestMealEstimate(c.get('user').id, body.data, Date.now()));
 });
 
-estimates.post('/photo', bodyLimit({ maxSize: MEAL_PHOTO.bodyBytes, onError: photoTooLarge }), async (c) => {
+estimates.post('/photo', photoGate, bodyLimit({ maxSize: MEAL_PHOTO.bodyBytes, onError: photoTooLarge }), async (c) => {
   const form = await c.req.parseBody().catch(() => null);
   const photo = form?.[MEAL_PHOTO_FIELD];
   const { [MEAL_PHOTO_FIELD]: _, ...rest } = form ?? {};

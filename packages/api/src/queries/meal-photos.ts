@@ -22,7 +22,14 @@ export const listMealPhotos = (userId: number, estimateId: number): MealPhotoRow
     .orderBy(asc(mealPhoto.n))
     .all();
 
-export const deleteMealPhotos = (userId: number): number => getDb().delete(mealPhoto).where(eq(mealPhoto.userId, userId)).run().changes;
+// los blobs que citan las fotos del titular: la purga los lee antes de borrar sus filas
+export const listMealPhotoShas = (userId: number): string[] =>
+  getDb()
+    .selectDistinct({ sha256: mealPhoto.sha256 })
+    .from(mealPhoto)
+    .where(eq(mealPhoto.userId, userId))
+    .all()
+    .map((row) => row.sha256);
 
 // el barrido de blobs: si alguna fila, de quien sea, cita el sha (nunca devuelve filas)
 export const isMealPhotoCited = (sha256: string): boolean => getDb().select({ id: mealPhoto.id }).from(mealPhoto).where(eq(mealPhoto.sha256, sha256)).get() !== undefined;

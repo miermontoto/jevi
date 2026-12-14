@@ -1,9 +1,10 @@
 // estimar una comida con el agente del titular: la estimación y su run de clase meal nacen juntos (sin runner
 // confirmado, sin consentimiento de ia o pasado el cupo, ninguno). con foto, la foto se prepara (@platform/media) y se
-// guarda antes que el run, que exige adjuntos. la propuesta llega por propose_meal y el titular la confirma (se
-// registra como cualquier comida, con sus gramos) o la descarta (se cancela el run si sigue vivo). un run que cierra
-// sin propuesta (cancelado, fallido, caducado en cola) deja la estimación caducada: se registra a mano. el cupo cuenta
-// las pedidas en el audit (ai.estimate), que ninguna purga borra
+// guarda antes que el run, que exige adjuntos (tras la espera se mira otra vez que todo siga en pie). la propuesta
+// llega por propose_meal y el titular la confirma (se registra como cualquier comida, con sus gramos) o la descarta
+// (se cancela el run si sigue vivo). un run que cierra sin propuesta (cancelado, fallido, caducado en cola) deja la
+// estimación caducada: se registra a mano. el cupo cuenta las pedidas en el audit (ai.estimate), que ninguna purga
+// borra
 import { MEDIA_ERROR, MediaError, type MediaErrorCode, type PreparedImage } from '@platform/media';
 import { V0_FEATURE } from '@platform/runner-protocol';
 import { RUN_ACTIVE_STATUSES, RUN_STATUS } from '@platform/runner-host';
@@ -91,10 +92,16 @@ function preparedPhoto(bytes: Uint8Array | undefined): PreparedImage | null | { 
   }
 }
 
-export async function requestMealEstimate(userId: number, request: MealEstimateInput, now: number): Promise<MealEstimateView | { error: AgentError }> {
+/** agentReady y dentro del cupo: la ruta de la foto lo mira antes de leer el cuerpo, y requestMealEstimate otra vez */
+export function mealEstimateAllowed(userId: number, now: number): { host: AgentHost } | { error: AgentError } {
   const ready = agentReady(userId);
   if ('error' in ready) return ready;
-  if (countAuditSince(userId, 'ai.estimate', new Date(now - MEAL_ESTIMATE_QUOTA_WINDOW_MS)) >= MEAL_ESTIMATE_DAILY_QUOTA) return { error: AGENT_ERRORS.quota };
+  return countAuditSince(userId, 'ai.estimate', new Date(now - MEAL_ESTIMATE_QUOTA_WINDOW_MS)) >= MEAL_ESTIMATE_DAILY_QUOTA ? { error: AGENT_ERRORS.quota } : ready;
+}
+
+export async function requestMealEstimate(userId: number, request: MealEstimateInput, now: number): Promise<MealEstimateView | { error: AgentError }> {
+  const ready = mealEstimateAllowed(userId, now);
+  if ('error' in ready) return ready;
   const photo = preparedPhoto(request.photo);
   if (photo && 'error' in photo) return photo;
   // en el mismo tramo síncrono que la comprobación: dos peticiones a la vez no pasan las dos el cupo
@@ -106,7 +113,16 @@ export async function requestMealEstimate(userId: number, request: MealEstimateI
     inputText: request.text === null ? null : plainText(request.text, MEAL_INPUT_MAX_CHARS) || null,
   });
   try {
-    if (photo) await mealPhotos().save(userId, estimate.id, photo);
+    if (photo) {
+      await mealPhotos().save(userId, estimate.id, photo);
+      // la espera pudo cruzarse con una retirada (de un consentimiento o del runner) o una purga: ni run ni estimación
+      const after = agentReady(userId);
+      const lost = 'error' in after ? after : getMealEstimate(userId, estimate.id) ? null : { error: AGENT_ERRORS.closed };
+      if (lost) {
+        deleteMealEstimate(userId, estimate.id);
+        return lost;
+      }
+    }
     const run = ready.host.runs.create({
       userId,
       kind: 'meal',

@@ -110,11 +110,13 @@ export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
   },
 };
 
-// la bajada de un adjunto (el kit ya comprobó dueño, máquina y segmento): los dos consentimientos, otra vez ahora
+// la bajada de un adjunto (el kit ya comprobó dueño, máquina y segmento): los dos consentimientos, otra vez ahora, y
+// dentro del tope del segmento
 export const agentAttachments: AttachmentStore<AgentRunKind, AgentExt> = {
   open: async (run, n) => {
     const subject = photoSubject(run);
-    const file = subject !== null && photosAllowed(agentAccess(run.userId)) ? await mealPhotos().open(run.userId, subject, n) : null;
+    if (subject === null || segmentExpired(run, Date.now()) || !photosAllowed(agentAccess(run.userId))) return null;
+    const file = await mealPhotos().open(run.userId, subject, n);
     return file ? { body: file.bytes, size: file.bytes.byteLength, mimeType: file.mimeType } : null;
   },
 };
