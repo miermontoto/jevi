@@ -208,8 +208,8 @@ test('confirmar: solo de una hecha de la última semana cerrada, en la versión 
   // grasa sobre su mínimo (0,6 g/kg y el 20 % de las kcal) hasta el gasto + 300
   const macros = { proteinG: Math.round(weightKg * 1.8), fatG: Math.ceil(Math.max(weightKg * 0.6, ((tdee + 300) * 0.2) / 9)) + 5 };
   assert.equal((await send(user.token, 'PUT', '/api/metrics/targets', { kcal: tdee, ...macros })).status, 200, 'los vigentes: el gasto');
-  const proposal = (evaluationId: number, kcal: number, subject = '') => {
-    upsertWeeklyProposal(user.userId, { evaluationId, kind: 'targets', subject, payload: { kcal, ...macros, carbsG: 0, reason: 'r' }, hevyDerived: false });
+  const proposal = (evaluationId: number, kcal: number, subject = '', hevyDerived = false) => {
+    upsertWeeklyProposal(user.userId, { evaluationId, kind: 'targets', subject, payload: { kcal, ...macros, carbsG: 0, reason: 'r' }, hevyDerived });
     return listWeeklyProposals(user.userId, evaluationId).find((p) => p.subject === subject)!;
   };
   const decide = (row: { id: number; updatedAt: Date }, action = 'confirm', updatedAt = row.updatedAt.getTime()) =>
@@ -223,6 +223,8 @@ test('confirmar: solo de una hecha de la última semana cerrada, en la versión 
   const last = doneWeek(LAST_WEEK);
   const step = proposal(last, tdee + 250);
   assert.deepEqual(await (await decide(step)).json(), { error: 'targets', issues: ['kcal_step'] }, 'más de 150 kcal de los vigentes, aunque el volumen lo admita');
+  assert.equal(proposal(last, tdee, 'hevy', true).hevyDerived, true);
+  assert.equal(proposal(last, tdee, 'hevy').hevyDerived, true, 'sustituirla no le quita lo que vio de hevy');
   const near = proposal(last, tdee + 100, 'near');
   assert.equal((await decide(near, 'confirm', near.updatedAt.getTime() - 1)).status, 409, 'otra versión que la vista');
   assert.equal((await decide(near)).status, 200);
@@ -298,7 +300,7 @@ test('el lunes: desde las 06:00 de su zona, la semana anterior de quien lo pidi�
   assert.equal(scheduleWeeklyEvaluations(monday - 2 * 60 * 60_000), 0, 'a las 05:00, aún no');
   assert.equal(scheduleWeeklyEvaluations(monday + DAY_MS), 0, 'el martes, no');
   assert.equal(scheduleWeeklyEvaluations(monday), 1);
-  assert.equal(scheduleWeeklyEvaluations(monday + 30 * 60_000), 1, 'el siguiente tick devuelve la misma');
+  assert.equal(scheduleWeeklyEvaluations(monday + 30 * 60_000), 0, 'el siguiente tick no la vuelve a pedir ni a contar');
   assert.deepEqual(
     evaluations().map((row) => [row.weekStart, row.trigger]),
     [[THIS_WEEK, 'scheduled']],
@@ -309,7 +311,7 @@ test('el lunes: desde las 06:00 de su zona, la semana anterior de quien lo pidi�
   const row = evaluations()[0]!;
   host.runs.cancel(user.userId, row.runId!);
   assert.equal(getWeeklyEvaluation(user.userId, row.id)?.status, 'failed');
-  assert.equal(scheduleWeeklyEvaluations(monday + 2 * DAY_MS), 0);
+  assert.equal(scheduleWeeklyEvaluations(monday + 60 * 60_000), 0);
   assert.equal(getWeeklyEvaluation(user.userId, row.id)?.status, 'failed');
   assert.equal((await send(user.token, 'PUT', '/api/weekly/standing', { enabled: false })).status, 204);
   assert.equal((await statusOf(user.token)).standing, false);

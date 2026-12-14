@@ -217,7 +217,8 @@ export interface NewWeeklyProposal {
 }
 
 // la última sustituye a la anterior del mismo sujeto mientras siga propuesta; false si el titular ya la decidió. su
-// updatedAt crece siempre (es la versión que confirma el titular), también en dos envíos del mismo milisegundo
+// updatedAt crece siempre (es la versión que confirma el titular), también en dos envíos del mismo milisegundo, y
+// hevy_derived no se borra: lo que vio hevy una vez lo sigue debiendo a la desconexión
 export const upsertWeeklyProposal = (userId: number, proposal: NewWeeklyProposal): boolean => {
   const now = new Date();
   return (
@@ -226,7 +227,7 @@ export const upsertWeeklyProposal = (userId: number, proposal: NewWeeklyProposal
       .values({ userId, ...proposal, createdAt: now, updatedAt: now })
       .onConflictDoUpdate({
         target: [weeklyProposal.evaluationId, weeklyProposal.kind, weeklyProposal.subject],
-        set: { payload: proposal.payload, hevyDerived: proposal.hevyDerived, updatedAt: sql`max(${weeklyProposal.updatedAt} + 1, ${now.getTime()})` },
+        set: { payload: proposal.payload, hevyDerived: sql`max(${weeklyProposal.hevyDerived}, ${proposal.hevyDerived ? 1 : 0})`, updatedAt: sql`max(${weeklyProposal.updatedAt} + 1, ${now.getTime()})` },
         setWhere: and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.status, 'proposed')),
       })
       .run().changes > 0

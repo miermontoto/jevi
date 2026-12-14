@@ -121,15 +121,17 @@ export function weeklyStatus(userId: number, weekStart: string): WeeklyStatusRes
 }
 
 /** el tick de los lunes: desde las 06:00 de cada zona, la semana anterior de quien lo pidió (nunca bajo on_demand).
- *  devuelve cuántas peticiones pasaron; un titular sin runner o sin cupo se salta y lo intenta el siguiente tick */
+ *  devuelve cuántas peticiones nuevas pasaron (una semana ya pedida no cuenta); un titular sin runner o sin cupo se
+ *  salta y lo intenta el siguiente tick */
 export function scheduleWeeklyEvaluations(now: number): number {
   if (config.hevyAiApproval === 'on_demand') return 0;
   return listAgentOptIns('weekly').filter(({ userId, timezone }) => {
     const timeZone = timezone ?? DEFAULT_TIMEZONE;
     const today = localDate(now, timeZone);
     const hour = Number(new Intl.DateTimeFormat(HOUR_LOCALE, { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now));
-    if (weekStartOf(today) !== today || hour < WEEKLY.mondayHour) return false;
-    return !('error' in requestWeeklyEvaluation(userId, lastClosedWeek(now, timeZone), 'scheduled', now));
+    const week = lastClosedWeek(now, timeZone);
+    if (weekStartOf(today) !== today || hour < WEEKLY.mondayHour || getWeeklyEvaluationByWeek(userId, week)) return false;
+    return !('error' in requestWeeklyEvaluation(userId, week, 'scheduled', now));
   }).length;
 }
 
