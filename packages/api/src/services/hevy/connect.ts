@@ -27,6 +27,7 @@ import {
   touchHevyActivity,
 } from '../../queries/hevy.js';
 import { HEALTH_DATA_CONSENT, type HevyStatusResponse, type HevyWorkoutSummary } from '@jevi/contracts';
+import { cancelAgentRuns } from '../agent/revoke.js';
 import { createHevyApi, HevyHttpError, HevyShapeError, requestHevyTokens } from './client.js';
 import { enqueueHevySync } from './sync.js';
 import { hevyAvailable, sealHevyTokens } from './tokens.js';
@@ -87,6 +88,7 @@ export async function linkHevyAccount(userId: number, code: string, relink: bool
     if (!relink) return 'linked_elsewhere';
     purgeHevyData(owner.userId);
     recordAudit(owner.userId, 'hevy.disconnect');
+    cancelAgentRuns(owner.userId);
   }
   const mine = getHevyConnection(userId);
   if (mine && mine.hevyUserId !== profile.id) purgeHevyData(userId);
@@ -102,6 +104,8 @@ export function disconnectHevy(userId: number): boolean {
   const connected = getHevyConnection(userId) !== null;
   purgeHevyData(userId);
   if (connected) recordAudit(userId, 'hevy.disconnect');
+  // los runs vivos del titular pudieron ver datos de hevy: se cancelan con sus tokens
+  cancelAgentRuns(userId);
   return connected;
 }
 
