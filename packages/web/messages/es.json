@@ -302,6 +302,7 @@
   "agent_error_photo_type": "Esa foto no se puede usar: sube una JPEG, PNG o WebP (si es HEIC, conviértela o haz otra).",
   "agent_error_photo_too_large": "La foto es demasiado grande.",
   "agent_error_photo_invalid": "No se pudo leer la foto. Haz otra.",
+  "agent_error_week_open": "Esta semana aún no ha terminado. Podrás revisarla a partir del lunes.",
   "pairing_notice": "Se ha vinculado un ordenador nuevo a tu cuenta de jevi: {label}.",
   "pairing_notice_unknown": "ordenador sin nombre",
   "pairing_notice_not_me": "¿No has sido tú? Revócalo",

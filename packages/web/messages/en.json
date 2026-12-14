@@ -302,6 +302,7 @@
   "agent_error_photo_type": "That photo can't be used: upload a JPEG, PNG or WebP (if it's HEIC, convert it or take another).",
   "agent_error_photo_too_large": "The photo is too large.",
   "agent_error_photo_invalid": "The photo couldn't be read. Take another one.",
+  "agent_error_week_open": "This week isn't over yet. You can review it from Monday.",
   "pairing_notice": "A new computer was paired to your jevi account: {label}.",
   "pairing_notice_unknown": "unnamed computer",
   "pairing_notice_not_me": "Wasn't you? Revoke it",

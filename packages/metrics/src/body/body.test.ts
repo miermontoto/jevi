@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { addDays, type BodyProfile } from '@jevi/contracts';
 import { SYNTHETIC_TDEE, syntheticHistory } from '../synthetic.js';
 import type { DayInput, WeightInput } from '../types.js';
-import { floorKcal, goalRate, macroTargets } from './targets.js';
+import { checkTargets, floorKcal, goalRate, macroTargets } from './targets.js';
 import { bmr, PRIOR_ACTIVITY, TDEE_LIMITS, tdeeWeeks } from './tdee.js';
 import { weightSlope, weightTrend } from './weight.js';
 
@@ -144,4 +144,21 @@ test('objetivos: topes de ritmo, tope de paso de ±150, suelo, proteína, grasa 
 
   const tiny = macroTargets({ ...base, tdeeKcal: 1200, weightKg: 150, profile: { sex: null, birthYear: null, heightCm: null }, goal: { kind: 'cut', ratePctPerWeek: 1 } });
   assert.equal(tiny.carbsG, 0, 'los hidratos nunca son negativos');
+});
+
+test('objetivos propuestos: suelo, ritmo frente al tdee, tope de paso solo con kcal vigentes, proteína, grasa e hidratos', () => {
+  // 80 kg: proteína 128–176 g, grasa ≥ 48 g; tdee 2.500 → corte como mucho 880 kcal/día por debajo, volumen 440 por encima
+  const ref = { weightKg: 80, floorKcal: 1_700, tdeeKcal: 2_500, previousKcal: 2_300 };
+  const ok = checkTargets({ kcal: 2_200, proteinG: 160, fatG: 70 }, ref);
+  assert.deepEqual(ok, { issues: [], carbsG: 232.5 });
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 160, fatG: 70 }, { ...ref, previousKcal: 2_400 }).issues, ['kcal_step']);
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 160, fatG: 70 }, { ...ref, previousKcal: null }).issues, [], 'a mano, sin tope de paso');
+  assert.deepEqual(checkTargets({ kcal: 1_600, proteinG: 160, fatG: 60 }, { ...ref, previousKcal: null }).issues, ['kcal_floor', 'kcal_rate']);
+  assert.deepEqual(checkTargets({ kcal: 3_000, proteinG: 160, fatG: 70 }, { ...ref, previousKcal: null }).issues, ['kcal_rate']);
+  assert.deepEqual(checkTargets({ kcal: 3_000, proteinG: 160, fatG: 70 }, { ...ref, previousKcal: null, tdeeKcal: null }).issues, [], 'sin tdee, sin tope de ritmo');
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 120, fatG: 70 }, ref).issues, ['protein_range']);
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 180, fatG: 70 }, ref).issues, ['protein_range']);
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 160, fatG: 45 }, ref).issues, ['fat_min'], 'menos de 0,6 g/kg');
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 160, fatG: 48 }, ref).issues, ['fat_min'], 'menos del 20 % de las kcal');
+  assert.deepEqual(checkTargets({ kcal: 2_200, proteinG: 176, fatG: 180 }, ref), { issues: ['carbs_negative'], carbsG: 0 });
 });

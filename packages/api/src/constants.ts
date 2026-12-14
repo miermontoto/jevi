@@ -243,6 +243,7 @@ export const AGENT_ERROR_STATUS = {
   photo_type: HTTP_STATUS.unsupportedMedia,
   photo_too_large: HTTP_STATUS.payloadTooLarge,
   photo_invalid: HTTP_STATUS.unprocessable,
+  week_open: HTTP_STATUS.conflict,
 } as const satisfies Record<AgentError, number>;
 // la foto de una comida (@platform/media): tope por lado (la web manda MEAL_PHOTO_CLIENT_PX), el cuerpo multipart que
 // acepta su ruta (la foto y sus campos), cuánto vive tras cerrar su estimación (plan §12) y las subidas por titular
