@@ -21,7 +21,7 @@ import {
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
-import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, nutritionOnly, syntheticHistory } from '@jevi/metrics';
+import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, MAINTAIN_TOLERANCE_KCAL, nutritionOnly, syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, hevyWorkout } from '../db/schema.js';
@@ -218,6 +218,7 @@ test('objetivos propios: las reglas del motor frente a la semana en curso, 422 c
     [{ ...valid, proteinG: Math.round(base.weightKg) }, 'protein_range'],
     [{ ...valid, fatG: 10 }, 'fat_min'],
     [{ ...valid, kcal: Math.round(base.tdeeKcal + base.weightKg * 10) }, 'kcal_rate'],
+    [{ ...valid, kcal: Math.round(base.tdeeKcal - MAINTAIN_TOLERANCE_KCAL - 200) }, 'kcal_rate'],
   ];
   for (const [body, issue] of rejected) {
     const res = await put(token, `${BASE}/targets`, body);
@@ -225,11 +226,15 @@ test('objetivos propios: las reglas del motor frente a la semana en curso, 422 c
     const error = (await res.json()) as TargetsErrorResponse;
     assert.ok(error.error === 'targets' && error.issues.includes(issue as never), `${issue}: ${error.issues.join(',')}`);
   }
+  // el ritmo es el del objetivo guardado: en corte sí cabe por debajo del gasto
+  assert.equal((await put(token, `${BASE}/goal`, { kind: 'cut', ratePctPerWeek: 0.5 })).status, 204);
+  assert.equal((await put(token, `${BASE}/targets`, { ...valid, kcal: Math.round(base.tdeeKcal - MAINTAIN_TOLERANCE_KCAL - 200) })).status, 200, 'un corte con objetivo de corte');
+  assert.equal((await put(token, `${BASE}/targets`, { ...valid, kcal: Math.round(base.tdeeKcal + MAINTAIN_TOLERANCE_KCAL + 50) })).status, 422, 'pero no por encima');
   for (const body of [{ ...valid, kcal: 100 }, { ...valid, kcal: 2000.5 }, { ...valid, carbsG: 200 }, { kcal: 2000 }])
     assert.equal((await put(token, `${BASE}/targets`, body)).status, 400, JSON.stringify(body));
   const empty = testUser('metrics-targets-empty');
   assert.deepEqual(await (await put(empty.token, `${BASE}/targets`, valid)).json(), { error: 'targets', issues: ['no_reference'] }, 'sin peso no hay con qué compararlos');
 
   assert.equal((await del(token, `${BASE}/targets`)).status, 204);
-  assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: { kind: 'maintain', ratePctPerWeek: 0 }, targets: null });
+  assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: { kind: 'cut', ratePctPerWeek: 0.5 }, targets: null });
 });

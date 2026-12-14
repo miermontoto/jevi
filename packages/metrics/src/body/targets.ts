@@ -114,26 +114,39 @@ export const targetsAfter = (chain: readonly TargetPoint[], weekStart: string): 
   chain.filter((point) => point.weekStart !== null && point.weekStart === weekStart).at(-1) ?? null;
 
 // lo que acota unos objetivos propuestos: el peso y el suelo de los objetivos calculados, el tdee (sin él, sin tope de
-// ritmo) y las kcal vigentes (sin ellas, sin tope de paso: una edición a mano)
+// ritmo), las kcal vigentes (sin ellas, sin tope de paso: una edición a mano) y el objetivo (el ritmo solo hacia su lado)
 export interface TargetsReference {
   weightKg: number;
   floorKcal: number;
   tdeeKcal: number | null;
   previousKcal: number | null;
+  goal: GoalKind;
 }
 
+// lo que se admite frente al tdee sin ser un ritmo (el ruido de su estimación): a los dos lados en mantenimiento y al
+// contrario del objetivo en corte y volumen
+export const MAINTAIN_TOLERANCE_KCAL = 100;
 const GRAMS_DIGITS = 1;
-// el ritmo más rápido que se admite, en kcal/día frente al tdee: el tope del corte por abajo, el del volumen por arriba
+// el ritmo más rápido que se admite, en kcal/día frente al tdee
 const rateKcal = (kind: GoalKind, weightKg: number): number => (GOAL_RATES[kind].max * weightKg * KCAL_PER_KG) / (PCT * DAYS_PER_WEEK);
+
+/** la banda de kcal que el objetivo admite: el tope del corte solo por abajo y el del volumen solo por arriba; el suelo
+ *  siempre cabe (un tdee bajo el suelo no deja sin objetivos válidos) */
+function rateBand(goal: GoalKind, tdeeKcal: number, weightKg: number, floor: number): { minKcal: number; maxKcal: number } {
+  const below = goal === 'cut' ? rateKcal('cut', weightKg) : MAINTAIN_TOLERANCE_KCAL;
+  const above = goal === 'bulk' ? rateKcal('bulk', weightKg) : MAINTAIN_TOLERANCE_KCAL;
+  return { minKcal: tdeeKcal - below, maxKcal: Math.max(tdeeKcal + above, floor) };
+}
 
 /** unos objetivos (del agente o a mano) frente a las reglas: suelo, ritmo, tope de paso, proteína, grasa e hidratos */
 export function checkTargets(draft: TargetsDraft, ref: TargetsReference): { issues: TargetIssue[]; carbsG: number } {
   const carbsG = (draft.kcal - ATWATER_EU.protein * draft.proteinG - ATWATER_EU.fat * draft.fatG) / ATWATER_EU.carbs;
   const fatMinG = Math.max(ref.weightKg * FAT_MIN_G_PER_KG, (draft.kcal * FAT_MIN_KCAL_SHARE) / ATWATER_EU.fat);
+  const band = ref.tdeeKcal === null ? null : rateBand(ref.goal, ref.tdeeKcal, ref.weightKg, ref.floorKcal);
   const checks: [TargetIssue, boolean][] = [
     ['kcal_floor', draft.kcal < ref.floorKcal],
     ['kcal_step', ref.previousKcal !== null && Math.abs(draft.kcal - ref.previousKcal) > STEP_CAP_KCAL],
-    ['kcal_rate', ref.tdeeKcal !== null && (draft.kcal < ref.tdeeKcal - rateKcal('cut', ref.weightKg) || draft.kcal > ref.tdeeKcal + rateKcal('bulk', ref.weightKg))],
+    ['kcal_rate', band !== null && (draft.kcal < band.minKcal || draft.kcal > band.maxKcal)],
     ['protein_range', draft.proteinG < ref.weightKg * PROTEIN_G_PER_KG.min || draft.proteinG > ref.weightKg * PROTEIN_G_PER_KG.max],
     ['fat_min', draft.fatG < fatMinG],
     ['carbs_negative', carbsG < 0],

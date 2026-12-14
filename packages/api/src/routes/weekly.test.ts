@@ -106,9 +106,15 @@ test('de punta a punta: el run lee el bundle, el lint rechaza lo inventado, prop
   const fatG = Math.ceil(Math.max(base.weightKg * 0.6, (base.kcal * 0.2) / 9)) + 5;
   const low = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 400, protein_g: proteinG, fat_g: fatG, reason: 'Faster cut.' });
   assert.ok(!low.ok && low.text.includes('kcal_step'), 'más de 150 kcal de los vigentes');
-  const madeUp = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 100, protein_g: proteinG, fat_g: fatG, reason: 'You burned 98765 kcal.' });
+  // mantener: el gasto mismo, a menos de 150 kcal de los vigentes (los calculados van con su tope de paso); 100 por debajo
+  // de él ya sería un corte
+  const tdee = bundle.fields.tdee!.value.kcal!;
+  assert.ok(Math.abs(tdee - base.kcal) <= 150, 'el gasto está a un paso de los vigentes');
+  const cut = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: tdee - 150, protein_g: proteinG, fat_g: fatG, reason: 'Cut a little.' });
+  assert.ok(!cut.ok && cut.text.includes('kcal_rate'), 'mantener no admite un corte');
+  const madeUp = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: tdee, protein_g: proteinG, fat_g: fatG, reason: 'You burned 98765 kcal.' });
   assert.ok(!madeUp.ok && madeUp.text.includes('reason number #1: number'), 'el motivo pasa el lint de números');
-  const proposed = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 100, protein_g: proteinG, fat_g: fatG, reason: `A small step down to ${Math.round(base.kcal) - 100} kcal.` });
+  const proposed = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: tdee, protein_g: proteinG, fat_g: fatG, reason: `Match your expenditure of ${tdee} kcal.` });
   assert.ok(proposed.ok && proposed.data.status === 'proposed' && proposed.data.carbsG > 0);
   assert.deepEqual(await callTool(host, token, AGENT_TOOL.submitEvaluation, valid), { ok: true, data: { status: 'accepted' } });
   await done(user.daemon!, run);
@@ -120,12 +126,12 @@ test('de punta a punta: el run lee el bundle, el lint rechaza lo inventado, prop
   assert.equal(shown.evaluation!.summary, valid.summary);
   assert.deepEqual(
     shown.proposals.map((p) => [p.kind, p.status, p.kind === 'targets' ? p.payload.kcal : null]),
-    [['targets', 'proposed', Math.round(base.kcal) - 100]],
+    [['targets', 'proposed', tdee]],
   );
   const confirmed = await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`);
   assert.equal(confirmed.status, 200);
   const goal = (await confirmed.json()) as GoalResponse;
-  assert.deepEqual([goal.targets?.kcal, goal.targets?.source], [Math.round(base.kcal) - 100, 'ai']);
+  assert.deepEqual([goal.targets?.kcal, goal.targets?.source], [tdee, 'ai']);
   assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`)).status, 409, 'una vez');
   assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/dismiss`)).status, 409);
   assert.equal((await send(user.token, 'POST', `/api/weekly/${view.id}/report`)).status, 204);

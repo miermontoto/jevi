@@ -64,8 +64,8 @@ export interface TargetsValues extends TargetsDraft {
 export const TARGETS_LIMITS = { minKcal: 800, maxKcal: 6_000, maxGrams: 500 } as const;
 
 // por qué no valen unos objetivos (plan §8): sin peso ni objetivos calculados con qué compararlos, bajo el suelo, más
-// de ±150 kcal frente a los vigentes (solo una propuesta del agente), más rápido que el ritmo máximo, proteína fuera de
-// 1,6–2,2 g/kg, grasa bajo su mínimo, hidratos negativos
+// de ±150 kcal frente a los vigentes (solo una propuesta del agente), fuera de lo que el objetivo admite frente al tdee
+// (el ritmo máximo solo hacia su lado), proteína fuera de 1,6–2,2 g/kg, grasa bajo su mínimo, hidratos negativos
 export const TARGET_ISSUES = ['no_reference', 'kcal_floor', 'kcal_step', 'kcal_rate', 'protein_range', 'fat_min', 'carbs_negative'] as const;
 export type TargetIssue = (typeof TARGET_ISSUES)[number];
 

@@ -209,7 +209,7 @@ const TARGET_HINT: Readonly<Record<TargetIssue, string>> = {
   no_reference: 'the bundle has no targets to compare with',
   kcal_floor: 'below the energy floor of the bundle targets',
   kcal_step: 'more than 150 kcal away from the current targets',
-  kcal_rate: 'faster than the maximum rate for the goal',
+  kcal_rate: "outside what the user's goal allows against the TDEE",
   protein_range: 'protein outside 1.6–2.2 g per kg',
   fat_min: 'fat below its minimum',
   carbs_negative: 'protein and fat exceed the energy',
@@ -526,7 +526,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
   agentTool({
     name: AGENT_TOOL.proposeTargets,
     description:
-      "Propose new daily calorie, protein and fat targets (carbs are the rest). jevi checks them against the bundle: the energy floor, at most 150 kcal from the current targets, the goal's maximum rate, protein 1.6–2.2 g/kg and the fat minimum. Nothing changes until the user confirms; a new call replaces the previous proposal.",
+      "Propose new daily calorie, protein and fat targets (carbs are the rest). jevi checks them against the bundle: the energy floor, at most 150 kcal from the current targets, the user's goal (below the TDEE by at most the maximum cut rate only when cutting, above it by at most the maximum bulk rate only when bulking; otherwise within a small tolerance of it), protein 1.6–2.2 g/kg and the fat minimum. Numbers in the reason must come from the bundle or the proposal. Nothing changes until the user confirms; a new call replaces the previous proposal.",
     input: z
       .object({ kcal: z.number().int().min(TARGETS_LIMITS.minKcal).max(TARGETS_LIMITS.maxKcal), protein_g: macroGrams, fat_g: macroGrams, reason: reasonInput })
       .strict(),
@@ -534,7 +534,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     handler: ({ principal, input }) => {
       const { evaluation, sent } = sentOf(principal);
       const current = sent.userTargets?.kcal ?? (sent.bundle.fields.nextTargets ?? sent.bundle.fields.targets)?.value.kcal ?? null;
-      const reference = targetsReference(sent.bundle, current);
+      const reference = targetsReference(sent.bundle, sent.goal.kind, current);
       const draft = { kcal: input.kcal, proteinG: input.protein_g, fatG: input.fat_g };
       const { issues, carbsG } = reference ? checkTargets(draft, reference) : { issues: ['no_reference' as const], carbsG: 0 };
       if (issues.length) throw new ToolUserError(`targets rejected: ${issues.map((issue) => `${issue} (${TARGET_HINT[issue]})`).join('; ')}`);

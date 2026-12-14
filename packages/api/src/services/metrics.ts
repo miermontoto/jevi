@@ -14,6 +14,7 @@ import {
   weekStartOf,
   type ExerciseType,
   type Goal,
+  type GoalKind,
   type GoalResponse,
   type SetType,
   type TargetIssue,
@@ -167,10 +168,11 @@ export const goalView = (userId: number): GoalResponse => {
   return { goal: row && goalOf(row), targets: row?.targets ?? null };
 };
 
-/** lo que acota unos objetivos en una semana: el peso y el suelo de sus objetivos más recientes y su tdee; null sin objetivos */
-export function targetsReference(bundle: WeekBundle, previousKcal: number | null): TargetsReference | null {
+/** lo que acota unos objetivos en una semana: el peso y el suelo de sus objetivos más recientes, su tdee y el objetivo
+ *  (el ritmo solo hacia su lado); null sin objetivos */
+export function targetsReference(bundle: WeekBundle, goal: GoalKind, previousKcal: number | null): TargetsReference | null {
   const base = bundle.fields.nextTargets ?? bundle.fields.targets;
-  return base && { weightKg: base.value.weightKg, floorKcal: base.value.floorKcal, tdeeKcal: bundle.fields.tdee?.value.kcal ?? null, previousKcal };
+  return base && { weightKg: base.value.weightKg, floorKcal: base.value.floorKcal, tdeeKcal: bundle.fields.tdee?.value.kcal ?? null, previousKcal, goal };
 }
 
 export interface TargetsOrigin {
@@ -183,12 +185,13 @@ export interface TargetsOrigin {
 
 export type SetTargetsResult = { targets: UserTargets } | { issues: TargetIssue[] } | { closed: true };
 
-/** los objetivos propios, a mano o al confirmar una propuesta: el mismo camino y las mismas reglas (suelo, ritmo, proteína,
- *  grasa e hidratos) frente a la semana en curso; el tope de paso solo lo aplica propose_targets. closed: la propuesta
- *  ya estaba decidida */
+/** los objetivos propios, a mano o al confirmar una propuesta: el mismo camino y las mismas reglas (suelo, ritmo del
+ *  objetivo guardado, proteína, grasa e hidratos) frente a la semana en curso; el tope de paso solo lo aplica
+ *  propose_targets. closed: la propuesta ya estaba decidida */
 export function setUserTargets(userId: number, timezone: string, draft: TargetsDraft, origin: TargetsOrigin, now: number): SetTargetsResult {
   const today = localDate(now, timezone);
-  const reference = targetsReference(weekBundle(userId, timezone, weekStartOf(today), goalOf(getUserGoal(userId)), today), null);
+  const goal = goalOf(getUserGoal(userId));
+  const reference = targetsReference(weekBundle(userId, timezone, weekStartOf(today), goal, today), goal.kind, null);
   if (!reference) return { issues: ['no_reference'] };
   const { issues, carbsG } = checkTargets(draft, reference);
   if (issues.length) return { issues };
