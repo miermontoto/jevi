@@ -89,7 +89,7 @@ const STOPWORDS: ReadonlySet<string> = new Set([
 const PLURAL_ES_AFTER: ReadonlySet<string> = new Set(['l', 'n', 'r', 'd', 'j']);
 const MIN_PLURAL_LENGTH = 4;
 
-const fold = (text: string): string => text.normalize('NFD').replace(DIACRITICS_RE, '').toLowerCase();
+export const fold = (text: string): string => text.normalize('NFD').replace(DIACRITICS_RE, '').toLowerCase();
 
 function singular(token: string): string {
   if (token.length <= MIN_PLURAL_LENGTH || !token.endsWith('s') || token.endsWith('ss')) return token;

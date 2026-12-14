@@ -8,7 +8,8 @@
   "exports": {
     "./schema": "./src/schema.ts",
     "./curation": "./src/curation.ts",
-    "./write": "./src/write.ts"
+    "./write": "./src/write.ts",
+    "./parse": "./src/parse.ts"
   },
   "scripts": {
     "build-db": "tsx src/cli.ts",
