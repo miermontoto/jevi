@@ -12,6 +12,9 @@
     "check": "tsc --noEmit",
     "test": "tsx --test \"src/**/*.test.ts\""
   },
+  "dependencies": {
+    "@jevi/contracts": "workspace:*"
+  },
   "devDependencies": {
     "@platform/config": "workspace:*",
     "@types/node": "^22.19.19",

@@ -1,0 +1,401 @@
+{
+  "schema": "workout_bundle/1",
+  "metricsVersion": "metrics/1",
+  "asOf": "2026-11-29",
+  "fields": {
+    "workout": {
+      "id": "workout",
+      "hevy_derived": true,
+      "value": {
+        "id": "syn-w-11-4",
+        "title": "Legs",
+        "date": "2026-11-27",
+        "durationMin": 52,
+        "exercises": 4,
+        "workingSets": 12
+      }
+    },
+    "exercises": [
+      {
+        "id": "exercise.syn-squat",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-squat",
+          "title": "Squat",
+          "type": "weight_reps",
+          "sets": [
+            {
+              "index": 0,
+              "type": "warmup",
+              "factor": 0,
+              "probableWarmup": false,
+              "weightKg": 41,
+              "loadKg": 41,
+              "reps": 5,
+              "rpe": null,
+              "e1rmKg": null,
+              "method": null
+            },
+            {
+              "index": 1,
+              "type": "warmup",
+              "factor": 0,
+              "probableWarmup": false,
+              "weightKg": 61.5,
+              "loadKg": 61.5,
+              "reps": 5,
+              "rpe": null,
+              "e1rmKg": null,
+              "method": null
+            },
+            {
+              "index": 2,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 102.5,
+              "loadKg": 102.5,
+              "reps": 7,
+              "rpe": 6,
+              "e1rmKg": 126.4,
+              "method": "epley"
+            },
+            {
+              "index": 3,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 102.5,
+              "loadKg": 102.5,
+              "reps": 7,
+              "rpe": 6,
+              "e1rmKg": 126.4,
+              "method": "epley"
+            },
+            {
+              "index": 4,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 102.5,
+              "loadKg": 102.5,
+              "reps": 7,
+              "rpe": 6,
+              "e1rmKg": 126.4,
+              "method": "epley"
+            },
+            {
+              "index": 5,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 102.5,
+              "loadKg": 102.5,
+              "reps": 7,
+              "rpe": 7,
+              "e1rmKg": 138.7,
+              "method": "rts"
+            }
+          ],
+          "bestE1rmKg": 138.7,
+          "previousE1rmKg": 136.5,
+          "deltaPct": 1.62
+        }
+      },
+      {
+        "id": "exercise.syn-rdl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "type": "weight_reps",
+          "sets": [
+            {
+              "index": 0,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 90,
+              "loadKg": 90,
+              "reps": 10,
+              "rpe": 6.5,
+              "e1rmKg": 140.6,
+              "method": "rts"
+            },
+            {
+              "index": 1,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 90,
+              "loadKg": 90,
+              "reps": 10,
+              "rpe": null,
+              "e1rmKg": 120,
+              "method": "epley"
+            },
+            {
+              "index": 2,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 90,
+              "loadKg": 90,
+              "reps": 10,
+              "rpe": 7.5,
+              "e1rmKg": 134.9,
+              "method": "rts"
+            }
+          ],
+          "bestE1rmKg": 140.6,
+          "previousE1rmKg": 134.9,
+          "deltaPct": 4.22
+        }
+      },
+      {
+        "id": "exercise.syn-calf",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-calf",
+          "title": "Standing Calf Raise",
+          "type": "weight_reps",
+          "sets": [
+            {
+              "index": 0,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 92.5,
+              "loadKg": 92.5,
+              "reps": 13,
+              "rpe": 6,
+              "e1rmKg": 129.5,
+              "method": "epley"
+            },
+            {
+              "index": 1,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 92.5,
+              "loadKg": 92.5,
+              "reps": 13,
+              "rpe": 7,
+              "e1rmKg": 129.5,
+              "method": "epley"
+            },
+            {
+              "index": 2,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": 92.5,
+              "loadKg": 92.5,
+              "reps": 13,
+              "rpe": 7,
+              "e1rmKg": 129.5,
+              "method": "epley"
+            }
+          ],
+          "bestE1rmKg": 129.5,
+          "previousE1rmKg": 129.5,
+          "deltaPct": 0
+        }
+      },
+      {
+        "id": "exercise.syn-plank",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-plank",
+          "title": "Plank",
+          "type": "duration",
+          "sets": [
+            {
+              "index": 0,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": null,
+              "loadKg": null,
+              "reps": null,
+              "rpe": null,
+              "e1rmKg": null,
+              "method": null
+            },
+            {
+              "index": 1,
+              "type": "normal",
+              "factor": 1,
+              "probableWarmup": false,
+              "weightKg": null,
+              "loadKg": null,
+              "reps": null,
+              "rpe": null,
+              "e1rmKg": null,
+              "method": null
+            }
+          ],
+          "bestE1rmKg": null,
+          "previousE1rmKg": null,
+          "deltaPct": null
+        }
+      }
+    ],
+    "volume": [
+      {
+        "id": "volume.lower_back",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "lower_back",
+          "sets": 1.5
+        }
+      },
+      {
+        "id": "volume.abdominals",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "abdominals",
+          "sets": 2
+        }
+      },
+      {
+        "id": "volume.quadriceps",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "quadriceps",
+          "sets": 4
+        }
+      },
+      {
+        "id": "volume.hamstrings",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "hamstrings",
+          "sets": 3
+        }
+      },
+      {
+        "id": "volume.glutes",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "glutes",
+          "sets": 3.5
+        }
+      },
+      {
+        "id": "volume.calves",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "calves",
+          "sets": 3
+        }
+      },
+      {
+        "id": "volume.adductors",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "adductors",
+          "sets": 2
+        }
+      }
+    ],
+    "prs": [
+      {
+        "id": "pr.syn-rdl.2026-11-27",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "date": "2026-11-27",
+          "e1rmKg": 140.6,
+          "previousKg": 134.9,
+          "jumpPct": 4.22,
+          "status": "confirmed",
+          "resolvedOn": "2026-11-27"
+        }
+      }
+    ],
+    "progression": [
+      {
+        "id": "progression.syn-squat",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-squat",
+          "title": "Squat",
+          "repMin": 5,
+          "repMax": 8,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-rdl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "repMin": 6,
+          "repMax": 10,
+          "status": "hold",
+          "reason": "rpe_missing",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-calf",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-calf",
+          "title": "Standing Calf Raise",
+          "repMin": 12,
+          "repMax": 15,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      }
+    ],
+    "anchors": [
+      {
+        "id": "anchor.performance",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "performance",
+          "score": 5,
+          "basis": [
+            "exercise.syn-squat",
+            "exercise.syn-rdl",
+            "exercise.syn-calf"
+          ]
+        }
+      },
+      {
+        "id": "anchor.effort",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "effort",
+          "score": 3,
+          "basis": [
+            "workout",
+            "exercise.syn-squat",
+            "exercise.syn-rdl",
+            "exercise.syn-calf",
+            "exercise.syn-plank"
+          ]
+        }
+      }
+    ]
+  },
+  "hevy_derived": true,
+  "hash": "c3960982a1d51861141ba40603b9cd8bb4644a15703be7e9471ce5c5c2facd26"
+}

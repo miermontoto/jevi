@@ -18,9 +18,11 @@ export const isLocalDate = (value: string): boolean => {
 export const addDays = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * MS_PER_DAY).toISOString().slice(0, ISO_DATE_LENGTH);
 
+// lunes de la semana iso de una fecha local
+export const weekStartOf = (date: string): string => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK));
+
+// días de `from` a `to` (negativo si `to` va antes)
+export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_PER_DAY);
+
 // lunes (yyyy-mm-dd) de la semana iso de un instante en una zona horaria
-export function isoWeekStart(ms: number, timeZone: string): string {
-  const local = localDate(ms, timeZone);
-  const sinceMonday = (new Date(`${local}T00:00:00Z`).getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
-  return addDays(local, -sinceMonday);
-}
+export const isoWeekStart = (ms: number, timeZone: string): string => weekStartOf(localDate(ms, timeZone));

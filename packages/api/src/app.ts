@@ -9,6 +9,7 @@ import foods from './routes/foods.js';
 import hevy from './routes/hevy.js';
 import meals from './routes/meals.js';
 import weights from './routes/weights.js';
+import metrics from './routes/metrics.js';
 import { setSessionCookie } from './routes/cookies.js';
 import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
 import { validateSession, type Session } from './services/auth.js';
@@ -50,6 +51,7 @@ app.use(
 app.route('/api/auth', auth);
 app.route('/api/hevy', hevy);
 app.route('/api/foods', foods);
+app.route('/api/metrics', metrics);
 app.route('/api/weights', weights);
 app.route('/api', meals);
 app.route('/api', account);
