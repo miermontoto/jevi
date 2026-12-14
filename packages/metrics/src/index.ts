@@ -3,3 +3,4 @@
 export { METRICS_VERSION } from './version.js';
 export type { BuildOptions, DayInput, ExerciseInput, History, RepRangeInput, SetInput, TemplateInput, WeightInput, WorkoutInput } from './types.js';
 export { canonicalJson, sha256Hex } from './hash.js';
+export { syntheticHistory, SYNTHETIC_PREFIX, SYNTHETIC_TDEE, type SyntheticOptions } from './synthetic.js';
