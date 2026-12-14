@@ -41,6 +41,9 @@ importers:
       '@jevi/foods':
         specifier: workspace:*
         version: link:../foods
+      '@jevi/metrics':
+        specifier: workspace:*
+        version: link:../metrics
       '@opentelemetry/api':
         specifier: ~1.9.1
         version: 1.9.1
@@ -186,6 +189,10 @@ importers:
         version: 5.9.3
 
   packages/metrics:
+    dependencies:
+      '@jevi/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@platform/config':
         specifier: workspace:*

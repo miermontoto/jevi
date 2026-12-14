@@ -1,0 +1,1388 @@
+{
+  "schema": "week_bundle/1",
+  "metricsVersion": "metrics/1",
+  "asOf": "2026-11-29",
+  "weekStart": "2026-11-23",
+  "weekEnd": "2026-11-29",
+  "fields": {
+    "intake": {
+      "id": "intake",
+      "hevy_derived": false,
+      "value": {
+        "days": [
+          {
+            "date": "2026-11-23",
+            "status": "complete",
+            "kcal": 2792,
+            "protein": 160.1,
+            "carbs": 370.7,
+            "fat": 74.3
+          },
+          {
+            "date": "2026-11-24",
+            "status": "complete",
+            "kcal": 2896,
+            "protein": 159.2,
+            "carbs": 413.3,
+            "fat": 67.3
+          },
+          {
+            "date": "2026-11-25",
+            "status": "complete",
+            "kcal": 2718,
+            "protein": 147.2,
+            "carbs": 402.1,
+            "fat": 57.8
+          },
+          {
+            "date": "2026-11-26",
+            "status": "partial",
+            "kcal": 1706,
+            "protein": 102,
+            "carbs": 229.1,
+            "fat": 42.4
+          },
+          {
+            "date": "2026-11-27",
+            "status": "complete",
+            "kcal": 2291,
+            "protein": 135.9,
+            "carbs": 298.9,
+            "fat": 61.3
+          },
+          {
+            "date": "2026-11-28",
+            "status": "complete",
+            "kcal": 2672,
+            "protein": 132.6,
+            "carbs": 372,
+            "fat": 72.6
+          },
+          {
+            "date": "2026-11-29",
+            "status": "complete",
+            "kcal": 2830,
+            "protein": 146.2,
+            "carbs": 401.1,
+            "fat": 71.1
+          }
+        ],
+        "completeDays": 6,
+        "partialDays": 1,
+        "unloggedDays": 0,
+        "meanKcal": 2700,
+        "meanProtein": 146.9
+      }
+    },
+    "weight": {
+      "id": "weight",
+      "hevy_derived": true,
+      "value": {
+        "date": "2026-11-29",
+        "kg": 77.2,
+        "trendKg": 77.76
+      }
+    },
+    "weightSlope": {
+      "id": "weight_slope",
+      "hevy_derived": true,
+      "value": {
+        "kgPerWeek": -0.37,
+        "pctPerWeek": -0.48,
+        "points": 13
+      }
+    },
+    "tdee": {
+      "id": "tdee",
+      "hevy_derived": true,
+      "value": {
+        "status": "ok",
+        "reason": null,
+        "kcal": 3190,
+        "sd": 149,
+        "low": 2897,
+        "high": 3482,
+        "prior": 2775,
+        "priorSource": "mifflin",
+        "weeks": [
+          {
+            "weekStart": "2026-10-05",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3151,
+            "sd": 196,
+            "observedKcal": 3127,
+            "completeDays": 7,
+            "unloggedDays": 0
+          },
+          {
+            "weekStart": "2026-10-12",
+            "status": "paused",
+            "reason": "no_complete_days",
+            "kcal": 3151,
+            "sd": 205,
+            "observedKcal": null,
+            "completeDays": 0,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-10-19",
+            "status": "paused",
+            "reason": "weights",
+            "kcal": 3151,
+            "sd": 213,
+            "observedKcal": null,
+            "completeDays": 5,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-10-26",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3072,
+            "sd": 202,
+            "observedKcal": 2678,
+            "completeDays": 6,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-11-02",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3129,
+            "sd": 179,
+            "observedKcal": 3272,
+            "completeDays": 6,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-11-09",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3159,
+            "sd": 167,
+            "observedKcal": 3265,
+            "completeDays": 5,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-11-16",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3209,
+            "sd": 155,
+            "observedKcal": 3376,
+            "completeDays": 6,
+            "unloggedDays": 1
+          },
+          {
+            "weekStart": "2026-11-23",
+            "status": "ok",
+            "reason": null,
+            "kcal": 3190,
+            "sd": 149,
+            "observedKcal": 3112,
+            "completeDays": 6,
+            "unloggedDays": 0
+          }
+        ]
+      }
+    },
+    "targets": {
+      "id": "targets",
+      "hevy_derived": true,
+      "value": {
+        "goal": "cut",
+        "ratePctPerWeek": 0.5,
+        "tdeeKcal": 3209,
+        "weightKg": 78.12,
+        "kcal": 2779,
+        "floorKcal": 1926,
+        "floored": false,
+        "stepCapped": false,
+        "proteinG": 171.9,
+        "proteinMinG": 125,
+        "proteinMaxG": 171.9,
+        "fatG": 61.8,
+        "carbsG": 383.9
+      }
+    },
+    "nextTargets": {
+      "id": "targets_next",
+      "hevy_derived": true,
+      "value": {
+        "goal": "cut",
+        "ratePctPerWeek": 0.5,
+        "tdeeKcal": 3190,
+        "weightKg": 77.76,
+        "kcal": 2762,
+        "floorKcal": 1922,
+        "floored": false,
+        "stepCapped": false,
+        "proteinG": 171.1,
+        "proteinMinG": 124.4,
+        "proteinMaxG": 171.1,
+        "fatG": 61.4,
+        "carbsG": 381.3
+      }
+    },
+    "training": {
+      "id": "training",
+      "hevy_derived": true,
+      "value": {
+        "workouts": 3,
+        "workingSets": 40.5,
+        "minutes": 179,
+        "baselineWorkouts": 3
+      }
+    },
+    "volume": [
+      {
+        "id": "volume.chest",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "chest",
+          "sets": 7.5,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 4,
+            "mev": 6,
+            "mavLow": 12,
+            "mavHigh": 20,
+            "mrv": 22
+          }
+        }
+      },
+      {
+        "id": "volume.lats",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "lats",
+          "sets": 7,
+          "zone": "maintenance",
+          "landmarks": {
+            "mv": 4,
+            "mev": 8,
+            "mavLow": 12,
+            "mavHigh": 20,
+            "mrv": 25
+          }
+        }
+      },
+      {
+        "id": "volume.upper_back",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "upper_back",
+          "sets": 4,
+          "zone": "maintenance",
+          "landmarks": {
+            "mv": 4,
+            "mev": 8,
+            "mavLow": 12,
+            "mavHigh": 20,
+            "mrv": 25
+          }
+        }
+      },
+      {
+        "id": "volume.lower_back",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "lower_back",
+          "sets": 1.5,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 0,
+            "mev": 0,
+            "mavLow": 4,
+            "mavHigh": 8,
+            "mrv": 12
+          }
+        }
+      },
+      {
+        "id": "volume.shoulders",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "shoulders",
+          "sets": 5,
+          "zone": "maintenance",
+          "landmarks": {
+            "mv": 0,
+            "mev": 6,
+            "mavLow": 12,
+            "mavHigh": 20,
+            "mrv": 26
+          }
+        }
+      },
+      {
+        "id": "volume.biceps",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "biceps",
+          "sets": 8.5,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 4,
+            "mev": 8,
+            "mavLow": 14,
+            "mavHigh": 20,
+            "mrv": 26
+          }
+        }
+      },
+      {
+        "id": "volume.triceps",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "triceps",
+          "sets": 11,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 4,
+            "mev": 6,
+            "mavLow": 10,
+            "mavHigh": 14,
+            "mrv": 18
+          }
+        }
+      },
+      {
+        "id": "volume.forearms",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "forearms",
+          "sets": 2,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 0,
+            "mev": 2,
+            "mavLow": 6,
+            "mavHigh": 14,
+            "mrv": 20
+          }
+        }
+      },
+      {
+        "id": "volume.abdominals",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "abdominals",
+          "sets": 2,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 0,
+            "mev": 0,
+            "mavLow": 16,
+            "mavHigh": 20,
+            "mrv": 25
+          }
+        }
+      },
+      {
+        "id": "volume.quadriceps",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "quadriceps",
+          "sets": 4,
+          "zone": "under",
+          "landmarks": {
+            "mv": 6,
+            "mev": 8,
+            "mavLow": 12,
+            "mavHigh": 18,
+            "mrv": 20
+          }
+        }
+      },
+      {
+        "id": "volume.hamstrings",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "hamstrings",
+          "sets": 3,
+          "zone": "maintenance",
+          "landmarks": {
+            "mv": 3,
+            "mev": 6,
+            "mavLow": 10,
+            "mavHigh": 16,
+            "mrv": 20
+          }
+        }
+      },
+      {
+        "id": "volume.glutes",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "glutes",
+          "sets": 3.5,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 0,
+            "mev": 0,
+            "mavLow": 4,
+            "mavHigh": 12,
+            "mrv": 16
+          }
+        }
+      },
+      {
+        "id": "volume.calves",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "calves",
+          "sets": 3,
+          "zone": "under",
+          "landmarks": {
+            "mv": 6,
+            "mev": 8,
+            "mavLow": 12,
+            "mavHigh": 16,
+            "mrv": 20
+          }
+        }
+      },
+      {
+        "id": "volume.adductors",
+        "hevy_derived": true,
+        "value": {
+          "muscle": "adductors",
+          "sets": 2,
+          "zone": "productive",
+          "landmarks": {
+            "mv": 0,
+            "mev": 0,
+            "mavLow": 4,
+            "mavHigh": 8,
+            "mrv": 12
+          }
+        }
+      }
+    ],
+    "exercises": [
+      {
+        "id": "exercise.syn-assisted",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-assisted",
+          "title": "Assisted Chin Up",
+          "type": "bodyweight_assisted_reps",
+          "sessions": 1,
+          "bestE1rmKg": 82,
+          "method": "epley",
+          "trendKgPerWeek": -0.29,
+          "points": [
+            {
+              "date": "2026-10-07",
+              "e1rmKg": 82
+            },
+            {
+              "date": "2026-10-14",
+              "e1rmKg": 83.6
+            },
+            {
+              "date": "2026-10-21",
+              "e1rmKg": 83.6
+            },
+            {
+              "date": "2026-10-28",
+              "e1rmKg": 82.7
+            },
+            {
+              "date": "2026-11-04",
+              "e1rmKg": 77.6
+            },
+            {
+              "date": "2026-11-11",
+              "e1rmKg": 78.8
+            },
+            {
+              "date": "2026-11-18",
+              "e1rmKg": 81.1
+            },
+            {
+              "date": "2026-11-25",
+              "e1rmKg": 82
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-row",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-row",
+          "title": "Barbell Row",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 107.2,
+          "method": "rts",
+          "trendKgPerWeek": 1.04,
+          "points": [
+            {
+              "date": "2026-10-07",
+              "e1rmKg": 99
+            },
+            {
+              "date": "2026-10-14",
+              "e1rmKg": 104.9
+            },
+            {
+              "date": "2026-10-21",
+              "e1rmKg": 102.9
+            },
+            {
+              "date": "2026-10-28",
+              "e1rmKg": 107.2
+            },
+            {
+              "date": "2026-11-04",
+              "e1rmKg": 107.2
+            },
+            {
+              "date": "2026-11-11",
+              "e1rmKg": 109.4
+            },
+            {
+              "date": "2026-11-18",
+              "e1rmKg": 104.9
+            },
+            {
+              "date": "2026-11-25",
+              "e1rmKg": 107.2
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-bench",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-bench",
+          "title": "Bench Press",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 116.2,
+          "method": "rts",
+          "trendKgPerWeek": 1.14,
+          "points": [
+            {
+              "date": "2026-10-05",
+              "e1rmKg": 107.2
+            },
+            {
+              "date": "2026-10-12",
+              "e1rmKg": 109.6
+            },
+            {
+              "date": "2026-10-19",
+              "e1rmKg": 107.2
+            },
+            {
+              "date": "2026-10-26",
+              "e1rmKg": 114
+            },
+            {
+              "date": "2026-11-02",
+              "e1rmKg": 111.7
+            },
+            {
+              "date": "2026-11-09",
+              "e1rmKg": 114
+            },
+            {
+              "date": "2026-11-16",
+              "e1rmKg": 114
+            },
+            {
+              "date": "2026-11-23",
+              "e1rmKg": 116.2
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-curl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-curl",
+          "title": "Dumbbell Curl",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 19.6,
+          "method": "epley",
+          "trendKgPerWeek": 0,
+          "points": [
+            {
+              "date": "2026-10-07",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-10-14",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-10-21",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-10-28",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-11-04",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-11-11",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-11-18",
+              "e1rmKg": 19.6
+            },
+            {
+              "date": "2026-11-25",
+              "e1rmKg": 19.6
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-ohp",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-ohp",
+          "title": "Overhead Press",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 80.9,
+          "method": "rts",
+          "trendKgPerWeek": 1.57,
+          "points": [
+            {
+              "date": "2026-10-05",
+              "e1rmKg": 62.2
+            },
+            {
+              "date": "2026-10-12",
+              "e1rmKg": 63.6
+            },
+            {
+              "date": "2026-10-19",
+              "e1rmKg": 77.8
+            },
+            {
+              "date": "2026-10-26",
+              "e1rmKg": 79.3
+            },
+            {
+              "date": "2026-11-02",
+              "e1rmKg": 79.3
+            },
+            {
+              "date": "2026-11-09",
+              "e1rmKg": 77.8
+            },
+            {
+              "date": "2026-11-16",
+              "e1rmKg": 82.5
+            },
+            {
+              "date": "2026-11-23",
+              "e1rmKg": 80.9
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-plank",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-plank",
+          "title": "Plank",
+          "type": "duration",
+          "sessions": 1,
+          "bestE1rmKg": null,
+          "method": null,
+          "trendKgPerWeek": null,
+          "points": []
+        }
+      },
+      {
+        "id": "exercise.syn-pushup",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pushup",
+          "title": "Push Up",
+          "type": "reps_only",
+          "sessions": 1,
+          "bestE1rmKg": 109.1,
+          "method": "epley",
+          "trendKgPerWeek": -0.58,
+          "points": [
+            {
+              "date": "2026-10-05",
+              "e1rmKg": 113.5
+            },
+            {
+              "date": "2026-10-12",
+              "e1rmKg": 110.9
+            },
+            {
+              "date": "2026-10-19",
+              "e1rmKg": 111.6
+            },
+            {
+              "date": "2026-10-26",
+              "e1rmKg": 109.9
+            },
+            {
+              "date": "2026-11-02",
+              "e1rmKg": 110
+            },
+            {
+              "date": "2026-11-09",
+              "e1rmKg": 109.1
+            },
+            {
+              "date": "2026-11-16",
+              "e1rmKg": 108.4
+            },
+            {
+              "date": "2026-11-23",
+              "e1rmKg": 109.1
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-rdl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 140.6,
+          "method": "rts",
+          "trendKgPerWeek": 1.83,
+          "points": [
+            {
+              "date": "2026-10-09",
+              "e1rmKg": 127.3
+            },
+            {
+              "date": "2026-10-16",
+              "e1rmKg": 120
+            },
+            {
+              "date": "2026-10-23",
+              "e1rmKg": 129.7
+            },
+            {
+              "date": "2026-10-30",
+              "e1rmKg": 132.4
+            },
+            {
+              "date": "2026-11-06",
+              "e1rmKg": 132.4
+            },
+            {
+              "date": "2026-11-13",
+              "e1rmKg": 134.9
+            },
+            {
+              "date": "2026-11-20",
+              "e1rmKg": 134.9
+            },
+            {
+              "date": "2026-11-27",
+              "e1rmKg": 140.6
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-squat",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-squat",
+          "title": "Squat",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 138.7,
+          "method": "rts",
+          "trendKgPerWeek": -1.12,
+          "points": [
+            {
+              "date": "2026-10-09",
+              "e1rmKg": 196.9
+            },
+            {
+              "date": "2026-10-16",
+              "e1rmKg": 141.4
+            },
+            {
+              "date": "2026-10-23",
+              "e1rmKg": 141.4
+            },
+            {
+              "date": "2026-10-30",
+              "e1rmKg": 141.4
+            },
+            {
+              "date": "2026-11-06",
+              "e1rmKg": 141.4
+            },
+            {
+              "date": "2026-11-13",
+              "e1rmKg": 119.6
+            },
+            {
+              "date": "2026-11-20",
+              "e1rmKg": 136.5
+            },
+            {
+              "date": "2026-11-27",
+              "e1rmKg": 138.7
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-calf",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-calf",
+          "title": "Standing Calf Raise",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 129.5,
+          "method": "epley",
+          "trendKgPerWeek": 0,
+          "points": [
+            {
+              "date": "2026-10-09",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-10-16",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-10-23",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-10-30",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-11-06",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-11-13",
+              "e1rmKg": 126
+            },
+            {
+              "date": "2026-11-20",
+              "e1rmKg": 129.5
+            },
+            {
+              "date": "2026-11-27",
+              "e1rmKg": 129.5
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-pushdown",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pushdown",
+          "title": "Triceps Pushdown",
+          "type": "weight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 45.5,
+          "method": "epley",
+          "trendKgPerWeek": 0.59,
+          "points": [
+            {
+              "date": "2026-10-05",
+              "e1rmKg": 42
+            },
+            {
+              "date": "2026-10-12",
+              "e1rmKg": 42
+            },
+            {
+              "date": "2026-10-19",
+              "e1rmKg": 42
+            },
+            {
+              "date": "2026-10-26",
+              "e1rmKg": 42
+            },
+            {
+              "date": "2026-11-02",
+              "e1rmKg": 43.3
+            },
+            {
+              "date": "2026-11-09",
+              "e1rmKg": 44.4
+            },
+            {
+              "date": "2026-11-16",
+              "e1rmKg": 45.5
+            },
+            {
+              "date": "2026-11-23",
+              "e1rmKg": 45.5
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-dips",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-dips",
+          "title": "Weighted Dips",
+          "type": "bodyweight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 152.4,
+          "method": "rts",
+          "trendKgPerWeek": 4.59,
+          "points": [
+            {
+              "date": "2026-10-05",
+              "e1rmKg": 120.5
+            },
+            {
+              "date": "2026-10-12",
+              "e1rmKg": 121.4
+            },
+            {
+              "date": "2026-10-19",
+              "e1rmKg": 122.1
+            },
+            {
+              "date": "2026-10-26",
+              "e1rmKg": 151
+            },
+            {
+              "date": "2026-11-02",
+              "e1rmKg": 155.5
+            },
+            {
+              "date": "2026-11-09",
+              "e1rmKg": 155.1
+            },
+            {
+              "date": "2026-11-16",
+              "e1rmKg": 148.3
+            },
+            {
+              "date": "2026-11-23",
+              "e1rmKg": 152.4
+            }
+          ]
+        }
+      },
+      {
+        "id": "exercise.syn-pullup",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pullup",
+          "title": "Weighted Pull Up",
+          "type": "bodyweight_reps",
+          "sessions": 1,
+          "bestE1rmKg": 111.5,
+          "method": "rts",
+          "trendKgPerWeek": 0.94,
+          "points": [
+            {
+              "date": "2026-10-07",
+              "e1rmKg": 106.2
+            },
+            {
+              "date": "2026-10-14",
+              "e1rmKg": 107.5
+            },
+            {
+              "date": "2026-10-21",
+              "e1rmKg": 109.1
+            },
+            {
+              "date": "2026-10-28",
+              "e1rmKg": 110.2
+            },
+            {
+              "date": "2026-11-04",
+              "e1rmKg": 111.5
+            },
+            {
+              "date": "2026-11-11",
+              "e1rmKg": 108.9
+            },
+            {
+              "date": "2026-11-18",
+              "e1rmKg": 112.6
+            },
+            {
+              "date": "2026-11-25",
+              "e1rmKg": 111.5
+            }
+          ]
+        }
+      }
+    ],
+    "prs": [
+      {
+        "id": "pr.syn-bench.2026-11-23",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-bench",
+          "title": "Bench Press",
+          "date": "2026-11-23",
+          "e1rmKg": 116.2,
+          "previousKg": 114,
+          "jumpPct": 1.95,
+          "status": "confirmed",
+          "resolvedOn": "2026-11-23"
+        }
+      },
+      {
+        "id": "pr.syn-rdl.2026-11-27",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "date": "2026-11-27",
+          "e1rmKg": 140.6,
+          "previousKg": 134.9,
+          "jumpPct": 4.22,
+          "status": "confirmed",
+          "resolvedOn": "2026-11-27"
+        }
+      }
+    ],
+    "progression": [
+      {
+        "id": "progression.syn-assisted",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-assisted",
+          "title": "Assisted Chin Up",
+          "repMin": 8,
+          "repMax": 12,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-bench",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-bench",
+          "title": "Bench Press",
+          "repMin": 6,
+          "repMax": 10,
+          "status": "hold",
+          "reason": "rpe_high",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-calf",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-calf",
+          "title": "Standing Calf Raise",
+          "repMin": 12,
+          "repMax": 15,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-curl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-curl",
+          "title": "Dumbbell Curl",
+          "repMin": 8,
+          "repMax": 12,
+          "status": "hold",
+          "reason": "rpe_missing",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-dips",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-dips",
+          "title": "Weighted Dips",
+          "repMin": 8,
+          "repMax": 12,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-ohp",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-ohp",
+          "title": "Overhead Press",
+          "repMin": 6,
+          "repMax": 10,
+          "status": "hold",
+          "reason": "rpe_high",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-pullup",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pullup",
+          "title": "Weighted Pull Up",
+          "repMin": 5,
+          "repMax": 8,
+          "status": "hold",
+          "reason": "rpe_high",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-pushdown",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pushdown",
+          "title": "Triceps Pushdown",
+          "repMin": 10,
+          "repMax": 15,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-pushup",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-pushup",
+          "title": "Push Up",
+          "repMin": 12,
+          "repMax": 15,
+          "status": "progress",
+          "reason": null,
+          "action": "add_rep",
+          "fromKg": null,
+          "toKg": null,
+          "reps": 16
+        }
+      },
+      {
+        "id": "progression.syn-rdl",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-rdl",
+          "title": "Romanian Deadlift",
+          "repMin": 6,
+          "repMax": 10,
+          "status": "hold",
+          "reason": "rpe_missing",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-row",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-row",
+          "title": "Barbell Row",
+          "repMin": 6,
+          "repMax": 10,
+          "status": "progress",
+          "reason": null,
+          "action": "add_load",
+          "fromKg": 70,
+          "toKg": 72.5,
+          "reps": null
+        }
+      },
+      {
+        "id": "progression.syn-squat",
+        "hevy_derived": true,
+        "value": {
+          "templateId": "syn-squat",
+          "title": "Squat",
+          "repMin": 5,
+          "repMax": 8,
+          "status": "hold",
+          "reason": "below_top",
+          "action": null,
+          "fromKg": null,
+          "toKg": null,
+          "reps": null
+        }
+      }
+    ],
+    "deload": {
+      "id": "deload",
+      "hevy_derived": true,
+      "value": {
+        "deload": false,
+        "sets": 40.5,
+        "baselineSets": 43.5,
+        "ratio": 0.931
+      }
+    },
+    "quality": {
+      "id": "quality",
+      "hevy_derived": true,
+      "value": {
+        "workingSets": 40,
+        "probableWarmups": 1,
+        "setsMissingRpe": 4,
+        "setsMissingLoad": 0,
+        "heldPrs": 0,
+        "rejectedPrs": 0
+      }
+    },
+    "anchors": [
+      {
+        "id": "anchor.logging",
+        "hevy_derived": false,
+        "value": {
+          "dimension": "logging",
+          "score": 5,
+          "basis": [
+            "intake"
+          ]
+        }
+      },
+      {
+        "id": "anchor.energy",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "energy",
+          "score": 5,
+          "basis": [
+            "intake",
+            "targets"
+          ]
+        }
+      },
+      {
+        "id": "anchor.protein",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "protein",
+          "score": 4,
+          "basis": [
+            "intake",
+            "targets"
+          ]
+        }
+      },
+      {
+        "id": "anchor.weight_rate",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "weight_rate",
+          "score": 5,
+          "basis": [
+            "weight_slope"
+          ]
+        }
+      },
+      {
+        "id": "anchor.training_volume",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "training_volume",
+          "score": 3,
+          "basis": [
+            "volume.chest",
+            "volume.lats",
+            "volume.upper_back",
+            "volume.lower_back",
+            "volume.shoulders",
+            "volume.biceps",
+            "volume.triceps",
+            "volume.forearms",
+            "volume.abdominals",
+            "volume.quadriceps",
+            "volume.hamstrings",
+            "volume.glutes",
+            "volume.calves",
+            "volume.adductors"
+          ]
+        }
+      },
+      {
+        "id": "anchor.progression",
+        "hevy_derived": true,
+        "value": {
+          "dimension": "progression",
+          "score": 4,
+          "basis": [
+            "exercise.syn-assisted",
+            "exercise.syn-row",
+            "exercise.syn-bench",
+            "exercise.syn-curl",
+            "exercise.syn-ohp",
+            "exercise.syn-pushup",
+            "exercise.syn-rdl",
+            "exercise.syn-squat",
+            "exercise.syn-calf",
+            "exercise.syn-pushdown",
+            "exercise.syn-dips",
+            "exercise.syn-pullup"
+          ]
+        }
+      }
+    ]
+  },
+  "hevy_derived": true,
+  "hash": "237b76ff5f1a5f06f2410d292d7643a6edf396ac0272f30651ac2f796ea6381d"
+}

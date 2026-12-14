@@ -14,6 +14,7 @@
     "@hono/node-server": "^1.19.14",
     "@jevi/contracts": "workspace:*",
     "@jevi/foods": "workspace:*",
+    "@jevi/metrics": "workspace:*",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/api-logs": "^0.222.0",
     "@opentelemetry/exporter-logs-otlp-proto": "^0.222.0",

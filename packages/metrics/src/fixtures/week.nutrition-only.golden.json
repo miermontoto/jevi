@@ -1,0 +1,105 @@
+{
+  "schema": "week_bundle/1",
+  "metricsVersion": "metrics/1",
+  "asOf": "2026-11-29",
+  "weekStart": "2026-11-23",
+  "weekEnd": "2026-11-29",
+  "fields": {
+    "intake": {
+      "id": "intake",
+      "hevy_derived": false,
+      "value": {
+        "days": [
+          {
+            "date": "2026-11-23",
+            "status": "complete",
+            "kcal": 2792,
+            "protein": 160.1,
+            "carbs": 370.7,
+            "fat": 74.3
+          },
+          {
+            "date": "2026-11-24",
+            "status": "complete",
+            "kcal": 2896,
+            "protein": 159.2,
+            "carbs": 413.3,
+            "fat": 67.3
+          },
+          {
+            "date": "2026-11-25",
+            "status": "complete",
+            "kcal": 2718,
+            "protein": 147.2,
+            "carbs": 402.1,
+            "fat": 57.8
+          },
+          {
+            "date": "2026-11-26",
+            "status": "partial",
+            "kcal": 1706,
+            "protein": 102,
+            "carbs": 229.1,
+            "fat": 42.4
+          },
+          {
+            "date": "2026-11-27",
+            "status": "complete",
+            "kcal": 2291,
+            "protein": 135.9,
+            "carbs": 298.9,
+            "fat": 61.3
+          },
+          {
+            "date": "2026-11-28",
+            "status": "complete",
+            "kcal": 2672,
+            "protein": 132.6,
+            "carbs": 372,
+            "fat": 72.6
+          },
+          {
+            "date": "2026-11-29",
+            "status": "complete",
+            "kcal": 2830,
+            "protein": 146.2,
+            "carbs": 401.1,
+            "fat": 71.1
+          }
+        ],
+        "completeDays": 6,
+        "partialDays": 1,
+        "unloggedDays": 0,
+        "meanKcal": 2700,
+        "meanProtein": 146.9
+      }
+    },
+    "weight": null,
+    "weightSlope": null,
+    "tdee": null,
+    "targets": null,
+    "nextTargets": null,
+    "training": null,
+    "volume": [],
+    "exercises": [],
+    "prs": [],
+    "progression": [],
+    "deload": null,
+    "quality": null,
+    "anchors": [
+      {
+        "id": "anchor.logging",
+        "hevy_derived": false,
+        "value": {
+          "dimension": "logging",
+          "score": 5,
+          "basis": [
+            "intake"
+          ]
+        }
+      }
+    ]
+  },
+  "hevy_derived": false,
+  "hash": "cb1b5f840e88330a63b163736d0f7e727bc6d0cb70602aff94b40500dddea259"
+}
