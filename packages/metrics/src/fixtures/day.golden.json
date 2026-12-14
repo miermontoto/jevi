@@ -1,0 +1,82 @@
+{
+  "schema": "day_bundle/1",
+  "metricsVersion": "metrics/1",
+  "asOf": "2026-11-26",
+  "date": "2026-11-26",
+  "fields": {
+    "intake": {
+      "id": "intake",
+      "hevy_derived": false,
+      "value": {
+        "date": "2026-11-26",
+        "status": "partial",
+        "kcal": 1706,
+        "protein": 102,
+        "carbs": 229.1,
+        "fat": 42.4
+      }
+    },
+    "weight": {
+      "id": "weight",
+      "hevy_derived": false,
+      "value": {
+        "date": "2026-11-26",
+        "kg": 77.3
+      }
+    },
+    "trend": {
+      "id": "weight_trend",
+      "hevy_derived": true,
+      "value": {
+        "date": "2026-11-26",
+        "kg": 77.3,
+        "trendKg": 77.91
+      }
+    },
+    "targets": {
+      "id": "targets",
+      "hevy_derived": true,
+      "value": {
+        "goal": "cut",
+        "ratePctPerWeek": 0.5,
+        "tdeeKcal": 3209,
+        "weightKg": 78.12,
+        "kcal": 2779,
+        "floorKcal": 1926,
+        "floored": false,
+        "stepCapped": false,
+        "proteinG": 171.9,
+        "proteinMinG": 125,
+        "proteinMaxG": 171.9,
+        "fatG": 61.8,
+        "carbsG": 383.9
+      }
+    },
+    "remaining": {
+      "id": "remaining",
+      "hevy_derived": true,
+      "value": {
+        "kcal": 1073,
+        "protein": 69.9,
+        "carbs": 154.8,
+        "fat": 19.4
+      }
+    },
+    "workouts": [],
+    "anchors": [
+      {
+        "id": "anchor.logging",
+        "hevy_derived": false,
+        "value": {
+          "dimension": "logging",
+          "score": 3,
+          "basis": [
+            "intake"
+          ]
+        }
+      }
+    ]
+  },
+  "hevy_derived": true,
+  "hash": "e4e2162b35914e6ab8f2623bdbe90570e1f37fafc38438934a6d352cb0526567"
+}
