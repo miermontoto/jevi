@@ -8,13 +8,14 @@
   import { api, apiErrorCode } from '$lib/api';
   import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel } from '$lib/agent';
   import { decimal, grams, kcal } from '$lib/nutrition';
-  import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, TARGET_ISSUE_LABELS, targetIssues } from '$lib/metrics';
+  import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
 
   let { initial, week, readonly }: { initial: WeeklyStatusResponse; week: string; readonly: boolean } = $props();
 
   const SCORE_MAX = 5;
   const CLOSED_ERROR = 'closed';
+  const SEPARATOR = ' · ';
   const STATUS_LABELS = { confirmed: m.weekly_status_confirmed, dismissed: m.weekly_status_dismissed } as const;
 
   // lo de la carga hasta que una acción o el sondeo lo sustituyen (y de nuevo al cambiar de semana)
@@ -85,7 +86,7 @@
   {/if}
 
   {#if !closedWeek}
-    <p class="muted small">{m.weekly_open()}</p>
+    <p class="muted small">{m.weekly_open()} <a href={`?${WEEK_PARAM}=${shiftWeek(week, -1)}`}>{m.weekly_last_week()}</a></p>
   {:else if evaluation?.status === 'evaluating'}
     <p role="status">{m.weekly_waiting()}</p>
   {:else if evaluation?.status === 'failed'}
@@ -112,7 +113,7 @@
                   {#each Array.from({ length: SCORE_MAX }, (_, i) => i < score.score) as on, i (i)}<span class="dot" class:on></span>{/each}
                 </span>
               </div>
-              {#if score.score !== score.anchor}<p class="muted small">{m.weekly_score_moved({ anchor: score.anchor })}{#if score.deltaReason} · {score.deltaReason}{/if}</p>{/if}
+              {#if score.score !== score.anchor}<p class="muted small">{m.weekly_score_moved({ anchor: score.anchor })}{#if score.deltaReason}{SEPARATOR}{score.deltaReason}{/if}</p>{/if}
             </li>
           {/each}
         </ul>
@@ -142,7 +143,7 @@
             </p>
           {:else}
             <h4>{m.weekly_proposal_routine({ exercise: proposal.payload.exerciseTitle ?? proposal.payload.exerciseId, routine: proposal.payload.routineTitle ?? proposal.payload.routineId })}</h4>
-            <p>{changes(proposal.payload).join(' · ')}</p>
+            <p>{changes(proposal.payload).join(SEPARATOR)}</p>
             <p class="muted small">{m.weekly_routine_note()}</p>
           {/if}
           <p class="muted small"><q>{proposal.payload.reason}</q></p>

@@ -180,6 +180,7 @@
   "weekly_request": "Revisar esta semana",
   "weekly_retry": "Volver a intentarlo",
   "weekly_open": "Podrás revisar esta semana cuando termine.",
+  "weekly_last_week": "Ver la semana pasada",
   "weekly_waiting": "Tu ordenador está revisando la semana…",
   "weekly_failed": "La revisión no se pudo terminar.",
   "weekly_closed": "Esto ya estaba decidido.",

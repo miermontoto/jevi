@@ -180,6 +180,7 @@
   "weekly_request": "Review this week",
   "weekly_retry": "Try again",
   "weekly_open": "You can review this week once it's over.",
+  "weekly_last_week": "See last week",
   "weekly_waiting": "Your computer is reviewing the week…",
   "weekly_failed": "The review couldn't be finished.",
   "weekly_closed": "This was already decided.",
