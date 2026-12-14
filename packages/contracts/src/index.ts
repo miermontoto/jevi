@@ -1,5 +1,6 @@
 // vocabulario compartido entre la api y la web: enums de dominio y las formas que viajan por /api
 export * from './dates.js';
+export * from './metrics.js';
 export * from './nutrition.js';
 
 export const LOCALES = ['en', 'es'] as const;
