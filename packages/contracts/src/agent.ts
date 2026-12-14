@@ -1,0 +1,171 @@
+// agentes (j5): clases de run, máquinas vinculadas, estimaciones de comida con su propuesta, y las formas que viajan
+// por /api/agent y /api/meal-estimates. los agentes corren en el runner de cada titular; jevi nunca llama a un proveedor
+import type { FoodRef, FoodSource, MealSlot, MealStatus, Nutrients } from './nutrition.js';
+
+// clases de run (rh_run.kind): ping tras confirmar la máquina, meal por cada estimación, weekly tras j4
+export const AGENT_RUN_KINDS = ['ping', 'meal', 'weekly'] as const;
+export type AgentRunKind = (typeof AGENT_RUN_KINDS)[number];
+
+// a qué apunta rh_run.subject_id
+export const AGENT_SUBJECT_KINDS = ['meal_estimate', 'week'] as const;
+export type AgentSubjectKind = (typeof AGENT_SUBJECT_KINDS)[number];
+
+// cómo llega una comida al agente: texto, dictado del teclado o foto (la foto, con @platform/media)
+export const MEAL_INPUT_KINDS = ['text', 'voice', 'photo'] as const;
+export type MealInputKind = (typeof MEAL_INPUT_KINDS)[number];
+export const MEAL_TEXT_INPUT_KINDS = ['text', 'voice'] as const satisfies readonly MealInputKind[];
+export const MEAL_INPUT_MAX_CHARS = 500;
+
+// de dónde sacó el agente los gramos de una línea: dichos, una ración, a ojo en la foto o lo típico
+export const MEAL_GRAM_BASES = ['stated', 'portion', 'visual', 'typical'] as const;
+export type MealGramBasis = (typeof MEAL_GRAM_BASES)[number];
+
+// ciclo de una estimación: el agente propone, el titular confirma (crea la comida) o descarta; sin propuesta a tiempo
+// o con el run cancelado, caduca y se registra a mano
+export const MEAL_ESTIMATE_STATUSES = ['estimating', 'proposed', 'confirmed', 'discarded', 'expired'] as const satisfies readonly MealStatus[];
+export type MealEstimateStatus = (typeof MEAL_ESTIMATE_STATUSES)[number];
+// las que aún admiten una propuesta del agente
+export const MEAL_ESTIMATE_OPEN: readonly MealEstimateStatus[] = ['estimating', 'proposed'];
+
+// avisos de una propuesta: van al agente (puede corregir y volver a proponer) y a la tarjeta
+export const MEAL_PROPOSAL_WARNINGS = ['atwater', 'portion_high', 'portion_low', 'wide_range', 'meal_energy_high'] as const;
+export type MealProposalWarningCode = (typeof MEAL_PROPOSAL_WARNINGS)[number];
+// la pregunta aclaratoria (como mucho una) viaja en la tarjeta
+export const MEAL_QUESTION_MAX_CHARS = 200;
+
+export interface MealGrams {
+  est: number;
+  low: number;
+  high: number;
+}
+
+export interface MealProposalItem {
+  ref: FoodRef;
+  source: FoodSource;
+  name: string;
+  brand: string | null;
+  grams: MealGrams;
+  basis: MealGramBasis;
+  // no se ve ni se dijo (aceite, aliño)
+  implicit: boolean;
+  // calculados en código para grams.est
+  nutrients: Nutrients;
+}
+
+export interface MealProposalWarning {
+  // índice de la línea; null = de la comida entera
+  item: number | null;
+  code: MealProposalWarningCode;
+}
+
+export interface MealProposal {
+  items: MealProposalItem[];
+  totals: Nutrients;
+  question: string | null;
+  warnings: MealProposalWarning[];
+}
+
+// la etiqueta «generado por ia · <modelo> en tu runner (<proveedor>)»
+export interface AiLabel {
+  model: string | null;
+  provider: string | null;
+}
+
+export interface MealEstimateView {
+  id: number;
+  localDate: string;
+  slot: MealSlot;
+  input: MealInputKind;
+  text: string | null;
+  status: MealEstimateStatus;
+  createdAt: number;
+  proposal: MealProposal | null;
+  ai: AiLabel | null;
+}
+
+export interface MealEstimatesResponse {
+  estimates: MealEstimateView[];
+}
+
+export interface MealEstimateRequest {
+  localDate: string;
+  slot: MealSlot;
+  input: (typeof MEAL_TEXT_INPUT_KINDS)[number];
+  text: string;
+}
+
+// lo que el titular se queda de la propuesta: líneas por índice con sus gramos (las que no estén, fuera)
+export interface MealEstimateConfirm {
+  items: { index: number; grams: number }[];
+}
+
+// una máquina vinculada tal como la ve la web
+export interface AgentMachineView {
+  id: number;
+  name: string | null;
+  label: string | null;
+  version: string | null;
+  // features de su último claim; null = aún no ha reclamado
+  features: string[] | null;
+  // las de minFeatures que no anunció: hay que actualizar el runner
+  missingFeatures: string[];
+  confirmed: boolean;
+  paused: boolean;
+  online: boolean;
+  lastSeenAt: number;
+  createdAt: number;
+  // la cuenta del backend (backend_info), solo por transparencia
+  backend: { authMethod: string | null; apiProvider: string | null } | null;
+  // credenciales de api (no la suscripción): factura esa cuenta, con sus condiciones comerciales
+  apiKey: boolean;
+}
+
+// aviso de cada vinculación nueva, con un clic para revocarla, hasta que el titular lo descarta
+export interface PairingNoticeView {
+  id: number;
+  machineId: number;
+  label: string | null;
+  createdAt: number;
+}
+
+export const PING_STATUSES = ['waiting', 'done', 'failed'] as const;
+export type PingStatus = (typeof PING_STATUSES)[number];
+
+export interface AgentPingView {
+  status: PingStatus;
+  reply: string | null;
+  createdAt: number;
+}
+
+export interface AgentStatusResponse {
+  // hay un host de runners en este servidor
+  available: boolean;
+  // el host falso de desarrollo: la web ofrece simular una vinculación
+  simulated: boolean;
+  aiConsent: boolean;
+  setupCommand: string;
+  maxMachines: number;
+  machines: AgentMachineView[];
+  notices: PairingNoticeView[];
+  ping: AgentPingView | null;
+}
+
+// cuentas de backend que simula la vinculación de desarrollo
+export const SIMULATED_BACKENDS = ['subscription', 'api_key', 'outdated'] as const;
+export type SimulatedBackend = (typeof SIMULATED_BACKENDS)[number];
+
+// códigos { error } de /api/agent y /api/meal-estimates que la web distingue
+export const AGENT_ERRORS = {
+  aiConsent: 'ai_consent',
+  noRunner: 'no_runner',
+  quota: 'quota',
+  machineLimit: 'machine_limit',
+  closed: 'closed',
+} as const;
+export type AgentError = (typeof AGENT_ERRORS)[keyof typeof AGENT_ERRORS];
+
+// en línea = último claim hace menos de esto (el daemon reclama cada pocos segundos)
+export const MACHINE_ONLINE_MS = 30_000;
+// auth_method de un login con suscripción (claude auth status); cualquier otro son credenciales de api o de la nube
+export const SUBSCRIPTION_AUTH_METHOD = 'claude.ai';
+export const isApiKeyBackend = (authMethod: string | null | undefined): boolean => !!authMethod && authMethod !== SUBSCRIPTION_AUTH_METHOD;
