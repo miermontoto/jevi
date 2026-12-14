@@ -1,12 +1,30 @@
 // purga de lo registrado a mano con el consentimiento de salud: comidas y sus líneas, estado de los días, alimentos
 // propios, escaneos vistos, pesos y el perfil corporal (columnas de users), y lo que los agentes generaron con ellos
-// (estimaciones con su foto, alimentos vistos, respuestas y los runs del kit, cuyo input, resultado y feed los llevan).
+// (estimaciones con su foto, alimentos vistos, respuestas, los runs del kit, cuyo input, resultado y feed los llevan, y
+// las revisiones semanales con sus propuestas), y el objetivo con los objetivos propios.
 // va tras purgeHevyData en la misma transacción (los pesos de hevy ya no están: borra los que queden, de cualquier
 // origen). off_product es compartido y no se toca
 import { and, eq, isNotNull, or } from 'drizzle-orm';
 import type { DeletionScope } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentReply, dayLog, deletionLedger, meal, mealEstimate, mealItem, mealPhoto, offSeen, rhRun, userFood, users, weightEntry } from '../db/schema.js';
+import {
+  agentFoodRef,
+  agentReply,
+  dayLog,
+  deletionLedger,
+  meal,
+  mealEstimate,
+  mealItem,
+  mealPhoto,
+  offSeen,
+  rhRun,
+  userFood,
+  userGoal,
+  users,
+  weeklyEvaluation,
+  weeklyProposal,
+  weightEntry,
+} from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const HEALTH_SCOPE: DeletionScope = 'health';
@@ -21,6 +39,10 @@ export const purgeHealthData = (userId: number): AuditCounts =>
       agentRuns: tx.delete(rhRun).where(eq(rhRun.userId, userId)).run().changes,
       agentFoodRefs: tx.delete(agentFoodRef).where(eq(agentFoodRef.userId, userId)).run().changes,
       agentReplies: tx.delete(agentReply).where(eq(agentReply.userId, userId)).run().changes,
+      // las propuestas antes que sus evaluaciones, por la misma razón
+      weeklyProposals: tx.delete(weeklyProposal).where(eq(weeklyProposal.userId, userId)).run().changes,
+      weeklyEvaluations: tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.userId, userId)).run().changes,
+      goals: tx.delete(userGoal).where(eq(userGoal.userId, userId)).run().changes,
       mealItems: tx.delete(mealItem).where(eq(mealItem.userId, userId)).run().changes,
       meals: tx.delete(meal).where(eq(meal.userId, userId)).run().changes,
       dayLogs: tx.delete(dayLog).where(eq(dayLog.userId, userId)).run().changes,

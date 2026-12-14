@@ -15,6 +15,7 @@ export const AGENT_ERROR_TEXT: Record<AgentError, () => string> = {
   photo_type: m.agent_error_photo_type,
   photo_too_large: m.agent_error_photo_too_large,
   photo_invalid: m.agent_error_photo_invalid,
+  week_open: m.agent_error_week_open,
 };
 
 // api_provider de backend_info (claude auth status) → nombre comercial; uno desconocido sale tal cual

@@ -2,14 +2,16 @@
 // no reclamar un run sin consentimiento, el claim para las platformTools y los adjuntos del segmento, la bajada de un
 // adjunto la repite, y allow() la recalcula en cada list y cada call (un consentimiento retirado, caducado por versión
 // o hevy desconectado cortan a mitad de run). la puerta de ia de hevy es un requisito legal (términos de hevy): bajo
-// none, las tools y los campos de hevy solo llegan a las cuentas del responsable
+// none, las tools y los campos de hevy solo llegan a las cuentas del responsable; bajo on_demand, solo a lo que el
+// titular pidió (runAccess la cierra a una revisión del lunes que ya estaba en cola)
 import { AI_PROCESSING_CONSENT, HEALTH_DATA_CONSENT } from '@jevi/contracts';
 import { config } from '../../config.js';
 import { hasActiveConsent } from '../../queries/consents.js';
 import { getHevyConnection } from '../../queries/hevy.js';
 import { getMealEstimate } from '../../queries/meal-estimates.js';
 import { getUser } from '../../queries/users.js';
-import { AGENT_KIND, AGENT_SEGMENT_GRACE_MS, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, type AgentToolName, type AgentToolScope } from '../../constants.js';
+import { getWeeklyEvaluation } from '../../queries/weekly.js';
+import { AGENT_KIND, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, type AgentToolName, type AgentToolScope } from '../../constants.js';
 import type { AgentRun } from './host.js';
 
 export interface AgentAccess {
@@ -35,6 +37,16 @@ export function agentAccess(userId: number): AgentAccess {
   return { ai, health, hevy };
 }
 
+// una revisión del lunes (en cola de antes de pasar a on_demand): on_demand solo aprueba lo que pide el botón
+const scheduledUnderOnDemand = (run: AgentRun): boolean =>
+  config.hevyAiApproval === 'on_demand' && run.subjectKind === 'week' && run.subjectId !== null && getWeeklyEvaluation(run.userId, run.subjectId)?.trigger === 'scheduled';
+
+/** la foto de accesos de un run: la de su titular, sin hevy para una revisión del lunes bajo on_demand */
+export function runAccess(run: AgentRun): AgentAccess {
+  const access = agentAccess(run.userId);
+  return access.hevy && scheduledUnderOnDemand(run) ? { ...access, hevy: false } : access;
+}
+
 // la comida del run trae foto (el scope photo solo existe para ella)
 const hasPhoto = (run: AgentRun): boolean =>
   run.subjectKind === 'meal_estimate' && run.subjectId !== null && getMealEstimate(run.userId, run.subjectId)?.input === 'photo';
@@ -52,17 +64,14 @@ export const runAllowed = (run: Pick<AgentRun, 'kind'>, access: AgentAccess): bo
 /** la foto viaja (adjunto o get_meal_photo) solo con los dos consentimientos */
 export const photosAllowed = (access: AgentAccess): boolean => access.ai && access.health;
 
-/** el segmento pasó su timeoutMs (más margen): el daemon ya debía haberlo cortado */
-export const segmentExpired = (run: Pick<AgentRun, 'kind' | 'claimedAt'>, nowMs: number): boolean =>
-  run.claimedAt !== null && nowMs > run.claimedAt.getTime() + AGENT_KIND[run.kind].timeoutMs + AGENT_SEGMENT_GRACE_MS;
-
 /** las tools del run con esa foto de accesos: las de su clase que la puerta deja */
 export const agentToolsFor = (run: AgentRun, access: AgentAccess): AgentToolName[] =>
   runAllowed(run, access) ? AGENT_KIND[run.kind].tools.filter((tool) => scopeAllowed(AGENT_TOOL_SCOPES[tool], access, run)) : [];
 
-/** allow() del endpoint mcp: solo el agente de un run vivo en su segmento, y solo las tools que su clase y la puerta le dejan ahora */
+/** allow() del endpoint mcp: solo el agente de un run vivo en su segmento (principal() ya rechaza uno pasado de su tope),
+ *  y solo las tools que su clase y la puerta le dejan ahora */
 export function allowAgentTool(principal: { userId: number; run: AgentRun | null }, tool: string): boolean {
   const run = principal.run;
-  if (!run || run.userId !== principal.userId || segmentExpired(run, Date.now())) return false;
-  return agentToolsFor(run, agentAccess(run.userId)).includes(tool as AgentToolName);
+  if (!run || run.userId !== principal.userId) return false;
+  return agentToolsFor(run, runAccess(run)).includes(tool as AgentToolName);
 }

@@ -1,18 +1,23 @@
 // la puerta de ia de hevy (términos de hevy, requisito legal): bajo HEVY_AI_APPROVAL=none, un run de un titular que no
 // es el responsable nunca lista ni llama una tool de hevy y ninguna tool de nutrition le devuelve un campo derivado de
 // hevy, aunque tenga hevy conectado y todos los consentimientos. el responsable sí; standing y on_demand abren la
-// puerta a todos; un valor desconocido la cierra; y allow() la mira en cada list y cada call (no solo al reclamar)
+// puerta a todos; un valor desconocido la cierra; y allow() la mira en cada list y cada call (no solo al reclamar). la
+// revisión semanal igual: sin la puerta, su bundle sale sin nada de hevy (nutritionOnly), las evaluaciones previas que
+// vieron hevy no salen, propose_routine_change no existe, y ni el run ni la evaluación quedan marcados. bajo on_demand,
+// lo mismo para una revisión del lunes que ya estaba en cola: on_demand solo aprueba la del botón
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { AI_PROCESSING_CONSENT, type AgentRunKind } from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, type AgentRunKind, type WeeklyEvaluation } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { consents, hevyRoutine, hevyWorkout, weightEntry } from '../db/schema.js';
+import { createWeeklyEvaluation, getWeeklyEvaluation, markWeeklyEvaluationHevyDerived, saveWeeklyEvaluationResult } from '../queries/weekly.js';
 import { testUser } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { FIXTURE_FOODS } from '../testing/nutrition-env.js';
 import { AGENT_KIND, AGENT_TOOL, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, SESSION_COOKIE } from '../constants.js';
+import { requestWeeklyEvaluation } from '../services/agent/weekly.js';
 import { agentTools } from './tools.js';
 
 const env = agentTestEnv('jevi-hevy-gate-');
@@ -30,6 +35,9 @@ beforeEach(() => {
 });
 
 const DAY = '2026-12-10';
+// la semana iso de DAY, ya cerrada
+const WEEK = '2026-12-07';
+const PRIOR_WEEK = '2026-11-30';
 // lo que solo puede salir de hevy: si aparece en una salida, la puerta tiene un agujero
 const HEVY_KG = 83.7;
 const HEVY_MARK = 'HEVYSECRET';
@@ -46,7 +54,11 @@ const SAMPLE_ARGS: Readonly<Record<string, unknown>> = {
   [AGENT_TOOL.getDayLog]: { date: DAY },
   [AGENT_TOOL.proposeMeal]: { items: [{ ref: FIXTURE_FOODS.chicken, grams: { est: 150, low: 120, high: 180 }, basis: 'stated' }] },
   [AGENT_TOOL.getExerciseHistory]: { exercise: TEMPLATE },
+  [AGENT_TOOL.submitEvaluation]: { summary: 'ok', scores: [], findings: [], recommendations: [] },
+  [AGENT_TOOL.proposeTargets]: { kcal: 2200, protein_g: 150, fat_g: 70, reason: 'ok' },
+  [AGENT_TOOL.proposeRoutineChange]: { routine: 'r1', exercise: TEMPLATE, sets: 4, reason: 'ok' },
 };
+const EVALUATION: WeeklyEvaluation = { schema: 'weekly_eval/1', summary: `${HEVY_MARK} week`, scores: [], findings: [], recommendations: [] };
 
 const payload = JSON.stringify({ exercises: [{ exercise_template_id: TEMPLATE, title: `${HEVY_MARK} bench`, rest_seconds: 120, sets: [{ type: 'normal', weight_kg: 100, reps: 5 }] }] });
 
@@ -74,8 +86,23 @@ async function claimKind(host: AgentTestHost, user: { userId: number; token: str
       body: JSON.stringify({ localDate: DAY, slot: 'lunch', input: 'text', text: 'pechuga de pollo a la plancha' }),
     });
     assert.equal(res.status, 202);
-  } else host.runs.create({ userId: user.userId, kind, ext: { subjectKind: kind === 'weekly' ? 'week' : null, subjectId: null, hevyDerived: false } });
+  } else if (kind === 'weekly') {
+    const res = await app.request('/api/weekly', {
+      method: 'POST',
+      headers: { cookie: `${SESSION_COOKIE}=${user.token}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+      body: JSON.stringify({ weekStart: WEEK }),
+    });
+    assert.equal(res.status, 202);
+  } else host.runs.create({ userId: user.userId, kind, ext: { subjectKind: null, subjectId: null, hevyDerived: false } });
   return claim(host, daemon);
+}
+
+// una revisión anterior que vio datos de hevy (lleva HEVY_MARK)
+function priorHevyEvaluation(userId: number) {
+  const prior = createWeeklyEvaluation(userId, PRIOR_WEEK, 'button')!;
+  saveWeeklyEvaluationResult(userId, prior.id, EVALUATION, { model: 'opus', provider: null });
+  markWeeklyEvaluationHevyDerived(userId, prior.id);
+  return prior;
 }
 
 // llama a cada tool que el run tiene listada y devuelve todas las salidas juntas
@@ -87,7 +114,8 @@ async function everyOutput(token: string): Promise<string> {
 test('bajo none, un titular que no es el responsable no recibe ninguna tool ni ningún campo de hevy', async () => {
   for (const kind of ['weekly', 'meal'] as const) {
     const user = hevyUser(`gate-${kind}-user`);
-    const { run, token } = await claimKind(env.host, user, kind);
+    priorHevyEvaluation(user.userId);
+    const { run, token, principal } = await claimKind(env.host, user, kind);
     // sin foto, tampoco get_meal_photo
     const expected = AGENT_KIND[kind].tools.filter((tool) => !HEVY_TOOLS.includes(tool) && tool !== AGENT_TOOL.getMealPhoto);
     assert.deepEqual(run.policy.toolset.platformTools, expected, `${kind}: el claim no las trae`);
@@ -103,6 +131,15 @@ test('bajo none, un titular que no es el responsable no recibe ninguna tool ni n
     assert.ok(day.ok && day.data.weight === null, `${kind}: el peso de hevy no sale en get_day_log`);
     const all = await everyOutput(token);
     assert.ok(!all.includes(String(HEVY_KG)) && !all.includes(HEVY_MARK), `${kind}: ninguna salida lleva nada de hevy`);
+    if (kind !== 'weekly') continue;
+    const sent = await callTool(env.host, token, AGENT_TOOL.getMetricsBundle);
+    assert.ok(sent.ok && sent.data.bundle.hevy_derived === false, 'el bundle enviado no lleva nada de hevy');
+    assert.deepEqual([sent.data.bundle.fields.training, sent.data.bundle.fields.exercises, sent.data.bundle.fields.weight], [null, [], null], 'ni entrenos ni el peso de hevy');
+    const prior = await callTool(env.host, token, AGENT_TOOL.getPriorEvaluations);
+    assert.ok(prior.ok && prior.data.evaluations.length === 0, 'la revisión anterior vio hevy: no sale');
+    const evaluation = getWeeklyEvaluation(user.userId, principal.run!.subjectId!)!;
+    assert.equal(evaluation.hevyDerived, false, 'la evaluación no queda marcada');
+    assert.equal(evaluation.bundleHash, sent.data.bundle.hash, 'se guarda el hash de lo enviado, resellado');
   }
 });
 
@@ -117,7 +154,8 @@ test('bajo none, el peso manual sí sale: la puerta filtra el campo de hevy, no 
 
 test('bajo none, el responsable (HEVY_AI_OWNER_SUBS) sí recibe las tools y los campos de hevy', async () => {
   const user = hevyUser(OWNER_SUB);
-  const { run, token } = await claimKind(env.host, user, 'weekly');
+  priorHevyEvaluation(user.userId);
+  const { run, token, principal } = await claimKind(env.host, user, 'weekly');
   assert.deepEqual(run.policy.toolset.platformTools, AGENT_KIND.weekly.tools);
   assert.deepEqual(toolNames(env.host, token), AGENT_KIND.weekly.tools);
   const day = await callTool(env.host, token, AGENT_TOOL.getDayLog, { date: DAY });
@@ -129,6 +167,17 @@ test('bajo none, el responsable (HEVY_AI_OWNER_SUBS) sí recibe las tools y los 
   const history = await callTool(env.host, token, AGENT_TOOL.getExerciseHistory, { exercise: TEMPLATE });
   assert.ok(history.ok);
   assert.deepEqual(history.data.sessions.map((s: { date: string }) => s.date), [DAY]);
+  const sent = await callTool(env.host, token, AGENT_TOOL.getMetricsBundle);
+  assert.ok(sent.ok && sent.data.bundle.hevy_derived === true && sent.data.bundle.fields.training.value.workouts === 1, 'el bundle lleva sus entrenos');
+  const prior = await callTool(env.host, token, AGENT_TOOL.getPriorEvaluations);
+  assert.ok(prior.ok && prior.data.evaluations[0].evaluation.summary.includes(HEVY_MARK), 'y la revisión anterior');
+  const change = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange]);
+  assert.ok(change.ok, 'propone un cambio de rutina');
+  const cited = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Up from 100 kg x 5 to 4 sets.' });
+  assert.ok(cited.ok, 'el motivo cita la rutina que leyó y su propio cambio');
+  const madeUp = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Your best is 98765 kg.' });
+  assert.ok(!madeUp.ok && madeUp.text.includes('reason number #1: number') && !madeUp.text.includes('98765'), 'un número inventado en el motivo');
+  assert.equal(getWeeklyEvaluation(user.userId, principal.run!.subjectId!)!.hevyDerived, true, 'la evaluación queda marcada');
 });
 
 test('standing y on_demand abren la puerta a todos; un valor desconocido la deja cerrada', async () => {
@@ -146,6 +195,30 @@ test('standing y on_demand abren la puerta a todos; un valor desconocido la deja
     assert.ok(day.ok);
     assert.equal(day.data.weight?.kg === HEVY_KG, open, `HEVY_AI_APPROVAL=${approval}: el peso de hevy`);
   }
+});
+
+test('bajo on_demand, una revisión del lunes que ya estaba en cola no ve hevy; la del botón sí', async () => {
+  process.env.HEVY_AI_APPROVAL = 'standing';
+  const user = hevyUser('gate-on-demand-queued');
+  priorHevyEvaluation(user.userId);
+  const daemon = await confirmedDaemon(env.host, user.userId);
+  assert.ok(!('error' in requestWeeklyEvaluation(user.userId, WEEK, 'scheduled', Date.now())), 'en cola bajo standing');
+  process.env.HEVY_AI_APPROVAL = 'on_demand';
+  const { run, token, principal } = await claim(env.host, daemon);
+  const expected = AGENT_KIND.weekly.tools.filter((tool) => !HEVY_TOOLS.includes(tool));
+  assert.deepEqual([run.policy.toolset.platformTools, toolNames(env.host, token)], [expected, expected], 'ni el claim ni el list traen las de hevy');
+  const day = await callTool(env.host, token, AGENT_TOOL.getDayLog, { date: DAY });
+  assert.ok(day.ok && day.data.weight === null, 'ni el peso de hevy');
+  const sent = await callTool(env.host, token, AGENT_TOOL.getMetricsBundle);
+  assert.ok(sent.ok && sent.data.bundle.hevy_derived === false && sent.data.bundle.fields.training === null, 'el bundle sale sin hevy');
+  const prior = await callTool(env.host, token, AGENT_TOOL.getPriorEvaluations);
+  assert.ok(prior.ok && prior.data.evaluations.length === 0, 'ni la revisión anterior que vio hevy');
+  assert.ok(!(await everyOutput(token)).includes(HEVY_MARK));
+  assert.equal(getWeeklyEvaluation(user.userId, principal.run!.subjectId!)!.hevyDerived, false);
+
+  const pressed = hevyUser('gate-on-demand-button');
+  const button = await claimKind(env.host, pressed, 'weekly');
+  assert.ok(toolNames(env.host, button.token).includes(AGENT_TOOL.getRoutine), 'el botón es la aprobación de on_demand');
 });
 
 test('allow() mira la puerta en cada llamada: cerrarla, romper la conexión o quitar el responsable corta a mitad de run', async () => {

@@ -166,6 +166,10 @@ export const AUDIT_ACTIONS = [
   // una estimación pedida: el cupo diario cuenta estas, que ninguna purga borra (retirar y volver a dar el
   // consentimiento no lo reinicia)
   'ai.estimate',
+  // una revisión semanal pedida (el botón o el lunes): su cupo, como el de las estimaciones
+  'ai.weekly',
+  // el titular marcó una salida de la ia como problemática (el control «informar» de su tarjeta)
+  'ai.report',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 // filas borradas por tabla: nunca un valor
@@ -220,17 +224,13 @@ export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURE
 export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', audience: 'mcp', scope: 'run' } as const;
 // tope del cuerpo de /mcp y de llamadas por titular (un mensaje json-rpc por POST: cuenta mensajes, no peticiones)
 export const AGENT_MCP_LIMITS = { bodyBytes: 256 * 1024, rate: { max: 120, windowMs: 60_000 } } as const;
-// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize), registros dcr por ip y hora, y
-// lo que app.ts le pone delante (va en la raíz: el tope de 1 MiB de /api no lo cubre): su tope de cuerpo (el dcr
-// válido más grande ronda 21 KiB) y el de /oauth/token por ip (cada daemon refresca su acceso)
-export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20, bodyBytes: 32 * 1024, tokenLimit: { max: 120, windowMs: 60 * 60_000 } } as const;
-export const CLIENT_IP_HEADER = 'x-real-ip';
+// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize) y registros dcr por ip y hora. su
+// tope de cuerpo y el de /oauth/token por ip los pone oauth-as (va en la raíz: el tope de 1 MiB de /api no lo cubre)
+export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20 } as const;
 export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
 // barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
 export const AGENT_SWEEP_INTERVAL_MS = 60_000;
 export const AGENT_RUN_RETENTION_MS = 90 * 24 * 60 * 60_000;
-// un segmento vive su timeoutMs (lo aplica el daemon); jevi lo corta además en el latido y en cada tool con margen
-export const AGENT_SEGMENT_GRACE_MS = 60_000;
 // barcode_lookup por run: el cupo global de off (12/min) es de todos y un agente no lo agota
 export const AGENT_BARCODE_LIMIT = { max: 8, windowMs: 60 * 60_000 } as const;
 // el http de cada error de /api/agent y /api/meal-estimates
@@ -243,6 +243,7 @@ export const AGENT_ERROR_STATUS = {
   photo_type: HTTP_STATUS.unsupportedMedia,
   photo_too_large: HTTP_STATUS.payloadTooLarge,
   photo_invalid: HTTP_STATUS.unprocessable,
+  week_open: HTTP_STATUS.conflict,
 } as const satisfies Record<AgentError, number>;
 // la foto de una comida (@platform/media): tope por lado (la web manda MEAL_PHOTO_CLIENT_PX), el cuerpo multipart que
 // acepta su ruta (la foto y sus campos), cuánto vive tras cerrar su estimación (plan §12) y las subidas por titular
@@ -255,7 +256,7 @@ export const MEAL_PHOTO = {
   uploadLimit: { max: 10, windowMs: 10 * 60_000 },
 } as const;
 // por qué cierra en failed un run cuyo turno acabó sin su artefacto (tras re-encolarlo una vez)
-export const AGENT_RUN_ERRORS = { noProposal: 'no_proposal', noReply: 'no_reply', subjectGone: 'subject_gone' } as const;
+export const AGENT_RUN_ERRORS = { noProposal: 'no_proposal', noReply: 'no_reply', noEvaluation: 'no_evaluation', subjectGone: 'subject_gone' } as const;
 
 // tools del mcp de jevi para los agentes (platformTools del toolset: sin prefijo)
 export const AGENT_TOOL = {
@@ -271,6 +272,11 @@ export const AGENT_TOOL = {
   proposeMeal: 'propose_meal',
   getExerciseHistory: 'get_exercise_history',
   getRoutine: 'get_routine',
+  getMetricsBundle: 'get_metrics_bundle',
+  getPriorEvaluations: 'get_prior_evaluations',
+  submitEvaluation: 'submit_evaluation',
+  proposeTargets: 'propose_targets',
+  proposeRoutineChange: 'propose_routine_change',
 } as const;
 export type AgentToolName = (typeof AGENT_TOOL)[keyof typeof AGENT_TOOL];
 
@@ -291,13 +297,18 @@ export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | 
   propose_meal: AGENT_TOOL_SCOPE.nutrition,
   get_exercise_history: AGENT_TOOL_SCOPE.hevy,
   get_routine: AGENT_TOOL_SCOPE.hevy,
+  // el bundle y las evaluaciones previas filtran sus campos de hevy con la puerta (nutritionOnly, hevy_derived)
+  get_metrics_bundle: AGENT_TOOL_SCOPE.nutrition,
+  get_prior_evaluations: AGENT_TOOL_SCOPE.nutrition,
+  submit_evaluation: AGENT_TOOL_SCOPE.nutrition,
+  propose_targets: AGENT_TOOL_SCOPE.nutrition,
+  propose_routine_change: AGENT_TOOL_SCOPE.hevy,
 };
 
-// cada clase de run (plan §9): modelo y esfuerzo, tope del segmento, caducidad en cola y sus tools antes de la puerta.
-// weekly es andamio hasta los bundles de j4 (get_metrics_bundle, submit_evaluation, propose_targets y
-// propose_routine_change llegan con ellos)
-// health: sus tools leen datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly (plan §9)
-// llega con j4: bajo HEVY_AI_APPROVAL on_demand no se programa, solo el botón
+// cada clase de run (plan §9): modelo y esfuerzo, tope del segmento (pasado él y RUN_SEGMENT_GRACE_MS, el kit lo cierra
+// como failed y el token per-run muere con él), caducidad en cola y sus tools antes de la puerta. health: sus tools leen
+// datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly: bajo HEVY_AI_APPROVAL on_demand no
+// se programa, solo el botón (WEEKLY)
 export const AGENT_KIND = {
   ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, health: false, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
   meal: {
@@ -324,11 +335,19 @@ export const AGENT_KIND = {
     effort: 'high',
     timeoutMs: 20 * 60_000,
     ttlMs: 48 * 60 * 60_000,
-    tools: [AGENT_TOOL.getContext, AGENT_TOOL.getDayLog, AGENT_TOOL.getExerciseHistory, AGENT_TOOL.getRoutine],
+    tools: [
+      AGENT_TOOL.getContext,
+      AGENT_TOOL.getDayLog,
+      AGENT_TOOL.getExerciseHistory,
+      AGENT_TOOL.getRoutine,
+      AGENT_TOOL.getMetricsBundle,
+      AGENT_TOOL.getPriorEvaluations,
+      AGENT_TOOL.submitEvaluation,
+      AGENT_TOOL.proposeTargets,
+      AGENT_TOOL.proposeRoutineChange,
+    ],
   },
 } as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; tools: readonly AgentToolName[] }>;
-// el token per-run del mcp no sobrevive al segmento más largo con su margen (el del kit, 24 h, sí)
-export const AGENT_RUN_TOKEN_TTL_MS = Math.max(...Object.values(AGENT_KIND).map((kind) => kind.timeoutMs)) + AGENT_SEGMENT_GRACE_MS;
 // orden en que una máquina reclama la cola del titular (choose)
 export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
 
@@ -336,6 +355,22 @@ export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'we
 export const MEAL_ESTIMATE_DAILY_QUOTA = 30;
 export const MEAL_ESTIMATE_QUOTA_WINDOW_MS = 24 * 60 * 60_000;
 export const PING_LIMIT = { max: 5, windowMs: 60 * 60_000 } as const;
+
+// la revisión semanal (plan §9): una por titular en 24 h (botón o lunes, contadas en el audit), el lunes desde las
+// 06:00 de su zona (el tick lo mira cada 30 min), las evaluaciones previas que ve el agente, sus intentos de
+// submit_evaluation y los cambios de rutina por evaluación
+export const WEEKLY = {
+  dailyQuota: 1,
+  quotaWindowMs: 24 * 60 * 60_000,
+  tickMs: 30 * 60_000,
+  mondayHour: 6,
+  priorEvaluations: 4,
+  maxAttempts: 3,
+  routineChanges: 3,
+} as const;
+// el lint de una evaluación: un número citado vale si está a un 1 % de uno del bundle (o es uno suyo redondeado), y
+// los enteros pequeños (días, series, puntuaciones) no se comprueban
+export const WEEKLY_LINT = { tolerance: 0.01, freeIntegerMax: 10 } as const;
 
 // lo que entra por una tool como texto que no es de jevi (nombres de off, títulos de hevy, la respuesta del agente):
 // recortado y sin caracteres de control

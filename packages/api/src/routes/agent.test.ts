@@ -247,7 +247,7 @@ test('onResult no usa `host`: tras un reinicio (host undefined) decide igual des
   addAgentReply(user.userId, ping.id, 'listo');
   assert.deepEqual(await decide({ ...ping, segment: 2 }), { action: RESULT_ACTION.accept });
   const weekly = host.runs.create({ userId: user.userId, kind: 'weekly', ext: { subjectKind: 'week', subjectId: null, hevyDerived: false } });
-  assert.deepEqual(await decide({ ...weekly, segment: 1 }), { action: RESULT_ACTION.accept });
+  assert.deepEqual(await decide({ ...weekly, segment: 1 }), { action: RESULT_ACTION.fail, error: AGENT_RUN_ERRORS.subjectGone }, 'weekly sin evaluación');
   [ping, weekly].forEach((r) => host.runs.cancel(user.userId, r.id));
 });
 
@@ -312,7 +312,7 @@ test('retirar el consentimiento de ia purga lo de los agentes y lo apunta con re
   assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
   assert.deepEqual(
     audits(user.userId, 'ai.purge').map((row) => row.counts),
-    [{ mealPhotos: 0, mealEstimates: 1, agentRuns: 0, agentFoodRefs: 1, agentReplies: 0 }],
+    [{ mealPhotos: 0, mealEstimates: 1, agentRuns: 0, agentFoodRefs: 1, agentReplies: 0, weeklyProposals: 0, weeklyEvaluations: 0, optIns: 0 }],
   );
   assert.deepEqual(await estimatesOf(user.token), []);
   assert.deepEqual(await (await requestMeal(user.token)).json(), { error: 'ai_consent' });

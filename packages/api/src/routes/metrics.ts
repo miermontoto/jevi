@@ -1,28 +1,33 @@
 // métricas (/api/metrics): los bundles del motor sobre lo guardado del titular, calculados en cada petición (nada se
-// guarda: los mismos datos dan el mismo bundle y el mismo hash), y el perfil corporal del prior del tdee. todo bajo el
-// consentimiento de salud; fechas, ids y objetivo van en la query, que no llega a los spans
+// guarda: los mismos datos dan el mismo bundle y el mismo hash), el perfil corporal del prior del tdee, el objetivo
+// (guardado; goal y rate en la query lo sustituyen en esa petición) y los objetivos propios. todo bajo el
+// consentimiento de salud; fechas, ids y objetivo van en la query o el cuerpo, que no llegan a los spans
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import {
   addDays,
   BMR_SEXES,
   BODY_PROFILE_LIMITS,
-  DEFAULT_GOAL,
   DEFAULT_TIMEZONE,
   EMPTY_BODY_PROFILE,
   GOAL_KINDS,
   GOAL_RATES,
   localDate,
+  TARGETS_ERROR,
+  TARGETS_LIMITS,
   weekStartOf,
   type BodyProfile,
   type DayBundle,
   type Goal,
+  type GoalResponse,
+  type TargetsErrorResponse,
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
-import { buildDayBundle, buildWeekBundle, buildWorkoutBundle } from '@jevi/metrics';
+import { buildDayBundle, buildWorkoutBundle } from '@jevi/metrics';
 import { getBodyProfile, updateBodyProfile } from '../queries/users.js';
-import { loadHistory, METRICS_HISTORY_DAYS } from '../services/metrics.js';
+import { getUserGoal, saveUserGoal, saveUserTargets } from '../queries/weekly.js';
+import { goalOf, goalView, loadHistory, METRICS_HISTORY_DAYS, setUserTargets, weekBundle } from '../services/metrics.js';
 import { localDateSchema } from './nutrition-schemas.js';
 import { API_ERRORS, HTTP_STATUS } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
@@ -30,16 +35,25 @@ import type { AppEnv } from '../app-env.js';
 
 // un día de margen: la zona del navegador puede ir por delante de la guardada
 const FUTURE_MARGIN_DAYS = 1;
-const DAYS_PER_WEEK = 7;
 const MAX_RATE = Math.max(...Object.values(GOAL_RATES).map((rate) => rate.max));
 const MAX_ID_LENGTH = 64;
 const YEAR_DIGITS = 4;
 
 const goalQuery = {
-  goal: z.enum(GOAL_KINDS).default(DEFAULT_GOAL.kind),
+  goal: z.enum(GOAL_KINDS).optional(),
   rate: z.coerce.number().finite().min(0).max(MAX_RATE).optional(),
 };
-const goalOf = ({ goal, rate }: { goal: Goal['kind']; rate?: number }): Goal => ({ kind: goal, ratePctPerWeek: rate ?? GOAL_RATES[goal].default });
+const goalSchema = z
+  .object({ kind: z.enum(GOAL_KINDS), ratePctPerWeek: z.number().finite().min(0) })
+  .strict()
+  .refine((goal) => goal.ratePctPerWeek <= GOAL_RATES[goal.kind].max);
+const targetsSchema = z
+  .object({
+    kcal: z.number().int().min(TARGETS_LIMITS.minKcal).max(TARGETS_LIMITS.maxKcal),
+    proteinG: z.number().finite().min(0).max(TARGETS_LIMITS.maxGrams),
+    fatG: z.number().finite().min(0).max(TARGETS_LIMITS.maxGrams),
+  })
+  .strict();
 const weekQuery = z.object({ start: localDateSchema.optional(), ...goalQuery });
 const dayQuery = z.object({ date: localDateSchema.optional(), ...goalQuery });
 const workoutQuery = z.object({ id: z.string().min(1).max(MAX_ID_LENGTH), ...goalQuery });
@@ -54,6 +68,9 @@ const profileSchema = z
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
 const timezoneOf = (c: Context<AppEnv>) => c.get('user').timezone ?? DEFAULT_TIMEZONE;
 const minOf = (a: string, b: string) => (a < b ? a : b);
+// el de la query si viene (su ritmo por defecto sin rate), si no el guardado
+const goalFor = (c: Context<AppEnv>, { goal, rate }: { goal?: Goal['kind']; rate?: number }): Goal =>
+  goal ? { kind: goal, ratePctPerWeek: rate ?? GOAL_RATES[goal].default } : goalOf(getUserGoal(c.get('user').id));
 
 const metrics = new Hono<AppEnv>();
 metrics.use(requireHealthConsent);
@@ -65,8 +82,7 @@ metrics.get('/week', (c) => {
   if (!query.success) return invalid(c);
   const weekStart = weekStartOf(query.data.start ?? today);
   if (weekStart > addDays(today, FUTURE_MARGIN_DAYS)) return invalid(c);
-  const history = loadHistory(c.get('user').id, timezone, addDays(weekStart, -METRICS_HISTORY_DAYS), minOf(today, addDays(weekStart, DAYS_PER_WEEK - 1)));
-  return c.json<WeekBundle>(buildWeekBundle(history, { asOf: today, goal: goalOf(query.data) }, weekStart));
+  return c.json<WeekBundle>(weekBundle(c.get('user').id, timezone, weekStart, goalFor(c, query.data), today));
 });
 
 metrics.get('/day', (c) => {
@@ -77,7 +93,7 @@ metrics.get('/day', (c) => {
   const date = query.data.date ?? today;
   if (date > addDays(today, FUTURE_MARGIN_DAYS)) return invalid(c);
   const history = loadHistory(c.get('user').id, timezone, addDays(date, -METRICS_HISTORY_DAYS), minOf(today, date));
-  return c.json<DayBundle>(buildDayBundle(history, { asOf: today, goal: goalOf(query.data) }, date));
+  return c.json<DayBundle>(buildDayBundle(history, { asOf: today, goal: goalFor(c, query.data) }, date));
 });
 
 metrics.get('/workout', (c) => {
@@ -86,7 +102,7 @@ metrics.get('/workout', (c) => {
   const today = localDate(Date.now(), timezone);
   if (!query.success) return invalid(c);
   const history = loadHistory(c.get('user').id, timezone, addDays(today, -METRICS_HISTORY_DAYS), today);
-  const bundle = buildWorkoutBundle(history, { asOf: today, goal: goalOf(query.data) }, query.data.id);
+  const bundle = buildWorkoutBundle(history, { asOf: today, goal: goalFor(c, query.data) }, query.data.id);
   return bundle ? c.json<WorkoutBundle>(bundle) : c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
 });
 
@@ -97,6 +113,31 @@ metrics.put('/profile', async (c) => {
   const maxBirthYear = Number(localDate(Date.now(), timezoneOf(c)).slice(0, YEAR_DIGITS)) - BODY_PROFILE_LIMITS.minAgeYears;
   if (!body.success || (body.data.birthYear ?? 0) > maxBirthYear) return invalid(c);
   updateBodyProfile(c.get('user').id, body.data);
+  return c.body(null, HTTP_STATUS.noContent);
+});
+
+metrics.get('/goal', (c) => c.json<GoalResponse>(goalView(c.get('user').id)));
+
+metrics.put('/goal', async (c) => {
+  const body = goalSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return invalid(c);
+  saveUserGoal(c.get('user').id, body.data);
+  return c.body(null, HTTP_STATUS.noContent);
+});
+
+// a mano: las mismas reglas que una propuesta confirmada (setUserTargets), sin el tope de paso
+metrics.put('/targets', async (c) => {
+  const body = targetsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return invalid(c);
+  const userId = c.get('user').id;
+  const result = setUserTargets(userId, timezoneOf(c), body.data, { source: 'manual', hevyDerived: false, proposal: null }, Date.now());
+  if ('issues' in result) return c.json<TargetsErrorResponse>({ error: TARGETS_ERROR, issues: result.issues }, HTTP_STATUS.unprocessable);
+  return c.json<GoalResponse>(goalView(userId));
+});
+
+// vuelve a los calculados
+metrics.delete('/targets', (c) => {
+  saveUserTargets(c.get('user').id, null, false);
   return c.body(null, HTTP_STATUS.noContent);
 });
 
