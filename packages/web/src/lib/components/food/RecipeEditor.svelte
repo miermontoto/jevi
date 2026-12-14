@@ -54,18 +54,19 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
 
-  const positive = (raw: string): number | null => {
+  // los mínimos de la api: por debajo, la ración o los gramos no cuentan
+  const atLeast = (raw: string, min: number): number | null => {
     const value = parseAmount(raw);
-    return value && value > 0 ? value : null;
+    return value !== null && value >= min ? value : null;
   };
-  const lines = $derived(ingredients.map((item) => ({ item, grams: positive(item.amount) })));
-  const servingsValue = $derived(positive(servings));
+  const lines = $derived(ingredients.map((item) => ({ item, grams: atLeast(item.amount, MEAL_LIBRARY_LIMITS.minGrams) })));
+  const servingsValue = $derived(atLeast(servings, MEAL_LIBRARY_LIMITS.minServings));
   const nutrition = $derived(
     servingsValue && lines.length && lines.every((line) => line.grams)
       ? recipeNutrition(
           lines.map(({ item, grams }) => ({ grams: grams!, nutrients: scaleNutrients(item.per100, grams! / GRAMS_PER_100) })),
           servingsValue,
-          positive(cooked),
+          atLeast(cooked, MEAL_LIBRARY_LIMITS.minGrams),
         )
       : null,
   );
@@ -105,7 +106,7 @@
     const input: RecipeInput = {
       name: name.trim(),
       servings: servingsValue,
-      cookedWeightG: positive(cooked),
+      cookedWeightG: atLeast(cooked, MEAL_LIBRARY_LIMITS.minGrams),
       items: lines.map(({ item, grams }) => ({ ref: item.ref, grams: grams! })),
     };
     busy = true;
@@ -116,6 +117,7 @@
       const code = apiErrorCode(err);
       if (code === NUTRITION_ERRORS.unknownFood) error = m.food_unknown();
       else if (code === MEAL_LIBRARY_ERRORS.libraryFull) error = m.library_full();
+      else if (code === NUTRITION_ERRORS.tooMuchEnergy) error = m.recipe_implausible();
       else {
         console.error('[recipes] guardado fallido:', err);
         error = m.error_generic();
@@ -139,7 +141,7 @@
   {#if ingredients.length}
     <ul class="items">
       {#each ingredients as item, index (item.key)}
-        {@const grams = positive(item.amount)}
+        {@const grams = atLeast(item.amount, MEAL_LIBRARY_LIMITS.minGrams)}
         <li>
           <span class="name">{item.name} <span class="badge neutral">{SOURCE_LABELS[item.source]()}</span></span>
           <input type="text" inputmode="decimal" aria-label={m.recipe_ingredient_grams()} bind:value={item.amount} />

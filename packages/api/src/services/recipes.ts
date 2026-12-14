@@ -1,6 +1,7 @@
 // recetas: cada ingrediente se resuelve a su ficha (otra receta no vale) y se guarda con la foto de sus nutrientes
 // para esos gramos, como una línea de comida. la receta se registra luego por /api/meals como un alimento más
-// (recipe:<id>), con sus nutrientes por 100 g y su ración calculados en código (recipeNutrition)
+// (recipe:<id>), con sus nutrientes por 100 g y su ración calculados en código (recipeNutrition); un por 100 g que no
+// pasaría por un alimento propio (un peso cocinado minúsculo) no se guarda
 import {
   foodRef,
   GRAMS_PER_100,
@@ -17,8 +18,9 @@ import {
 } from '@jevi/contracts';
 import { countRecipes, createRecipe, getRecipe, updateRecipe, type NewRecipe, type NewRecipeItem, type RecipeWithItems } from '../queries/recipes.js';
 import { getFood } from './foods.js';
+import { per100Schema } from '../nutrient-schemas.js';
 
-export type RecipeError = 'unknown_food' | 'library_full';
+export type RecipeError = 'unknown_food' | 'library_full' | 'too_much_energy';
 const RECIPE_SOURCE = 'recipe';
 
 export function recipeView({ recipe, items }: RecipeWithItems): Recipe {
@@ -50,6 +52,8 @@ export function saveRecipe(userId: number, id: number | null, input: RecipeInput
   if (id === null && countRecipes(userId) >= MEAL_LIBRARY_LIMITS.recipes) return { error: 'library_full' };
   const resolved = resolveRecipe(userId, input, locale);
   if (!resolved) return { error: 'unknown_food' };
+  const { per100 } = recipeNutrition(resolved.items, resolved.recipe.servings, resolved.recipe.cookedWeightG);
+  if (!per100Schema.safeParse(per100).success) return { error: 'too_much_energy' };
   const saved = id === null ? createRecipe(userId, resolved.recipe, resolved.items) : updateRecipe(userId, id, resolved.recipe, resolved.items) && id;
   const row = saved ? getRecipe(userId, saved) : null;
   return row && recipeView(row);

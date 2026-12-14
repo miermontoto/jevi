@@ -1,6 +1,6 @@
 // registro manual de comidas: cada línea con alimento se resuelve a su ficha y se guarda con la foto de sus
-// nutrientes para esos gramos; una línea manual lleva los suyos. ninguna línea pasa de MAX_ITEM_KCAL. el día suma
-// solo lo confirmado y su estado sale de lo declarado o, sin declarar, de si hay algo registrado
+// nutrientes para esos gramos; una línea manual lleva los suyos. ninguna línea pasa de MAX_ITEM_KCAL ni lleva un
+// nutriente que no sea finito (la ficha de una receta guardada antes de validarlo). el día suma solo lo confirmado y su estado sale de lo declarado o, sin declarar, de si hay algo registrado
 import {
   GRAMS_PER_100,
   localDate,
@@ -14,12 +14,14 @@ import {
   type Locale,
   type MealCreateRequest,
   type MealItemView,
+  type Nutrients,
 } from '@jevi/contracts';
 import { createMeal, getDayCompleteness, listDayMeals, type NewMeal, type NewMealItem } from '../queries/meals.js';
 import { getFood } from './foods.js';
 import type { MealItemRow } from '../db/schema.js';
 
 export type MealLogError = 'unknown_food' | 'too_much_energy';
+const finite = (nutrients: Nutrients): boolean => Object.values(nutrients).every((value) => value === null || Number.isFinite(value));
 export type LogMealResult = { id: number } | { error: MealLogError };
 export interface MealLogContext {
   locale: Locale;
@@ -41,7 +43,7 @@ export function resolveMeal(userId: number, request: MealCreateRequest, context:
   });
   if (items.some((item) => item === null)) return { error: 'unknown_food' };
   const resolved = items as NewMealItem[];
-  if (resolved.some((item) => item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
+  if (resolved.some((item) => !finite(item.nutrients) || item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
   return { meal: { localDate: request.localDate, slot: request.slot, eatenAt: eatenAtFor(request.localDate, context) }, items: resolved };
 }
 

@@ -1,46 +1,15 @@
 // validación compartida de lo que llega a /api/foods, /api/meals, /api/recipes y /api/saved-meals: nutrientes (por
-// 100 g o de una línea), alimentos propios, comidas, recetas, comidas guardadas y el texto de una comida. un opcional
-// que falte llega como null
+// 100 g o de una línea, de nutrient-schemas.ts), alimentos propios, comidas, recetas, comidas guardadas y el texto de
+// una comida. un opcional que falte llega como null
 import { z } from 'zod';
-import {
-  GRAMS_PER_100,
-  isLocalDate,
-  MAX_KCAL_PER_100G,
-  MEAL_LIBRARY_LIMITS,
-  MEAL_TEXT_MAX_CHARS,
-  MEAL_SLOTS,
-  normalizeGtin,
-  parseFoodRef,
-  type FoodRef,
-  type Nutrients,
-} from '@jevi/contracts';
+import { isLocalDate, MEAL_LIBRARY_LIMITS, MEAL_TEXT_MAX_CHARS, MEAL_SLOTS, normalizeGtin, parseFoodRef, type FoodRef } from '@jevi/contracts';
+import { nutrientsSchema, per100Schema } from '../nutrient-schemas.js';
 import { FOOD_NAME_MAX_LENGTH, FOOD_SEARCH_LIMIT, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS } from '../constants.js';
 
 // una línea manual puede declarar más de MAX_ITEM_KCAL: la rechaza el servicio con su propio error
 const MAX_MANUAL_KCAL = 100_000;
 // id de fila en el path: entero positivo en decimal, sin signo, exponente ni ceros delante
 const ID_RE = /^[1-9]\d{0,9}$/;
-
-const amount = (max: number) => z.number().finite().min(0).max(max);
-const optionalAmount = (max: number) =>
-  amount(max)
-    .nullish()
-    .transform((value) => value ?? null);
-
-const nutrientsSchema = (maxKcal: number, maxGrams: number): z.ZodType<Nutrients, z.ZodTypeDef, unknown> =>
-  z
-    .object({
-      kcal: amount(maxKcal),
-      protein: amount(maxGrams),
-      carbs: amount(maxGrams),
-      fat: amount(maxGrams),
-      fiber: optionalAmount(maxGrams),
-      sugars: optionalAmount(maxGrams),
-      satFat: optionalAmount(maxGrams),
-      salt: optionalAmount(maxGrams),
-      alcohol: optionalAmount(maxGrams),
-    })
-    .strict();
 
 const name = z.string().trim().min(1).max(FOOD_NAME_MAX_LENGTH);
 const optionalText = z
@@ -81,7 +50,7 @@ export const userFoodSchema = z
       .max(MAX_ITEM_GRAMS)
       .nullish()
       .transform((value) => value ?? null),
-    per100: nutrientsSchema(MAX_KCAL_PER_100G, GRAMS_PER_100),
+    per100: per100Schema,
   })
   .strict();
 
@@ -103,12 +72,12 @@ export const mealSchema = z
 export const mealItemPatchSchema = z.object({ grams: gramsSchema }).strict();
 
 const libraryName = z.string().trim().min(1).max(MEAL_LIBRARY_LIMITS.nameChars);
-const libraryGrams = z.number().finite().positive().max(MEAL_LIBRARY_LIMITS.maxCookedWeightG);
+const libraryGrams = z.number().finite().min(MEAL_LIBRARY_LIMITS.minGrams).max(MEAL_LIBRARY_LIMITS.maxCookedWeightG);
 
 export const recipeSchema = z
   .object({
     name: libraryName,
-    servings: z.number().finite().positive().max(MEAL_LIBRARY_LIMITS.maxServings),
+    servings: z.number().finite().min(MEAL_LIBRARY_LIMITS.minServings).max(MEAL_LIBRARY_LIMITS.maxServings),
     cookedWeightG: libraryGrams.nullish().transform((value) => value ?? null),
     items: z
       .array(z.object({ ref: foodRefSchema, grams: libraryGrams }).strict())

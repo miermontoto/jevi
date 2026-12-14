@@ -287,6 +287,7 @@
   "recipe_servings_value": "Raciones: {servings}",
   "recipe_cooked_weight": "Peso cocinado en g (opcional)",
   "recipe_cooked_hint": "Pesa el plato terminado para registrarlo por gramos; sin él, se usa el peso de los ingredientes en crudo.",
+  "recipe_implausible": "Con esos gramos y ese peso cocinado salen más nutrientes por 100 g de los posibles. Revisa el peso cocinado.",
   "recipe_ingredients": "Ingredientes",
   "recipe_ingredient_search": "Busca un ingrediente",
   "recipe_ingredient_grams": "Gramos (en crudo)",

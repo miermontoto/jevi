@@ -287,6 +287,7 @@
   "recipe_servings_value": "Servings: {servings}",
   "recipe_cooked_weight": "Cooked weight in g (optional)",
   "recipe_cooked_hint": "Weigh the finished dish to log it by grams; without it, the raw ingredients' weight is used.",
+  "recipe_implausible": "Those grams and that cooked weight add up to more nutrients per 100 g than is possible. Check the cooked weight.",
   "recipe_ingredients": "Ingredients",
   "recipe_ingredient_search": "Search for an ingredient",
   "recipe_ingredient_grams": "Grams (raw)",

@@ -6,7 +6,10 @@ import { GRAMS_PER_100, scaleNutrients, sumNutrients, type FoodHit, type FoodRef
 export const MEAL_LIBRARY_LIMITS = {
   nameChars: 120,
   recipeItems: 50,
+  // por debajo, una ración o unos gramos minúsculos disparan el por 100 g (y un denormal lo vuelve infinito)
+  minServings: 0.1,
   maxServings: 100,
+  minGrams: 1,
   maxCookedWeightG: 50_000,
   // por titular
   recipes: 200,

@@ -86,10 +86,24 @@ test('una receta no lleva otra receta ni alimentos que no existen, y valida raci
   const nested = await send(token, 'POST', '/api/recipes', { ...STEW, items: [{ ref: recipe.ref, grams: 100 }] });
   assert.deepEqual([nested.status, await nested.json()], [422, { error: 'unknown_food' }]);
   assert.equal((await send(token, 'POST', '/api/recipes', { ...STEW, items: [{ ref: 'ciqual:99999', grams: 100 }] })).status, 422);
-  for (const body of [{ ...STEW, servings: 0 }, { ...STEW, items: [] }, { ...STEW, name: ' ' }, { ...STEW, cookedWeightG: -1 }, { ...STEW, extra: 1 }]) {
+  const tiny = [{ ...STEW, servings: 1e-305 }, { ...STEW, servings: 0.05 }, { ...STEW, cookedWeightG: 5e-324 }, { ...STEW, items: [{ ref: FIXTURE_FOODS.chicken, grams: 0.5 }] }];
+  for (const body of [{ ...STEW, servings: 0 }, { ...STEW, items: [] }, { ...STEW, name: ' ' }, { ...STEW, cookedWeightG: -1 }, { ...STEW, extra: 1 }, ...tiny]) {
     assert.equal((await send(token, 'POST', '/api/recipes', body)).status, 400, JSON.stringify(body));
   }
   assert.equal((await send(token, 'PUT', '/api/recipes/0', STEW)).status, 400);
+});
+
+test('un por 100 g imposible no se guarda, y una receta rota de antes no llega a lo registrado', async () => {
+  const { userId, token } = testUser('recipes-finite');
+  // 500 g de pollo en 1 g cocinado: más de 60 000 kcal por 100 g
+  const dense = await send(token, 'POST', '/api/recipes', { ...STEW, cookedWeightG: 1, items: [{ ref: FIXTURE_FOODS.chicken, grams: 500 }] });
+  assert.deepEqual([dense.status, await dense.json()], [422, { error: 'too_much_energy' }]);
+  // guardada sin pasar por la validación: proteína sin energía y un peso denormal dan una proteína infinita
+  const item = { foodRef: FIXTURE_FOODS.chicken, source: 'ciqual' as const, name: 'proteína', brand: null, grams: 10, nutrients: { kcal: 0, protein: 10, carbs: 0, fat: 0, fiber: null, sugars: null, satFat: null, salt: null, alcohol: null } };
+  const broken = createRecipe(userId, { name: 'Rota', servings: 1, cookedWeightG: 5e-324 }, [item]);
+  const logged = await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'lunch', items: [{ ref: `recipe:${broken}`, grams: 100, basis: 'grams' }] });
+  assert.deepEqual([logged.status, await logged.json()], [422, { error: 'too_much_energy' }]);
+  assert.deepEqual(((await (await get(token, `/api/days/${DAY}`)).json()) as DayLogResponse).meals, []);
 });
 
 test('el tope de recetas por titular devuelve library_full', async () => {
