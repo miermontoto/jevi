@@ -11,6 +11,8 @@ services:
       - "127.0.0.1:3008:3000"
     volumes:
       - jevi-data:/app/data
+      # backups cifrados con age (BACKUP_AGE_RECIPIENT en jevi.env); el directorio del host es de mier, 0700
+      - /home/mier/backups/jevi:/app/backups
     # secretos fuera del repo (~/dev se sincroniza con syncthing): ruta absoluta, 0600
     env_file: /home/mier/secrets/jevi.env
     environment:

@@ -1,7 +1,7 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { CONSENT_ERROR, NUTRITION_ERRORS } from '@jevi/contracts';
 
-export const VERSION = '26w50d';
+export const VERSION = '26w51a';
 export const APP_NAME = 'jevi';
 
 // cookies __Host-: solo https, path / y sin domain, así ningún subdominio hermano de *.mier.info las planta
@@ -15,6 +15,19 @@ export const OIDC_STATE_TTL_S = 600;
 export const DB_DEFAULT_PATH = './data/jevi.db';
 // base de alimentos de referencia (pnpm foods:build): solo lectura; en la imagen va fuera del volumen de datos
 export const FOODS_DB_DEFAULT_PATH = './data/foods.sqlite';
+
+// backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
+// día); se guardan los 14 más recientes y el último de cada una de las 8 semanas iso más recientes
+export const BACKUP = {
+  checkMs: 60 * 60_000,
+  intervalMs: 24 * 60 * 60_000,
+  keepDaily: 14,
+  keepWeekly: 8,
+  fileMode: 0o600,
+  dirDefault: '/app/backups',
+} as const;
+// jevi-20261214T031500Z.db.age: el sello utc del nombre ordena y fecha cada copia sin mirar el mtime
+export const BACKUP_FILE_RE = /^jevi-(\d{8}T\d{6}Z)\.db\.age$/;
 export const OIDC_ISSUER_DEFAULT = 'https://id.mier.info';
 export const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
 export const LOGIN_PATH = '/login';
