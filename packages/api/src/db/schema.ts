@@ -10,6 +10,7 @@ import {
   CONSENT_KINDS,
   DAY_COMPLETENESS,
   DELETION_SCOPES,
+  FOOD_SOURCES,
   HEVY_CONNECTION_STATUSES,
   ITEM_SOURCES,
   LOCALES,
@@ -222,7 +223,8 @@ export const weightEntry = sqliteTable(
 );
 
 // ---------- comida ----------
-// kcal y macros obligatorios, el resto null si la fuente no lo da: por 100 g en user_food, de la línea en meal_item
+// kcal y macros obligatorios, el resto null si la fuente no lo da: por 100 g en user_food, de la línea en meal_item,
+// recipe_item y saved_meal_item
 const nutrientColumns = () => ({
   kcal: real('kcal').notNull(),
   protein: real('protein').notNull(),
@@ -298,6 +300,73 @@ export const dayLog = sqliteTable(
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.localDate] })],
+);
+
+// receta del titular: en cuántas raciones sale y, si se pesó, su peso cocinado (reparte los nutrientes por gramo)
+export const recipe = sqliteTable(
+  'recipe',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    servings: real('servings').notNull(),
+    cookedWeightG: real('cooked_weight_g'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_recipe_user').on(t.userId)],
+);
+
+// ingrediente de una receta con sus gramos en crudo y la foto de sus nutrientes al guardarla, como meal_item
+export const recipeItem = sqliteTable(
+  'recipe_item',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    recipeId: integer('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    foodRef: text('food_ref').notNull(),
+    source: text('source', { enum: FOOD_SOURCES }).notNull(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    grams: real('grams').notNull(),
+    ...nutrientColumns(),
+  },
+  (t) => [index('idx_recipe_item_recipe').on(t.recipeId)],
+);
+
+// comida guardada para volver a registrarla de un toque: copia de las líneas de un día y momento (con su foto)
+export const savedMeal = sqliteTable(
+  'saved_meal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slot: text('slot', { enum: MEAL_SLOTS }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('idx_saved_meal_user').on(t.userId)],
+);
+
+export const savedMealItem = sqliteTable(
+  'saved_meal_item',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    savedMealId: integer('saved_meal_id')
+      .notNull()
+      .references(() => savedMeal.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    foodRef: text('food_ref'),
+    source: text('source', { enum: ITEM_SOURCES }).notNull(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    grams: real('grams'),
+    basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
+    ...nutrientColumns(),
+  },
+  (t) => [index('idx_saved_meal_item_meal').on(t.savedMealId)],
 );
 
 // ---------- open food facts ----------
@@ -444,6 +513,10 @@ export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;
 export type UserFoodRow = typeof userFood.$inferSelect;
 export type MealItemRow = typeof mealItem.$inferSelect;
+export type RecipeRow = typeof recipe.$inferSelect;
+export type RecipeItemRow = typeof recipeItem.$inferSelect;
+export type SavedMealRow = typeof savedMeal.$inferSelect;
+export type SavedMealItemRow = typeof savedMealItem.$inferSelect;
 export type OffProductRow = typeof offProduct.$inferSelect;
 export type MealEstimateRow = typeof mealEstimate.$inferSelect;
 export type RunnerNoticeRow = typeof runnerNotice.$inferSelect;

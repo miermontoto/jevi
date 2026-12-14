@@ -27,8 +27,13 @@ export interface MealLogContext {
   now: number;
 }
 
+// el momento en que se comió solo se sabe si se registra el mismo día
+export const eatenAtFor = (date: string, { timeZone, now }: Pick<MealLogContext, 'timeZone' | 'now'>): Date | null =>
+  date === localDate(now, timeZone) ? new Date(now) : null;
+
 /** las líneas resueltas a sus fichas (lo que se guardará), o por qué no se puede registrar */
-export function resolveMeal(userId: number, request: MealCreateRequest, { locale, timeZone, now }: MealLogContext): { meal: NewMeal; items: NewMealItem[] } | { error: MealLogError } {
+export function resolveMeal(userId: number, request: MealCreateRequest, context: MealLogContext): { meal: NewMeal; items: NewMealItem[] } | { error: MealLogError } {
+  const { locale } = context;
   const items = request.items.map((input): NewMealItem | null => {
     if (!('ref' in input)) return { foodRef: null, source: MANUAL_SOURCE, name: input.name, brand: null, grams: null, basis: 'manual', nutrients: input.nutrients };
     const food = getFood(userId, input.ref, locale);
@@ -37,8 +42,7 @@ export function resolveMeal(userId: number, request: MealCreateRequest, { locale
   if (items.some((item) => item === null)) return { error: 'unknown_food' };
   const resolved = items as NewMealItem[];
   if (resolved.some((item) => item.nutrients.kcal > MAX_ITEM_KCAL)) return { error: 'too_much_energy' };
-  const eatenAt = request.localDate === localDate(now, timeZone) ? new Date(now) : null;
-  return { meal: { localDate: request.localDate, slot: request.slot, eatenAt }, items: resolved };
+  return { meal: { localDate: request.localDate, slot: request.slot, eatenAt: eatenAtFor(request.localDate, context) }, items: resolved };
 }
 
 export function logMeal(userId: number, request: MealCreateRequest, context: MealLogContext): LogMealResult {
@@ -46,7 +50,8 @@ export function logMeal(userId: number, request: MealCreateRequest, context: Mea
   return 'error' in resolved ? resolved : { id: createMeal(userId, resolved.meal, resolved.items) };
 }
 
-export const mealItemView = (item: MealItemRow): MealItemView => ({
+// también las de una comida guardada (saved_meal_item: mismas columnas salvo la comida)
+export const mealItemView = (item: Omit<MealItemRow, 'mealId'>): MealItemView => ({
   id: item.id,
   ref: item.foodRef && parseFoodRef(item.foodRef) ? (item.foodRef as MealItemView['ref']) : null,
   source: item.source,

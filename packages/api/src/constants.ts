@@ -1,6 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
-import { AGENT_ERRORS, CONSENT_ERROR, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51d';
 export const APP_NAME = 'jevi';
@@ -180,6 +180,7 @@ export const API_ERRORS = {
   badSignature: 'bad_signature',
   consent: CONSENT_ERROR,
   ...NUTRITION_ERRORS,
+  ...MEAL_LIBRARY_ERRORS,
   ...AGENT_ERRORS,
 } as const;
 

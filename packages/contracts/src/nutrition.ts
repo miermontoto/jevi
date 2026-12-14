@@ -1,16 +1,16 @@
 // nutrición: referencias de alimento, nutrientes por 100 g, comprobación atwater-ue, gtin, slots y completitud del
 // día, y las formas que viajan por /api/foods, /api/days y /api/meals
 
-// precedencia de búsqueda: propios > nacionales (ciqual > usda) > off que el titular ya registró; un código de
-// barras va a los propios con ese gtin y luego a off
-export const FOOD_SOURCES = ['user', 'ciqual', 'usda', 'off'] as const;
+// precedencia de búsqueda: propios > recetas > nacionales (ciqual > usda) > off que el titular ya registró; un código
+// de barras va a los propios con ese gtin y luego a off
+export const FOOD_SOURCES = ['user', 'recipe', 'ciqual', 'usda', 'off'] as const;
 export type FoodSource = (typeof FOOD_SOURCES)[number];
 // una línea sin alimento detrás (kcal y macros tecleados)
 export const MANUAL_SOURCE = 'manual';
 export type ItemSource = FoodSource | typeof MANUAL_SOURCE;
 export const ITEM_SOURCES = [...FOOD_SOURCES, MANUAL_SOURCE] as const satisfies readonly ItemSource[];
 
-// `<fuente>:<id>`: user:<id de user_food>, ciqual:<alim_code>, usda:<fdc_id>, off:<gtin normalizado>
+// `<fuente>:<id>`: user:<id de user_food>, recipe:<id de recipe>, ciqual:<alim_code>, usda:<fdc_id>, off:<gtin normalizado>
 export type FoodRef = `${FoodSource}:${string}`;
 const REF_SEPARATOR = ':';
 const NUMERIC_ID_RE = /^[1-9]\d{0,9}$/;

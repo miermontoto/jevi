@@ -213,6 +213,7 @@
   "food_too_much_energy": "Un alimento no puede pasar de {max} kcal. Revisa la cantidad.",
   "food_unknown": "Ese alimento ya no está disponible.",
   "source_user": "Mío",
+  "source_recipe": "Receta",
   "source_ciqual": "CIQUAL",
   "source_usda": "USDA",
   "source_off": "Open Food Facts",
