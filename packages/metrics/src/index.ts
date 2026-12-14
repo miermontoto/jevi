@@ -1,3 +1,5 @@
 // motor de métricas de jevi: solo funciones puras (sin io, reloj ni azar) para que cada resultado se pueda
 // reproducir desde sus entradas. la versión va en cada bundle y evaluación: sube con cualquier cambio de fórmula.
-export const METRICS_VERSION = 1;
+export { METRICS_VERSION } from './version.js';
+export type { BuildOptions, DayInput, ExerciseInput, History, RepRangeInput, SetInput, TemplateInput, WeightInput, WorkoutInput } from './types.js';
+export { canonicalJson, sha256Hex } from './hash.js';
