@@ -1,17 +1,17 @@
 // solo en desarrollo (AGENT_FAKE_HOST=1): el host de runners falso en memoria con la política, los prompts y los
-// ganchos de jevi, y una vinculación simulada para recorrer el asistente sin un duckhunt-runner. nada persiste: un
-// reinicio olvida máquinas y runs (las estimaciones abiertas quedan estimando hasta que se descartan)
+// ganchos de jevi en lugar del de verdad, y una vinculación simulada para recorrer el asistente sin un duckhunt-runner.
+// nada persiste: un reinicio olvida máquinas y runs (las estimaciones abiertas quedan estimando hasta que se descartan)
 import { every } from '@platform/observability';
 import { createFakeHost, type FakeAnnounce } from '@platform/runner-host/testing';
 import { V0_BACKEND, V0_FEATURE } from '@platform/runner-protocol';
 import { SUBSCRIPTION_AUTH_METHOD, type AgentRunKind, type SimulatedBackend } from '@jevi/contracts';
 import { config } from '../config.js';
-import { installAgentHost, type AgentExt } from '../services/agent/host.js';
+import { agentHost, installAgentHost, type AgentExt } from '../services/agent/host.js';
 import { agentHostOptions } from '../services/agent/policy.js';
-import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, APP_HOMEPAGE } from '../constants.js';
+import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, APP_HOMEPAGE, RUNNER_VERSION } from '../constants.js';
 
 const DEV_SWEEP_MS = 60_000;
-const DEV_VERSION = { current: '0.50.0', outdated: '0.42.0' } as const;
+const DEV_VERSION = { current: RUNNER_VERSION, outdated: '0.42.0' } as const;
 const API_KEY_INFO = { auth_method: 'api_key', api_provider: 'firstParty' } as const;
 
 // lo que anunciaría el runner de cada caso del asistente: con suscripción, con api key o anterior a toolset.fs_read
@@ -27,6 +27,7 @@ export function startDevAgentHost(): () => void {
     mcp: { serverName: AGENT_MCP.serverName, url: `${config.publicOrigin ?? APP_HOMEPAGE}${AGENT_MCP.path}`, scope: AGENT_MCP.scope },
     defaults: { run: () => ({ subjectKind: null, subjectId: null, hevyDerived: false }), runner: () => ({}) },
   });
+  const previous = agentHost();
   installAgentHost(host, {
     // el primer claim deja en la fila la versión, las features y la cuenta del backend (pending: no reclama nada)
     async pair(userId, backend) {
@@ -38,6 +39,6 @@ export function startDevAgentHost(): () => void {
   const stop = every('sweep agent runs', DEV_SWEEP_MS, () => host.sweep(), { runAtStart: false });
   return () => {
     stop();
-    installAgentHost(null);
+    installAgentHost(previous);
   };
 }

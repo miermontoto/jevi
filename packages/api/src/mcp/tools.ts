@@ -3,7 +3,8 @@
 // puerta del momento. quien llama sale del token per-run (su titular y su run): ninguna tool recibe un usuario.
 // las entradas son zod 4 (zod/v4 de zod 3.25) por su toJSONSchema, que publica el inputSchema de cada tool. lo que
 // no es de jevi (nombres de alimentos, títulos de hevy, lo que escribió el titular) sale recortado y sin caracteres de
-// control; las escrituras solo crean propuestas o respuestas que el titular ve
+// control; las escrituras solo crean propuestas o respuestas que el titular ve. la primera tool que le da al agente un
+// dato de hevy marca su run (hevy_derived), y la purga de la desconexión lo borra
 import { z } from 'zod/v4';
 import { defineTool, imageContent, rawContent, TOOL_ACCESS, type JsonObject, type McpTool, type McpToolCall, type ToolAccess } from '@platform/mcp-server';
 import {
@@ -22,20 +23,36 @@ import {
   type FoodRef,
   type Nutrients,
 } from '@jevi/contracts';
-import { recordAgentFoodRefs, addAgentReply } from '../queries/agent.js';
+import { RUN_STATUS } from '@platform/runner-host';
+import { addAgentReply, markRunHevyDerived, recordAgentFoodRefs } from '../queries/agent.js';
 import { getMealEstimate, saveMealProposal } from '../queries/meal-estimates.js';
 import { listRecentMealItems } from '../queries/meals.js';
 import { getUser } from '../queries/users.js';
 import { listEffectiveWeights } from '../queries/weights.js';
 import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
-import { agentAccess } from '../services/agent/access.js';
-import { agentHost, mealPhotoStore, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
+import { agentAccess, runAllowed } from '../services/agent/access.js';
+import { agentHost, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
+import { mealPhotos } from '../services/agent/photos.js';
 import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-proposal.js';
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
 import { exerciseHistory, routines } from '../services/agent/training.js';
 import { oneLine, plainText } from '../services/agent/untrusted.js';
-import { AGENT_KIND, AGENT_RECENT_ITEMS, AGENT_TEXT_MAX, AGENT_TOOL, AGENT_TOOL_SCOPES, FOOD_QUERY_MAX_LENGTH, FOOD_SEARCH_AGENT_LIMIT, HEVY_HISTORY, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS, type AgentToolName } from '../constants.js';
+import { WindowLimiter } from '../rate-limit.js';
+import {
+  AGENT_BARCODE_LIMIT,
+  AGENT_KIND,
+  AGENT_RECENT_ITEMS,
+  AGENT_TEXT_MAX,
+  AGENT_TOOL,
+  AGENT_TOOL_SCOPES,
+  FOOD_QUERY_MAX_LENGTH,
+  FOOD_SEARCH_AGENT_LIMIT,
+  HEVY_HISTORY,
+  MAX_ITEM_GRAMS,
+  MAX_MEAL_ITEMS,
+  type AgentToolName,
+} from '../constants.js';
 import { ToolUserError } from './errors.js';
 
 const TIME_LOCALE = 'en-GB';
@@ -44,6 +61,10 @@ const REF_MAX_CHARS = 40;
 const EAN_MAX_CHARS = 20;
 const HEVY_ID_MAX_CHARS = 64;
 const DECIMALS = 10;
+const HEVY_WEIGHT_SOURCE = 'hevy';
+const LIVE: ReadonlySet<string> = new Set([RUN_STATUS.running, RUN_STATUS.lost]);
+// por run, aparte del cupo global de off y del tope por titular
+const barcodeLimiter = new WindowLimiter(AGENT_BARCODE_LIMIT.max, AGENT_BARCODE_LIMIT.windowMs);
 
 // una tool del catálogo: su scope y su json schema salen del nombre y de la entrada
 function agentTool<S extends z.ZodType>(tool: {
@@ -76,6 +97,16 @@ function userOf(principal: AgentPrincipal) {
   const user = getUser(principal.userId);
   return { locale: user?.locale ?? DEFAULT_LOCALE, timeZone: user?.timezone ?? DEFAULT_TIMEZONE, units: user?.units ?? 'metric' };
 }
+
+// el run sigue vivo y su titular con los consentimientos que pide su clase (tras una espera: off)
+const stillAllowed = (principal: AgentPrincipal): boolean => {
+  const run = runOf(principal);
+  const current = agentHost()?.runs.get(principal.userId, run.id);
+  return current !== null && current !== undefined && LIVE.has(current.status) && current.segment === run.segment && runAllowed(current, agentAccess(principal.userId));
+};
+
+// el agente va a recibir un dato de hevy: su run queda marcado
+const hevyDerived = (principal: AgentPrincipal): void => markRunHevyDerived(principal.userId, runOf(principal).id);
 
 // lo que el run vio: la base de propose_meal
 const seen = (principal: AgentPrincipal, refs: readonly (FoodRef | null)[]): void =>
@@ -133,13 +164,13 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
   }),
   agentTool({
     name: AGENT_TOOL.reply,
-    description: 'Send the user a short plain-text message, shown in jevi.',
+    description: 'Send the user a short plain-text message, shown in jevi. Once per run.',
     input: z.object({ text: z.string().min(1).max(AGENT_TEXT_MAX.reply) }).strict(),
     access: TOOL_ACCESS.write,
     handler: ({ principal, input }) => {
       const text = plainText(input.text, AGENT_TEXT_MAX.reply);
       if (!text) throw new ToolUserError('the reply is empty');
-      addAgentReply(principal.userId, runOf(principal).id, text);
+      if (!addAgentReply(principal.userId, runOf(principal).id, text)) throw new ToolUserError('this run already replied: one reply per run');
       return { ok: true };
     },
   }),
@@ -187,11 +218,10 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     description: "The meal photo as an image, for when it can't be read from the attachments folder.",
     input: empty,
     access: TOOL_ACCESS.read,
-    handler: ({ principal }) => {
+    handler: async ({ principal }) => {
       const estimate = estimateOf(principal);
-      const store = mealPhotoStore();
-      const file = store?.attachments(principal.userId, estimate.id)[0];
-      const photo = file && store!.open(principal.userId, estimate.id, file.n);
+      const file = mealPhotos().attachments(principal.userId, estimate.id)[0];
+      const photo = file && (await mealPhotos().open(principal.userId, estimate.id, file.n));
       if (!photo) throw new ToolUserError('this meal has no photo');
       return rawContent([imageContent(photo.bytes, photo.mimeType)]);
     },
@@ -227,13 +257,20 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     description: "A packaged product by its barcode (EAN/UPC): the user's own food with that code, else Open Food Facts. Lookups are rate limited.",
     input: z.object({ ean: z.string().min(1).max(EAN_MAX_CHARS) }).strict(),
     access: TOOL_ACCESS.read,
+    // por run con su tope; sin reintento de fondo; los consentimientos y el run se miran otra vez tras la espera de
+    // off, en el mismo tramo síncrono que apunta el producto como visto
     handler: async ({ principal, input }) => {
       const ean = normalizeGtin(input.ean);
       if (!ean) throw new ToolUserError('not a valid barcode');
-      const found = await lookupBarcode(principal.userId, ean, userOf(principal).locale);
+      if (!barcodeLimiter.take(String(runOf(principal).id))) throw new ToolUserError(`at most ${AGENT_BARCODE_LIMIT.max} barcode lookups per run`);
+      const found = await lookupBarcode(principal.userId, ean, userOf(principal).locale, {
+        allowed: () => stillAllowed(principal),
+        retry: false,
+        seen: (ref) => seen(principal, [ref]),
+      });
       if (found === 'rate_limited') throw new ToolUserError('too many barcode lookups: try again in a minute');
+      if (found === 'revoked') throw new ToolUserError('this run no longer has access to the user data');
       if (found.status !== 'found') return { status: found.status };
-      seen(principal, [found.food.ref]);
       return { status: found.status, food: detailView(found.food) };
     },
   }),
@@ -251,6 +288,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       );
       // la puerta de ia de hevy también para campos: sin ella, un peso de hevy no sale
       const weight = listEffectiveWeights(principal.userId, date, date, { hevy: agentAccess(principal.userId).hevy })[0];
+      if (weight?.source === HEVY_WEIGHT_SOURCE) hevyDerived(principal);
       return {
         date,
         status: day.status,
@@ -311,9 +349,11 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     description: 'The latest sessions of one exercise (by its Hevy exercise template id, as in get_routine), newest first, with every set.',
     input: z.object({ exercise: z.string().min(1).max(HEVY_ID_MAX_CHARS), sessions: z.number().int().min(1).max(HEVY_HISTORY.maxSessions).optional() }).strict(),
     access: TOOL_ACCESS.read,
-    handler: ({ principal, input }) => ({
-      sessions: exerciseHistory(principal.userId, input.exercise, input.sessions ?? HEVY_HISTORY.sessions, userOf(principal).timeZone),
-    }),
+    handler: ({ principal, input }) => {
+      const sessions = exerciseHistory(principal.userId, input.exercise, input.sessions ?? HEVY_HISTORY.sessions, userOf(principal).timeZone);
+      if (sessions.length) hevyDerived(principal);
+      return { sessions };
+    },
   }),
   agentTool({
     name: AGENT_TOOL.getRoutine,
@@ -323,6 +363,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     handler: ({ principal, input }) => {
       const found = routines(principal.userId, input.id);
       if (input.id !== undefined && !found.length) throw new ToolUserError('unknown routine id');
+      if (found.length) hevyDerived(principal);
       return { routines: found };
     },
   }),

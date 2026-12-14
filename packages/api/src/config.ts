@@ -4,6 +4,7 @@
 import {
   BACKUP,
   FOODS_DB_DEFAULT_PATH,
+  MEDIA_DIR_DEFAULT,
   HEVY_AI_APPROVAL_DEFAULT,
   HEVY_AI_APPROVALS,
   HEVY_CALLBACK_PATH,
@@ -17,7 +18,8 @@ const SECRET_BOX_KEY_BYTES = 32;
 const KID_SEPARATOR = ':';
 const LIST_SEPARATOR = ',';
 const FLAG_ON = '1';
-const PRODUCTION = 'production';
+// los entornos donde el host de runners falso puede existir: fuera de ellos, pedirlo es un error de despliegue
+const FAKE_HOST_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
 
 // el valor sin espacios a los lados; undefined si falta o queda vacío
 const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
@@ -113,8 +115,15 @@ export const config = {
   get hevyAiOwnerSubs(): ReadonlySet<string> {
     return new Set((text('HEVY_AI_OWNER_SUBS') ?? '').split(LIST_SEPARATOR).map((sub) => sub.trim()).filter(Boolean));
   },
-  /** solo en desarrollo (AGENT_FAKE_HOST=1, nunca con NODE_ENV=production): el host de runners falso en memoria */
+  /** el host de runners falso en memoria (AGENT_FAKE_HOST=1): solo con NODE_ENV development o test; en otro entorno lanza */
   get agentFakeHost(): boolean {
-    return text('AGENT_FAKE_HOST') === FLAG_ON && process.env.NODE_ENV !== PRODUCTION;
+    if (text('AGENT_FAKE_HOST') !== FLAG_ON) return false;
+    const env = process.env.NODE_ENV ?? '';
+    if (!FAKE_HOST_ENVS.has(env)) throw new Error(`AGENT_FAKE_HOST=1 solo vale con NODE_ENV development o test (es "${env}")`);
+    return true;
+  },
+  /** el almacén de fotos de comida (MEDIA_DIR, relativo al cwd): blobs por contenido, ya sin metadatos */
+  get mediaDir(): string {
+    return text('MEDIA_DIR') ?? MEDIA_DIR_DEFAULT;
   },
 };

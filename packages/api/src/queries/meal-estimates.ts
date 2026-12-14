@@ -1,7 +1,7 @@
 // estimaciones de comida por titular: lo que pidió estimar, el run de su agente y la propuesta, que no cuenta hasta
 // que la confirma. las transiciones son condicionales (de un estado abierto): una propuesta tardía no reabre una
 // estimación ya confirmada, descartada o caducada
-import { and, count, desc, eq, gte, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { MEAL_ESTIMATE_OPEN, type MealEstimateStatus, type MealInputKind, type MealProposal, type MealSlot } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { mealEstimate, type MealEstimateRow } from '../db/schema.js';
@@ -60,13 +60,6 @@ export const listMealEstimates = (userId: number, localDate: string, statuses: r
     .where(and(eq(mealEstimate.userId, userId), eq(mealEstimate.localDate, localDate), inArray(mealEstimate.status, [...statuses])))
     .orderBy(desc(mealEstimate.id))
     .all();
-
-export const countMealEstimatesSince = (userId: number, since: Date): number =>
-  getDb()
-    .select({ n: count() })
-    .from(mealEstimate)
-    .where(and(eq(mealEstimate.userId, userId), gte(mealEstimate.createdAt, since)))
-    .get()?.n ?? 0;
 
 // la última propuesta válida sustituye a la anterior; false si la estimación ya no está abierta
 export const saveMealProposal = (userId: number, id: number, proposal: MealProposal, ai: { model: string | null; provider: string | null }): boolean =>

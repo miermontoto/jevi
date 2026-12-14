@@ -1,11 +1,12 @@
 // purga de lo registrado a mano con el consentimiento de salud: comidas y sus líneas, estado de los días, alimentos
-// propios, escaneos vistos y pesos, y lo que los agentes generaron con ellos (estimaciones, alimentos vistos,
-// respuestas). va tras purgeHevyData en la misma transacción (los pesos de hevy ya no están: borra los que queden, de
-// cualquier origen). off_product es compartido y no se toca
+// propios, escaneos vistos y pesos, y lo que los agentes generaron con ellos (estimaciones con su foto, alimentos
+// vistos, respuestas y los runs del kit, cuyo input, resultado y feed los llevan). va tras purgeHevyData en la misma
+// transacción (los pesos de hevy ya no están: borra los que queden, de cualquier origen). off_product es compartido y
+// no se toca
 import { eq } from 'drizzle-orm';
 import type { DeletionScope } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentReply, dayLog, deletionLedger, meal, mealEstimate, mealItem, offSeen, userFood, weightEntry } from '../db/schema.js';
+import { agentFoodRef, agentReply, dayLog, deletionLedger, meal, mealEstimate, mealItem, mealPhoto, offSeen, rhRun, userFood, weightEntry } from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const HEALTH_SCOPE: DeletionScope = 'health';
@@ -15,7 +16,9 @@ export const purgeHealthData = (userId: number): AuditCounts =>
   getDb().transaction((tx) => {
     // las líneas antes que sus comidas: el cascade no contaría las suyas
     const counts = {
+      mealPhotos: tx.delete(mealPhoto).where(eq(mealPhoto.userId, userId)).run().changes,
       mealEstimates: tx.delete(mealEstimate).where(eq(mealEstimate.userId, userId)).run().changes,
+      agentRuns: tx.delete(rhRun).where(eq(rhRun.userId, userId)).run().changes,
       agentFoodRefs: tx.delete(agentFoodRef).where(eq(agentFoodRef.userId, userId)).run().changes,
       agentReplies: tx.delete(agentReply).where(eq(agentReply.userId, userId)).run().changes,
       mealItems: tx.delete(mealItem).where(eq(mealItem.userId, userId)).run().changes,

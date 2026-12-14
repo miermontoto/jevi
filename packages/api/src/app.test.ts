@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import app from './app.js';
+import { config } from './config.js';
 import { closeDb, getDb } from './db/connection.js';
 import { authSession } from './db/schema.js';
 import { createSession, findOrCreateUserByOidc } from './services/auth.js';
@@ -103,4 +104,23 @@ test('cada titular ve solo sus sesiones, y el logout cierra la actual', async ()
   const out = await app.request('/api/auth/logout', { method: 'POST', headers: { ...cookieOf(token), ...SAME_ORIGIN } });
   assert.equal(out.status, 204);
   assert.equal((await app.request('/api/me', { headers: cookieOf(token) })).status, 401);
+});
+
+test('AGENT_FAKE_HOST solo con NODE_ENV development o test: en otro entorno lanza al leerlo (index.ts lo lee al arrancar)', () => {
+  const saved = { flag: process.env.AGENT_FAKE_HOST, env: process.env.NODE_ENV };
+  try {
+    process.env.AGENT_FAKE_HOST = '1';
+    for (const env of ['development', 'test']) {
+      process.env.NODE_ENV = env;
+      assert.equal(config.agentFakeHost, true, env);
+    }
+    for (const env of ['production', 'staging', '']) {
+      process.env.NODE_ENV = env;
+      assert.throws(() => config.agentFakeHost, /AGENT_FAKE_HOST=1 solo vale/, env || 'sin NODE_ENV');
+    }
+    delete process.env.AGENT_FAKE_HOST;
+    assert.equal(config.agentFakeHost, false);
+  } finally {
+    Object.entries({ AGENT_FAKE_HOST: saved.flag, NODE_ENV: saved.env }).forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value)));
+  }
 });

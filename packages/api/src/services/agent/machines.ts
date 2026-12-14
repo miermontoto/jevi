@@ -16,7 +16,7 @@ import {
   type SimulatedBackend,
 } from '@jevi/contracts';
 import { config } from '../../config.js';
-import { dismissRunnerNotice, getLatestAgentReply, listRunnerNotices } from '../../queries/agent.js';
+import { dismissRunnerNotice, getAgentReply, listRunnerNotices } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
 import { hasActiveConsent } from '../../queries/consents.js';
 import { WindowLimiter } from '../../rate-limit.js';
@@ -57,7 +57,7 @@ export const machineView = (m: AgentMachine, now: number): AgentMachineView => (
 
 function lastPing(userId: number): AgentPingView | null {
   const run = agentHost()?.runs.list(userId, { kind: ['ping'], limit: PING_LIST_LIMIT })[0];
-  return run ? { status: PING_STATUS[run.status], reply: getLatestAgentReply(userId, run.id), createdAt: run.createdAt.getTime() } : null;
+  return run ? { status: PING_STATUS[run.status], reply: getAgentReply(userId, run.id), createdAt: run.createdAt.getTime() } : null;
 }
 
 export function agentStatus(userId: number, now: number): AgentStatusResponse {
@@ -95,7 +95,7 @@ export function requestPing(userId: number, now: number): { error: AgentError } 
   const ready = agentReady(userId);
   if ('error' in ready) return ready;
   if (!pingLimiter.take(String(userId))) return { error: AGENT_ERRORS.quota };
-  ready.host.runs.create({ userId, kind: 'ping', expiresAt: new Date(now + AGENT_KIND.ping.ttlMs), ext: { subjectKind: null, subjectId: null, hevyDerived: false } });
+  ready.host.runs.create({ userId, kind: 'ping', expiresAt: new Date(now + AGENT_KIND.ping.ttlMs), ext: { subjectKind: null, subjectId: null } });
   return null;
 }
 

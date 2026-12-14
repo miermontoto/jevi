@@ -1,9 +1,11 @@
 // lo de los agentes por titular: los alimentos que vio cada run (la base de propose_meal), las respuestas en texto
-// plano, los avisos de vinculación y la purga de lo generado por ia al retirar su consentimiento
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+// plano, los avisos de vinculación, la marca de hevy de un run y la purga de lo generado por ia al retirar su
+// consentimiento (con los runs del kit: su input, su resultado y su feed)
+import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentReply, deletionLedger, mealEstimate, runnerNotice, type RunnerNoticeRow } from '../db/schema.js';
+import { agentFoodRef, agentReply, deletionLedger, mealEstimate, mealPhoto, rhRun, runnerNotice, type RunnerNoticeRow } from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const AI_SCOPE: DeletionScope = 'ai';
@@ -31,17 +33,38 @@ export const listGroundedFoodRefs = (userId: number, runId: number, refs: readon
       : [],
   );
 
-export const addAgentReply = (userId: number, runId: number, body: string): void => {
-  getDb().insert(agentReply).values({ userId, runId, body, createdAt: new Date() }).run();
-};
+// false si el run ya respondió (una por run)
+export const addAgentReply = (userId: number, runId: number, body: string): boolean =>
+  getDb().insert(agentReply).values({ userId, runId, body, createdAt: new Date() }).onConflictDoNothing().run().changes > 0;
 
-export const getLatestAgentReply = (userId: number, runId: number): string | null =>
+export const getAgentReply = (userId: number, runId: number): string | null =>
   getDb()
     .select({ body: agentReply.body })
     .from(agentReply)
     .where(and(eq(agentReply.userId, userId), eq(agentReply.runId, runId)))
-    .orderBy(desc(agentReply.id))
     .get()?.body ?? null;
+
+// monótona: un run que ya le dio al agente un dato de hevy lo borra la purga de la desconexión
+export const markRunHevyDerived = (userId: number, runId: number): void => {
+  getDb()
+    .update(rhRun)
+    .set({ hevyDerived: true })
+    .where(and(eq(rhRun.userId, userId), eq(rhRun.id, runId), eq(rhRun.hevyDerived, false)))
+    .run();
+};
+
+// al arrancar: los titulares con runs vivos, para re-mirar su consentimiento (uno que caducó por versión no canceló)
+export const listUsersWithActiveRuns = (): number[] =>
+  getDb()
+    .selectDistinct({ userId: rhRun.userId })
+    .from(rhRun)
+    .where(inArray(rhRun.status, [...RUN_ACTIVE_STATUSES]))
+    .all()
+    .map((row) => row.userId);
+
+// retención: lo que vio o respondió un run vive lo que el run (el kit purga sus runs cerrados a la misma edad)
+export const pruneAgentRunRows = (before: Date): number =>
+  getDb().delete(agentFoodRef).where(lt(agentFoodRef.seenAt, before)).run().changes + getDb().delete(agentReply).where(lt(agentReply.createdAt, before)).run().changes;
 
 // true si es la primera vez que se ve esa máquina
 export const createRunnerNotice = (userId: number, runnerId: number, label: string | null): boolean =>
@@ -70,12 +93,15 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
     .run();
 };
 
-/** lo que generó la ia para el titular (estimaciones con su propuesta, alimentos vistos, respuestas) y su apunte en el
- *  ledger de borrados; las comidas ya confirmadas son del titular y se quedan */
+/** lo que generó la ia para el titular (estimaciones con su foto y su propuesta, alimentos vistos, respuestas, los runs
+ *  del kit con sus segmentos, feed, mensajes y preguntas en cascada) y su apunte en el ledger de borrados; las comidas
+ *  ya confirmadas son del titular y se quedan. los runs vivos se cancelan antes (revoke.ts), con sus tokens */
 export const purgeAiData = (userId: number): AuditCounts =>
   getDb().transaction((tx) => {
     const counts = {
+      mealPhotos: tx.delete(mealPhoto).where(eq(mealPhoto.userId, userId)).run().changes,
       mealEstimates: tx.delete(mealEstimate).where(eq(mealEstimate.userId, userId)).run().changes,
+      agentRuns: tx.delete(rhRun).where(eq(rhRun.userId, userId)).run().changes,
       agentFoodRefs: tx.delete(agentFoodRef).where(eq(agentFoodRef.userId, userId)).run().changes,
       agentReplies: tx.delete(agentReply).where(eq(agentReply.userId, userId)).run().changes,
     };

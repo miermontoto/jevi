@@ -78,7 +78,7 @@ account.post('/consents', async (c) => {
 account.post('/consents/withdraw', async (c) => {
   const parsed = withdrawSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
-  withdrawUserConsent(c.get('user').id, parsed.data.kind);
+  await withdrawUserConsent(c.get('user').id, parsed.data.kind);
   return c.body(null, HTTP_STATUS.noContent);
 });
 

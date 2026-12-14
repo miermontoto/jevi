@@ -1,7 +1,10 @@
 // estimar una comida con el agente del titular: la estimación y su run de clase meal nacen juntos (sin runner
-// confirmado, sin consentimiento de ia o pasado el cupo, ninguno). la propuesta llega por propose_meal y el titular
-// la confirma (se registra como cualquier comida, con sus gramos) o la descarta (se cancela el run si sigue vivo). un
-// run que cierra sin propuesta (cancelado, fallido, caducado en cola) deja la estimación caducada: se registra a mano
+// confirmado, sin consentimiento de ia o pasado el cupo, ninguno). con foto, la foto se prepara (@platform/media) y se
+// guarda antes que el run, que exige adjuntos. la propuesta llega por propose_meal y el titular la confirma (se
+// registra como cualquier comida, con sus gramos) o la descarta (se cancela el run si sigue vivo). un run que cierra
+// sin propuesta (cancelado, fallido, caducado en cola) deja la estimación caducada: se registra a mano. el cupo cuenta
+// las pedidas en el audit (ai.estimate), que ninguna purga borra
+import { MEDIA_ERROR, MediaError, type MediaErrorCode, type PreparedImage } from '@platform/media';
 import { V0_FEATURE } from '@platform/runner-protocol';
 import { RUN_ACTIVE_STATUSES, RUN_STATUS } from '@platform/runner-host';
 import {
@@ -11,14 +14,15 @@ import {
   MEAL_INPUT_MAX_CHARS,
   type AgentError,
   type MealEstimateConfirm,
-  type MealEstimateRequest,
   type MealEstimateStatus,
   type MealEstimateView,
+  type MealInputKind,
+  type MealSlot,
 } from '@jevi/contracts';
+import { countAuditSince, recordAudit } from '../../queries/audit.js';
 import { hasActiveConsent } from '../../queries/consents.js';
 import {
   confirmMealEstimate,
-  countMealEstimatesSince,
   createMealEstimate,
   deleteMealEstimate,
   getMealEstimate,
@@ -29,8 +33,8 @@ import {
 import { resolveMeal, type MealLogContext, type MealLogError } from '../meals.js';
 import type { MealEstimateRow } from '../../db/schema.js';
 import { AGENT_KIND, MEAL_ESTIMATE_DAILY_QUOTA, MEAL_ESTIMATE_QUOTA_WINDOW_MS } from '../../constants.js';
-import { agentAccess } from './access.js';
 import { agentHost, type AgentHost, type AgentRun } from './host.js';
+import { mealPhotos, prepareMealPhoto } from './photos.js';
 import { plainText } from './untrusted.js';
 
 // las que la web enseña en el día: las confirmadas ya son comidas y las descartadas no cuentan
@@ -59,28 +63,63 @@ export function agentReady(userId: number): { host: AgentHost } | { error: Agent
   return { host };
 }
 
-export function requestMealEstimate(userId: number, request: MealEstimateRequest, now: number): MealEstimateView | { error: AgentError } {
+/** lo que pide el titular: texto o dictado (con texto), o una foto (con nota opcional) */
+export interface MealEstimateInput {
+  localDate: string;
+  slot: MealSlot;
+  input: MealInputKind;
+  text: string | null;
+  photo?: Uint8Array;
+}
+
+// el rechazo de prepareImage, por su código estable
+const PHOTO_ERROR: Readonly<Record<MediaErrorCode, AgentError>> = {
+  [MEDIA_ERROR.unsupportedType]: AGENT_ERRORS.photoType,
+  [MEDIA_ERROR.typeNotAllowed]: AGENT_ERRORS.photoType,
+  [MEDIA_ERROR.tooLarge]: AGENT_ERRORS.photoTooLarge,
+  [MEDIA_ERROR.tooManyPixels]: AGENT_ERRORS.photoInvalid,
+  [MEDIA_ERROR.malformed]: AGENT_ERRORS.photoInvalid,
+};
+
+function preparedPhoto(bytes: Uint8Array | undefined): PreparedImage | null | { error: AgentError } {
+  if (!bytes) return null;
+  try {
+    return prepareMealPhoto(bytes);
+  } catch (err) {
+    if (err instanceof MediaError) return { error: PHOTO_ERROR[err.code] };
+    throw err;
+  }
+}
+
+export async function requestMealEstimate(userId: number, request: MealEstimateInput, now: number): Promise<MealEstimateView | { error: AgentError }> {
   const ready = agentReady(userId);
   if ('error' in ready) return ready;
-  if (countMealEstimatesSince(userId, new Date(now - MEAL_ESTIMATE_QUOTA_WINDOW_MS)) >= MEAL_ESTIMATE_DAILY_QUOTA) return { error: AGENT_ERRORS.quota };
+  if (countAuditSince(userId, 'ai.estimate', new Date(now - MEAL_ESTIMATE_QUOTA_WINDOW_MS)) >= MEAL_ESTIMATE_DAILY_QUOTA) return { error: AGENT_ERRORS.quota };
+  const photo = preparedPhoto(request.photo);
+  if (photo && 'error' in photo) return photo;
+  // en el mismo tramo síncrono que la comprobación: dos peticiones a la vez no pasan las dos el cupo
+  recordAudit(userId, 'ai.estimate');
   const estimate = createMealEstimate(userId, {
     localDate: request.localDate,
     slot: request.slot,
     input: request.input,
-    inputText: plainText(request.text, MEAL_INPUT_MAX_CHARS),
+    inputText: request.text === null ? null : plainText(request.text, MEAL_INPUT_MAX_CHARS) || null,
   });
   try {
+    if (photo) await mealPhotos().save(userId, estimate.id, photo);
     const run = ready.host.runs.create({
       userId,
       kind: 'meal',
       expiresAt: new Date(now + AGENT_KIND.meal.ttlMs),
       // con foto, solo una máquina que baja adjuntos
-      ...(estimate.input === 'photo' ? { requires: [V0_FEATURE.attachments] } : {}),
-      ext: { subjectKind: 'meal_estimate', subjectId: estimate.id, hevyDerived: agentAccess(userId).hevy },
+      ...(photo ? { requires: [V0_FEATURE.attachments] } : {}),
+      // hevy_derived lo marca la primera tool que le da un dato de hevy (mcp/tools.ts)
+      ext: { subjectKind: 'meal_estimate', subjectId: estimate.id },
     });
     setMealEstimateRun(userId, estimate.id, run.id);
     return mealEstimateView({ ...estimate, runId: run.id });
   } catch (err) {
+    // la foto se va con la estimación (cascada); su blob, si llegó a escribirse, con el próximo barrido
     deleteMealEstimate(userId, estimate.id);
     throw err;
   }

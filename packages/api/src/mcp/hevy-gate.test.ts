@@ -4,10 +4,11 @@
 // puerta a todos; un valor desconocido la cierra; y allow() la mira en cada list y cada call (no solo al reclamar)
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
-import type { AgentRunKind } from '@jevi/contracts';
+import { and, eq } from 'drizzle-orm';
+import { AI_PROCESSING_CONSENT, type AgentRunKind } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { hevyRoutine, hevyWorkout, weightEntry } from '../db/schema.js';
+import { consents, hevyRoutine, hevyWorkout, weightEntry } from '../db/schema.js';
 import { testUser } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { FIXTURE_FOODS } from '../testing/nutrition-env.js';
@@ -16,6 +17,8 @@ import { agentTools } from './tools.js';
 
 const env = agentTestEnv('jevi-hevy-gate-');
 const OWNER_SUB = 'gate-owner';
+// una versión anterior del texto: el consentimiento ya no está vigente
+const LAPSED_VERSION = '0';
 after(() => {
   delete process.env.HEVY_AI_APPROVAL;
   delete process.env.HEVY_AI_OWNER_SUBS;
@@ -165,12 +168,15 @@ test('allow() mira la puerta en cada llamada: cerrarla, romper la conexión o qu
   }
 });
 
-test('sin el consentimiento de ia no hay ninguna tool, ni las que no tocan salud', async () => {
+test('sin el consentimiento de ia el run no se reclama; si caduca a mitad de run (versión nueva), no queda ninguna tool', async () => {
   const user = testUser('gate-no-ai');
   const daemon = await confirmedDaemon(env.host, user.userId);
   env.host.runs.create({ userId: user.userId, kind: 'ping', ext: { subjectKind: null, subjectId: null, hevyDerived: false } });
+  assert.equal((await daemon.claim()).run, null, 'choose lo declina');
+  grantAiConsent(user.userId);
   const { run, token } = await claim(env.host, daemon);
-  assert.deepEqual(run.policy.toolset.platformTools, []);
+  assert.deepEqual(run.policy.toolset.platformTools, AGENT_KIND.ping.tools);
+  getDb().update(consents).set({ version: LAPSED_VERSION }).where(and(eq(consents.userId, user.userId), eq(consents.kind, AI_PROCESSING_CONSENT))).run();
   assert.deepEqual(toolNames(env.host, token), []);
   assert.equal((await callTool(env.host, token, AGENT_TOOL.getContext)).ok, false);
 });

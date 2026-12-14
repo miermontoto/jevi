@@ -1,6 +1,6 @@
-// columnas de jevi en las tablas rh_* del kit: el sujeto de cada run y su procedencia de hevy (la purga de la
-// desconexión borra los runs marcados). entran en schema.ts con defineRunnerHostTables al cablear runner-host; hasta
-// entonces el host falso las rellena con sus defaults y fijan la X de HostPolicy
+// columnas de jevi en las tablas rh_* del kit (schema.ts, defineRunnerHostTables): el sujeto de cada run y su
+// procedencia de hevy, que una tool marca la primera vez que le da al agente un dato de hevy (la purga de la
+// desconexión borra los runs marcados). fijan la X de HostPolicy; el host falso de desarrollo las rellena con defaults
 import { integer, text } from 'drizzle-orm/sqlite-core';
 import type { RhExtend } from '@platform/runner-host';
 import { AGENT_SUBJECT_KINDS } from '@jevi/contracts';

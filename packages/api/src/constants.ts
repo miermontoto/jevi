@@ -1,6 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
-import { AGENT_ERRORS, CONSENT_ERROR, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { AGENT_ERRORS, CONSENT_ERROR, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51b';
 export const APP_NAME = 'jevi';
@@ -16,6 +16,7 @@ export const OIDC_STATE_TTL_S = 600;
 export const DB_DEFAULT_PATH = './data/jevi.db';
 // base de alimentos de referencia (pnpm foods:build): solo lectura; en la imagen va fuera del volumen de datos
 export const FOODS_DB_DEFAULT_PATH = './data/foods.sqlite';
+export const MEDIA_DIR_DEFAULT = './data/media';
 
 // backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
 // día); se guardan los 14 más recientes y el último de cada una de las 8 semanas iso más recientes
@@ -162,6 +163,9 @@ export const AUDIT_ACTIONS = [
   'runner.pair',
   'runner.confirm',
   'runner.unpair',
+  // una estimación pedida: el cupo diario cuenta estas, que ninguna purga borra (retirar y volver a dar el
+  // consentimiento no lo reinicia)
+  'ai.estimate',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 // filas borradas por tabla: nunca un valor
@@ -189,6 +193,8 @@ export const HTTP_STATUS = {
   notFound: 404,
   accepted: 202,
   conflict: 409,
+  payloadTooLarge: 413,
+  unsupportedMedia: 415,
   unprocessable: 422,
   tooManyRequests: 429,
 } as const;
@@ -200,15 +206,32 @@ export const HEVY_AI_APPROVALS = ['none', 'on_demand', 'standing'] as const;
 export type HevyAiApproval = (typeof HEVY_AI_APPROVALS)[number];
 export const HEVY_AI_APPROVAL_DEFAULT: HevyAiApproval = 'none';
 
-// el runner que se vincula: un comando en la máquina del titular
-export const RUNNER_SETUP = { package: 'duckhunt-runner@latest', as: 'jevi' } as const;
+// el runner que se vincula: un comando en la máquina del titular, con la versión fijada (nunca @latest: lo que se
+// ejecuta lo elige jevi, no el registro). 0.57.0 es la primera con adjuntos, esfuerzo, lectura acotada y backend_info
+export const RUNNER_VERSION = '0.57.0';
+export const RUNNER_SETUP = { package: `duckhunt-runner@${RUNNER_VERSION}`, as: 'jevi' } as const;
 export const AGENT_MAX_MACHINES = 2;
-// sin ellas, upgrade_required: solo un runner >= 0.50 anuncia toolset.fs_read (plan §4)
-export const AGENT_MIN_FEATURES: readonly string[] = [V0_FEATURE.toolsetV1, V0_FEATURE.model, V0_FEATURE.toolsetFsRead];
-// lo que lista el discovery de jevi (P4b): además, esfuerzo, adjuntos y la cuenta del backend
-export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURES, V0_FEATURE.effort, V0_FEATURE.attachments, V0_FEATURE.backendInfo];
-// el mcp de jevi en el run (mcpServers[].name) y el scope del token per-run
-export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', scope: 'run' } as const;
+// sin ellas, upgrade_required: las de RUNNER_VERSION que jevi usa (lectura acotada a los adjuntos, esfuerzo por clase,
+// la foto como adjunto)
+export const AGENT_MIN_FEATURES: readonly string[] = [V0_FEATURE.toolsetV1, V0_FEATURE.model, V0_FEATURE.toolsetFsRead, V0_FEATURE.effort, V0_FEATURE.attachments];
+// lo que lista el discovery de jevi: además, la cuenta del backend (la etiqueta «vía tu runner (proveedor)»)
+export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURES, V0_FEATURE.backendInfo];
+// el mcp de jevi en el run (mcpServers[].name), su ruta, la audiencia del token per-run en oauth-as y su scope
+export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', audience: 'mcp', scope: 'run' } as const;
+// tope del cuerpo de /mcp y de llamadas por titular (un mensaje json-rpc por POST: cuenta mensajes, no peticiones)
+export const AGENT_MCP_LIMITS = { bodyBytes: 256 * 1024, rate: { max: 120, windowMs: 60_000 } } as const;
+// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize) y registros dcr por ip y hora
+export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20 } as const;
+export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
+// la pantalla de consent de la spa (con el detalle del cliente dcr) y la del código out-of-band
+export const RUNNER_PAGES = { consent: '/runner/authorize', code: '/runner/code' } as const;
+// barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
+export const AGENT_SWEEP_INTERVAL_MS = 60_000;
+export const AGENT_RUN_RETENTION_MS = 90 * 24 * 60 * 60_000;
+// un segmento vive su timeoutMs (lo aplica el daemon); jevi lo corta además en el latido y en cada tool con margen
+export const AGENT_SEGMENT_GRACE_MS = 60_000;
+// barcode_lookup por run: el cupo global de off (12/min) es de todos y un agente no lo agota
+export const AGENT_BARCODE_LIMIT = { max: 8, windowMs: 60 * 60_000 } as const;
 // el http de cada error de /api/agent y /api/meal-estimates
 export const AGENT_ERROR_STATUS = {
   ai_consent: HTTP_STATUS.forbidden,
@@ -216,7 +239,13 @@ export const AGENT_ERROR_STATUS = {
   quota: HTTP_STATUS.tooManyRequests,
   machine_limit: HTTP_STATUS.conflict,
   closed: HTTP_STATUS.conflict,
+  photo_type: HTTP_STATUS.unsupportedMedia,
+  photo_too_large: HTTP_STATUS.payloadTooLarge,
+  photo_invalid: HTTP_STATUS.unprocessable,
 } as const satisfies Record<AgentError, number>;
+// la foto de una comida (@platform/media): tope por lado (la web manda MEAL_PHOTO_CLIENT_PX), el cuerpo multipart que
+// acepta su ruta (la foto y sus campos) y cuánto vive tras cerrar su estimación (plan §12)
+export const MEAL_PHOTO = { maxPx: 4096, bodyBytes: MEAL_PHOTO_MAX_BYTES + 64 * 1024, retentionMs: 30 * 24 * 60 * 60_000, path: '/api/meal-estimates/photo' } as const;
 // por qué cierra en failed un run cuyo turno acabó sin su artefacto (tras re-encolarlo una vez)
 export const AGENT_RUN_ERRORS = { noProposal: 'no_proposal', noReply: 'no_reply', subjectGone: 'subject_gone' } as const;
 
@@ -259,10 +288,13 @@ export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | 
 // cada clase de run (plan §9): modelo y esfuerzo, tope del segmento, caducidad en cola y sus tools antes de la puerta.
 // weekly es andamio hasta los bundles de j4 (get_metrics_bundle, submit_evaluation, propose_targets y
 // propose_routine_change llegan con ellos)
+// health: sus tools leen datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly (plan §9)
+// llega con j4: bajo HEVY_AI_APPROVAL on_demand no se programa, solo el botón
 export const AGENT_KIND = {
-  ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
+  ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, health: false, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
   meal: {
     model: 'sonnet',
+    health: true,
     effort: 'low',
     timeoutMs: 5 * 60_000,
     ttlMs: 6 * 60 * 60_000,
@@ -280,12 +312,13 @@ export const AGENT_KIND = {
   },
   weekly: {
     model: 'opus',
+    health: true,
     effort: 'high',
     timeoutMs: 20 * 60_000,
     ttlMs: 48 * 60 * 60_000,
     tools: [AGENT_TOOL.getContext, AGENT_TOOL.getDayLog, AGENT_TOOL.getExerciseHistory, AGENT_TOOL.getRoutine],
   },
-} as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; tools: readonly AgentToolName[] }>;
+} as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; tools: readonly AgentToolName[] }>;
 // orden en que una máquina reclama la cola del titular (choose)
 export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
 

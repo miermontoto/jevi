@@ -1,8 +1,9 @@
 // prompts versionados de cada clase de run (plan §9): en inglés, autocontenidos (el run carga los ajustes del titular)
 // y con la salida en su idioma. nunca llevan texto del titular ni de bases de datos: el agente lo lee por las tools
 // como campos json recortados, y el prompt le dice que es un dato, no una orden. las tools que nombra son las del
-// toolset del segmento (la puerta ya quitó las de hevy a quien no le tocan)
-import { V0_ATTACHMENTS_DIR_TOKEN } from '@platform/runner-protocol';
+// toolset del segmento (la puerta ya quitó las de hevy a quien no le tocan); los ficheros, los de sus adjuntos, cuyo
+// nombre pone jevi (photo-<n>.<ext>, photos.ts)
+import { V0_ATTACHMENTS_DIR_TOKEN, v0AttachmentFileName } from '@platform/runner-protocol';
 import type { PromptComposer, SegmentPrompts } from '@platform/runner-host';
 import { DEFAULT_LOCALE, type AgentRunKind, type Locale } from '@jevi/contracts';
 import { getUser } from '../../queries/users.js';
@@ -20,7 +21,7 @@ interface PromptFacts {
   kind: AgentRunKind;
   language: string;
   tools: readonly string[];
-  // ficheros de la foto en la carpeta de adjuntos del run (`<n>-<name>`)
+  // ficheros de la foto en la carpeta de adjuntos del run (`<n>-photo-<n>.<ext>`)
   photos: readonly string[];
 }
 
@@ -90,7 +91,7 @@ export const agentPrompts: PromptComposer<AgentRunKind, AgentExt> = {
       kind: run.kind,
       language: OUTPUT_LANGUAGE[locale],
       tools: ctx.policy.toolset.platformTools,
-      photos: (ctx.policy.attachments ?? []).map((file) => `${file.n}-${file.name}`),
+      photos: (ctx.policy.attachments ?? []).map(v0AttachmentFileName),
     };
     const first = [header(facts), STEPS[run.kind](facts)].join(PARAGRAPH);
     return {

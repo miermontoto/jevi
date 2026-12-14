@@ -1,14 +1,19 @@
 // estimar comidas con el agente del titular (/api/meal-estimates): las del día (estimando, propuestas, caducadas),
-// pedir una por texto o dictado, confirmar las líneas que se queda (se registra como cualquier comida) o descartarla.
-// todo bajo el consentimiento de salud; pedir, además, bajo el de ia y con un runner confirmado
+// pedir una por texto, dictado o foto, confirmar las líneas que se queda (se registra como cualquier comida) o
+// descartarla. todo bajo el consentimiento de salud; pedir, además, bajo el de ia y con un runner confirmado. la foto
+// llega en multipart con su propio tope de cuerpo, tras la sesión (el de 1 MiB de /api la exime)
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import {
+  AGENT_ERRORS,
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   MEAL_INPUT_MAX_CHARS,
+  MEAL_PHOTO_FIELD,
   MEAL_SLOTS,
   MEAL_TEXT_INPUT_KINDS,
+  type AgentError,
   type DayLogResponse,
   type MealEstimatesResponse,
   type MealEstimateView,
@@ -16,7 +21,7 @@ import {
 import { dayLogView } from '../services/meals.js';
 import { confirmMealEstimateItems, discardMealEstimate, listDayEstimates, requestMealEstimate } from '../services/agent/meal-estimates.js';
 import { idSchema, localDateSchema } from './nutrition-schemas.js';
-import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS } from '../constants.js';
+import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS, MAX_ITEM_GRAMS, MAX_MEAL_ITEMS, MEAL_PHOTO } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
@@ -26,6 +31,13 @@ const requestSchema = z
     slot: z.enum(MEAL_SLOTS),
     input: z.enum(MEAL_TEXT_INPUT_KINDS),
     text: z.string().trim().min(1).max(MEAL_INPUT_MAX_CHARS),
+  })
+  .strict();
+const photoFieldsSchema = z
+  .object({
+    localDate: localDateSchema,
+    slot: z.enum(MEAL_SLOTS),
+    text: z.string().trim().max(MEAL_INPUT_MAX_CHARS).optional(),
   })
   .strict();
 const confirmSchema = z
@@ -45,6 +57,9 @@ const CONFIRM_ERRORS = {
 } as const;
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
+const accepted = (c: Context<AppEnv>, result: MealEstimateView | { error: AgentError }) =>
+  'error' in result ? c.json({ error: result.error }, AGENT_ERROR_STATUS[result.error]) : c.json<MealEstimateView>(result, HTTP_STATUS.accepted);
+const photoTooLarge = (c: Context<AppEnv>) => c.json({ error: AGENT_ERRORS.photoTooLarge }, AGENT_ERROR_STATUS.photo_too_large);
 
 const estimates = new Hono<AppEnv>();
 estimates.use('*', requireHealthConsent);
@@ -57,8 +72,18 @@ estimates.get('/', (c) => {
 estimates.post('/', async (c) => {
   const body = requestSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return invalid(c);
-  const result = requestMealEstimate(c.get('user').id, body.data, Date.now());
-  return 'error' in result ? c.json({ error: result.error }, AGENT_ERROR_STATUS[result.error]) : c.json<MealEstimateView>(result, HTTP_STATUS.accepted);
+  return accepted(c, await requestMealEstimate(c.get('user').id, body.data, Date.now()));
+});
+
+estimates.post('/photo', bodyLimit({ maxSize: MEAL_PHOTO.bodyBytes, onError: photoTooLarge }), async (c) => {
+  const form = await c.req.parseBody().catch(() => null);
+  const photo = form?.[MEAL_PHOTO_FIELD];
+  const { [MEAL_PHOTO_FIELD]: _, ...rest } = form ?? {};
+  const fields = photoFieldsSchema.safeParse(rest);
+  if (!(photo instanceof File) || !fields.success) return invalid(c);
+  const text = fields.data.text || null;
+  const request = { localDate: fields.data.localDate, slot: fields.data.slot, input: 'photo' as const, text, photo: new Uint8Array(await photo.arrayBuffer()) };
+  return accepted(c, await requestMealEstimate(c.get('user').id, request, Date.now()));
 });
 
 estimates.post('/:id/confirm', async (c) => {

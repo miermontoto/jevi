@@ -109,15 +109,32 @@ export function getFood(userId: number, ref: FoodRef, locale: Locale): FoodDetai
   );
 }
 
-/** `ean` ya normalizado (normalizeGtin) */
-export async function lookupBarcode(userId: number, ean: string, locale: Locale): Promise<BarcodeResponse | 'rate_limited'> {
+/** quien busca un código: si puede seguir tras la espera de off (consentimientos, run vivo), si una pendiente se
+ *  reintenta de fondo y qué hacer con el alimento encontrado (el agente lo apunta como visto) */
+export interface BarcodeGate {
+  // se mira de forma síncrona justo antes de escribir off_seen (y seen): una purga durante la espera gana
+  allowed(): boolean;
+  retry: boolean;
+  seen?(ref: FoodRef): void;
+}
+
+/** `ean` ya normalizado (normalizeGtin); 'revoked' si el acceso cayó mientras off respondía */
+export async function lookupBarcode(userId: number, ean: string, locale: Locale, gate: BarcodeGate): Promise<BarcodeResponse | 'rate_limited' | 'revoked'> {
   const own = findUserFoodByEan(userId, ean);
-  if (own) return { status: 'found', food: detailOf(userHit(own), { portions: [], servingG: own.servingG, ean }) };
-  const off = await lookupOffProduct(userId, ean);
+  if (own) {
+    const food = detailOf(userHit(own), { portions: [], servingG: own.servingG, ean });
+    gate.seen?.(food.ref);
+    return { status: 'found', food };
+  }
+  const off = await lookupOffProduct(userId, ean, gate.retry);
   if (off === 'rate_limited') return off;
+  if (!gate.allowed()) return 'revoked';
   if (off === 'pending') return { status: 'pending', ean, retryAfterMs: OFF_PENDING_RETRY_MS };
   if (off.data) markOffSeen(userId, ean);
   const food = offDetail(off, locale);
-  if (food) return { status: 'found', food };
+  if (food) {
+    gate.seen?.(food.ref);
+    return { status: 'found', food };
+  }
   return { status: 'not_found', ean, name: off.data ? (off.data.names[locale] ?? off.data.name) : null, brand: off.data?.brand ?? null };
 }

@@ -3,6 +3,8 @@
 // el toolset de jevi, tools con el token per-run, propuesta calculada en código, confirmación), onResult sin `host`
 // (tras un reinicio), la foto como adjunto, el ping y cada camino que corta el acceso (cancela runs y mata tokens)
 import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
 import { RESULT_ACTION, RUN_STATUS } from '@platform/runner-host';
@@ -10,9 +12,11 @@ import type { FakeDaemon } from '@platform/runner-host/testing';
 import { V0_ATTACHMENTS_DIR_TOKEN, V0_FEATURE, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
 import type { AgentStatusResponse, DayLogResponse, MealEstimatesResponse, MealEstimateView } from '@jevi/contracts';
 import app from '../app.js';
+import { config } from '../config.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, users } from '../db/schema.js';
 import { addAgentReply } from '../queries/agent.js';
+import { recordAudit } from '../queries/audit.js';
 import { createMealEstimate, getMealEstimate, saveMealProposal, setMealEstimateRun } from '../queries/meal-estimates.js';
 import { installAgentHost, type AgentExt, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
 import { agentHooks, agentToolset } from '../services/agent/policy.js';
@@ -23,9 +27,9 @@ import { startDevAgentHost } from '../jobs/agent-dev.js';
 import { MCP_INTERNAL_ERROR, toolErrorText, ToolUserError } from '../mcp/errors.js';
 import { agentToolRegistry } from '../mcp/registry.js';
 import { testUser } from '../testing/hevy-env.js';
-import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, PHOTO, SUBSCRIPTION, toolNames, type AgentTestHost } from '../testing/agent-env.js';
+import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, PHOTO, savePhoto, SUBSCRIPTION, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { FIXTURE_FOODS } from '../testing/nutrition-env.js';
-import { AGENT_KIND, AGENT_RUN_ERRORS, AGENT_TOOL, MEAL_ESTIMATE_DAILY_QUOTA, SESSION_COOKIE, type AuditAction } from '../constants.js';
+import { AGENT_KIND, AGENT_RUN_ERRORS, AGENT_TOOL, MEAL_ESTIMATE_DAILY_QUOTA, RUNNER_VERSION, SESSION_COOKIE, type AuditAction } from '../constants.js';
 
 const env = agentTestEnv('jevi-agent-');
 after(env.cleanup);
@@ -63,7 +67,7 @@ test('sin host de runners, el asistente lo dice y no se puede pedir nada', async
   try {
     const view = await status(user.token);
     assert.deepEqual([view.available, view.machines, view.ping], [false, [], null]);
-    assert.equal(view.setupCommand, 'npx duckhunt-runner@latest setup https://jevi.test --as jevi');
+    assert.equal(view.setupCommand, `npx duckhunt-runner@${RUNNER_VERSION} setup https://jevi.test --as jevi`);
     const res = await requestMeal(user.token);
     assert.equal(res.status, 409);
     assert.deepEqual(await res.json(), { error: 'no_runner' });
@@ -308,7 +312,7 @@ test('retirar el consentimiento de ia purga lo de los agentes y lo apunta con re
   assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
   assert.deepEqual(
     audits(user.userId, 'ai.purge').map((row) => row.counts),
-    [{ mealEstimates: 1, agentFoodRefs: 1, agentReplies: 0 }],
+    [{ mealPhotos: 0, mealEstimates: 1, agentRuns: 0, agentFoodRefs: 1, agentReplies: 0 }],
   );
   assert.deepEqual(await estimatesOf(user.token), []);
   assert.deepEqual(await (await requestMeal(user.token)).json(), { error: 'ai_consent' });
@@ -320,7 +324,7 @@ test('una foto viaja como adjunto: el run la exige, el prompt nombra el fichero 
   host.machines.confirm(user.userId, noAttachments.machine.id);
   await noAttachments.claim({ ...SUBSCRIPTION, features: (SUBSCRIPTION.features ?? []).filter((f) => f !== V0_FEATURE.attachments) });
   const estimate = createMealEstimate(user.userId, { localDate: DAY, slot: 'lunch', input: 'photo', inputText: null });
-  env.photos.add(estimate.id);
+  await savePhoto(user.userId, estimate.id);
   const created = host.runs.create({ userId: user.userId, kind: 'meal', requires: [V0_FEATURE.attachments], ext: { subjectKind: 'meal_estimate', subjectId: estimate.id, hevyDerived: false } });
   setMealEstimateRun(user.userId, estimate.id, created.id);
 
@@ -334,7 +338,8 @@ test('una foto viaja como adjunto: el run la exige, el prompt nombra el fichero 
   );
   assert.ok(toolNames(host, token).includes(AGENT_TOOL.getMealPhoto));
   const downloaded = await user.daemon.attachment(run.id, 1);
-  assert.deepEqual(downloaded?.body, PHOTO.bytes);
+  assert.ok(downloaded?.body instanceof Uint8Array);
+  assert.deepEqual(new Uint8Array(downloaded.body), PHOTO.bytes);
   const photo = await agentToolRegistry.call(principal, AGENT_TOOL.getMealPhoto, {});
   assert.deepEqual(
     photo.content.map((block) => block.type),
@@ -342,6 +347,15 @@ test('una foto viaja como adjunto: el run la exige, el prompt nombra el fichero 
   );
   const input = await callTool(host, token, AGENT_TOOL.getMealInput);
   assert.ok(input.ok && input.data.photo === true && input.data.description === null);
+
+  // un error que no es del agente (el blob es un directorio: EISDIR, con su ruta) sale por el registro sin detalles
+  const sha = run.attachments!.files[0]!.sha256;
+  const blob = join(config.mediaDir, sha.slice(0, 2), sha.slice(2, 4), sha);
+  rmSync(blob);
+  mkdirSync(blob);
+  const broken = await agentToolRegistry.call(principal, AGENT_TOOL.getMealPhoto, {});
+  rmSync(blob, { recursive: true });
+  assert.deepEqual([broken.isError, broken.content], [true, [{ type: 'text', text: MCP_INTERNAL_ERROR }]]);
 });
 
 test('el ping: get_context y reply, y el asistente enseña la respuesta sin caracteres de control', async () => {
@@ -361,9 +375,14 @@ test('el ping: get_context y reply, y el asistente enseña la respuesta sin cara
   assert.deepEqual(await (await send(user.token, 'POST', '/api/agent/ping')).json(), { error: 'quota' });
 });
 
-test('cupo de estimaciones: 30 al día', async () => {
+test('cupo de estimaciones: 30 al día, contadas en el audit (retirar y volver a dar el consentimiento no lo reinicia)', async () => {
   const user = await agentUser('agent-quota');
-  Array.from({ length: MEAL_ESTIMATE_DAILY_QUOTA }, () => createMealEstimate(user.userId, { localDate: DAY, slot: 'snack', input: 'text', inputText: 'x' }));
+  Array.from({ length: MEAL_ESTIMATE_DAILY_QUOTA - 1 }, () => recordAudit(user.userId, 'ai.estimate'));
+  assert.equal((await requestMeal(user.token)).status, 202);
+  assert.equal(audits(user.userId, 'ai.estimate').length, MEAL_ESTIMATE_DAILY_QUOTA);
+  assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
+  grantAiConsent(user.userId);
+  assert.deepEqual(await estimatesOf(user.token), [], 'la purga se llevó las estimaciones');
   const res = await requestMeal(user.token);
   assert.equal(res.status, 429);
   assert.deepEqual(await res.json(), { error: 'quota' });

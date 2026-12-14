@@ -94,6 +94,18 @@ export interface MealEstimateRequest {
   text: string;
 }
 
+// la foto de una comida (multipart: estos campos y `photo`): la web la re-codifica a jpeg de MEAL_PHOTO_CLIENT_PX de
+// lado; la api solo admite jpeg, png y webp (heic, heif y avif: «conviértela o haz otra»), ya sin metadatos
+export interface MealPhotoEstimateFields {
+  localDate: string;
+  slot: MealSlot;
+  // una nota opcional del titular («sin aceite», «media ración»)
+  text?: string;
+}
+export const MEAL_PHOTO_FIELD = 'photo';
+export const MEAL_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+export const MEAL_PHOTO_CLIENT_PX = 1568;
+
 // lo que el titular se queda de la propuesta: líneas por índice con sus gramos (las que no estén, fuera)
 export interface MealEstimateConfirm {
   items: { index: number; grams: number }[];
@@ -161,6 +173,10 @@ export const AGENT_ERRORS = {
   quota: 'quota',
   machineLimit: 'machine_limit',
   closed: 'closed',
+  // la foto: un tipo que no se admite (heic…), demasiado grande, o una imagen que no se puede leer entera
+  photoType: 'photo_type',
+  photoTooLarge: 'photo_too_large',
+  photoInvalid: 'photo_invalid',
 } as const;
 export type AgentError = (typeof AGENT_ERRORS)[keyof typeof AGENT_ERRORS];
 

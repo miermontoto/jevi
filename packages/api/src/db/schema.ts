@@ -2,6 +2,8 @@
 // (owner-scope.test.ts). timestamps en ms (timestamp_ms), como la tabla de sesiones de la plataforma.
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import { defineOAuthTables } from '@platform/oauth-as';
+import { defineRunnerHostTables } from '@platform/runner-host';
 import {
   BMR_SEXES,
   CONFIRMED_MEAL,
@@ -22,6 +24,7 @@ import {
   type Nutrients,
 } from '@jevi/contracts';
 import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
+import { RH_EXTEND } from './rh-extend.js';
 
 // procedencia: toda fila sacada de hevy lleva hevy_derived = 1. la desconexión y purge-hevy borran las marcadas, y
 // el test de purga recorre toda tabla con esa columna
@@ -352,7 +355,8 @@ export const mealEstimate = sqliteTable(
     // lo que escribió o dictó el titular, recortado y sin caracteres de control
     inputText: text('input_text'),
     status: text('status', { enum: MEAL_ESTIMATE_STATUSES }).notNull().default('estimating'),
-    // el run del agente (rh_run.id: la fk llega con las tablas del kit)
+    // el run del agente (rh_run.id). sin fk, como en agent_food_ref y agent_reply: el host falso de desarrollo guarda
+    // sus runs en memoria
     runId: integer('run_id'),
     // ya se re-encoló una vez por acabar sin propuesta
     requeued: integer('requeued', { mode: 'boolean' }).notNull().default(false),
@@ -380,7 +384,7 @@ export const agentFoodRef = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.runId, t.foodRef] })],
 );
 
-// texto plano que un agente deja al titular con la tool reply (el ping del asistente de vinculación)
+// texto plano que un agente deja al titular con la tool reply (el ping del asistente de vinculación): una por run
 export const agentReply = sqliteTable(
   'agent_reply',
   {
@@ -390,7 +394,27 @@ export const agentReply = sqliteTable(
     body: text('body').notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_agent_reply_user_run').on(t.userId, t.runId)],
+  (t) => [uniqueIndex('uq_agent_reply_user_run').on(t.userId, t.runId)],
+);
+
+// la foto de una estimación ya sin metadatos (@platform/media): la fila la cita por su sha256 en el almacén de blobs
+// por contenido, que borra el blob que ya no cita ninguna fila
+export const mealPhoto = sqliteTable(
+  'meal_photo',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    estimateId: integer('estimate_id')
+      .notNull()
+      .references(() => mealEstimate.id, { onDelete: 'cascade' }),
+    // su ordinal entre los adjuntos del run (V0Attachment.n)
+    n: integer('n').notNull(),
+    sha256: text('sha256').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_meal_photo_estimate_n').on(t.estimateId, t.n), index('idx_meal_photo_user').on(t.userId), index('idx_meal_photo_sha').on(t.sha256)],
 );
 
 // aviso de cada máquina vinculada (rh_runner.id), visible con su revocación hasta que el titular lo descarta
@@ -407,6 +431,14 @@ export const runnerNotice = sqliteTable(
   (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
 );
 
+// ---------- runners ----------
+// el servidor de autorización del daemon (dcr, consent, tokens; los per-run del mcp incluidos) y las tablas rh_* del kit
+// con las columnas de jevi (rh-extend.ts). sueltas para drizzle-kit y los trinquetes; los objetos, para los paquetes
+export const oauthTables = defineOAuthTables(() => users.id);
+export const { clients: oauthClient, codes: oauthCode, accessTokens: oauthAccessToken, refreshTokens: oauthRefreshToken } = oauthTables;
+export const rhTables = defineRunnerHostTables({ userId: () => users.id, extend: RH_EXTEND });
+export const { runs: rhRun, runners: rhRunner, questions: rhQuestion, segments: rhSegment, events: rhEvent, messages: rhMessage } = rhTables;
+
 export type User = typeof users.$inferSelect;
 export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;
@@ -415,3 +447,4 @@ export type MealItemRow = typeof mealItem.$inferSelect;
 export type OffProductRow = typeof offProduct.$inferSelect;
 export type MealEstimateRow = typeof mealEstimate.$inferSelect;
 export type RunnerNoticeRow = typeof runnerNotice.$inferSelect;
+export type MealPhotoRow = typeof mealPhoto.$inferSelect;
