@@ -101,6 +101,9 @@ export interface SavedMealLogRequest {
   slot: MealSlot;
 }
 
+// tope del texto de una comida: la api rechaza uno más largo y la gramática no mira más allá
+export const MEAL_TEXT_MAX_CHARS = 2000;
+
 export interface MealTextRequest {
   text: string;
 }

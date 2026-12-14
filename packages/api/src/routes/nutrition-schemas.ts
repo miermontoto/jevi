@@ -2,12 +2,12 @@
 // 100 g o de una línea), alimentos propios, comidas, recetas, comidas guardadas y el texto de una comida. un opcional
 // que falte llega como null
 import { z } from 'zod';
-import { MEAL_TEXT_MAX_CHARS } from '@jevi/foods/parse';
 import {
   GRAMS_PER_100,
   isLocalDate,
   MAX_KCAL_PER_100G,
   MEAL_LIBRARY_LIMITS,
+  MEAL_TEXT_MAX_CHARS,
   MEAL_SLOTS,
   normalizeGtin,
   parseFoodRef,

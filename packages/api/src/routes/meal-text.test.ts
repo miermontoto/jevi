@@ -3,8 +3,7 @@
 // se registra. un texto más largo que el tope se rechaza
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { MEAL_TEXT_MAX_CHARS } from '@jevi/foods/parse';
-import type { DayLogResponse, MealTextResponse, Recipe, UserFood } from '@jevi/contracts';
+import { MEAL_TEXT_MAX_CHARS, type DayLogResponse, type MealTextResponse, type Recipe, type UserFood } from '@jevi/contracts';
 import app from '../app.js';
 import { testUser } from '../testing/hevy-env.js';
 import { FIXTURE_FOODS, nutritionTestEnv } from '../testing/nutrition-env.js';

@@ -6,6 +6,7 @@
 // medio), y «x2»; lo que va entre paréntesis no cuenta. un número suelto de más de MAX_COUNT sin unidad son gramos
 // («arroz 200»). los gramos salen de la unidad (masa; volumen a 1 g/ml) o de las raciones del alimento (segmentGrams);
 // resolver el alimento es de la api
+import { MEAL_TEXT_MAX_CHARS } from '@jevi/contracts';
 import { fold } from './schema.js';
 
 type UnitKind = 'mass' | 'volume' | 'household';
@@ -63,8 +64,7 @@ export interface SegmentGrams {
 }
 
 export const MEAL_TEXT_MAX_SEGMENTS = 30;
-// topes de trabajo: lo que pase se ignora (la api rechaza antes un texto más largo)
-export const MEAL_TEXT_MAX_CHARS = 2000;
+// tope de trabajo por segmento; el del texto entero (MEAL_TEXT_MAX_CHARS) es del contrato
 const MAX_SEGMENT_TOKENS = 32;
 // sin unidad, hasta aquí se cuentan piezas; más es un peso en gramos («arroz 200»)
 const MAX_COUNT = 20;

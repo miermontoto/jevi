@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
-import { MEAL_TEXT_MAX_CHARS, MEAL_TEXT_MAX_SEGMENTS, parseMealText, segmentGrams, type MealTextSegment, type PortionLike } from './parse.js';
+import { MEAL_TEXT_MAX_CHARS } from '@jevi/contracts';
+import { MEAL_TEXT_MAX_SEGMENTS, parseMealText, segmentGrams, type MealTextSegment, type PortionLike } from './parse.js';
 
 const brief = (text: string) => parseMealText(text).map(({ food, amount, unit }) => [food, amount, unit]);
 const one = (text: string): Omit<MealTextSegment, 'text'> => {
