@@ -379,4 +379,10 @@ export interface BodyProfile {
   birthYear: number | null;
   heightCm: number | null;
 }
-export const BODY_PROFILE_LIMITS = { minHeightCm: 100, maxHeightCm: 250, minBirthYear: 1900 } as const;
+export const BODY_PROFILE_LIMITS = { minHeightCm: 100, maxHeightCm: 250, minBirthYear: 1900, minAgeYears: 13 } as const;
+export const EMPTY_BODY_PROFILE: BodyProfile = { sex: null, birthYear: null, heightCm: null };
+
+// ---------- /api/metrics ----------
+// el objetivo viaja en la query (goal y rate, en % del peso por semana) hasta que se guarde en servidor
+export const DEFAULT_GOAL: Goal = { kind: 'maintain', ratePctPerWeek: GOAL_RATES.maintain.default };
+export const METRICS_QUERY = { goal: 'goal', rate: 'rate', start: 'start', date: 'date', id: 'id' } as const;
