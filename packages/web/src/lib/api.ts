@@ -1,12 +1,33 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
-import { createHttp } from '@platform/ui/http';
-import type { ConsentRequest, ConsentWithdrawRequest, HevyStatusResponse, HevyWorkoutsResponse, MeResponse, PrefsPatch, SessionsResponse } from '@jevi/contracts';
+import { ApiError, createHttp } from '@platform/ui/http';
+import type {
+  BarcodeResponse,
+  ConsentRequest,
+  ConsentWithdrawRequest,
+  DayCompleteness,
+  DayLogResponse,
+  FoodDetail,
+  FoodRef,
+  FoodSearchResponse,
+  HevyStatusResponse,
+  HevyWorkoutsResponse,
+  MealCreateRequest,
+  MealItemView,
+  MeResponse,
+  PrefsPatch,
+  SessionsResponse,
+  UserFood,
+  UserFoodInput,
+  WeightRequest,
+  WeightsResponse,
+} from '@jevi/contracts';
 
-export { ApiError } from '@platform/ui/http';
+export { ApiError };
 
 // vacía en web (mismo origen); el dominio público en los builds nativos
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
-const { get, post, patch } = createHttp({ base: API_BASE });
+const { get, post, put, patch, del } = createHttp({ base: API_BASE });
+const query = (params: Record<string, string>) => new URLSearchParams(params).toString();
 
 export const api = {
   me: () => get<MeResponse>('/api/me'),
@@ -19,4 +40,27 @@ export const api = {
   hevy: () => get<HevyStatusResponse>('/api/hevy'),
   hevyWorkouts: () => get<HevyWorkoutsResponse>('/api/hevy/workouts'),
   disconnectHevy: () => post<void>('/api/hevy/disconnect'),
+  // lo que identifica un alimento va en la query: el access log de la api registra el path
+  searchFoods: (q: string) => get<FoodSearchResponse>(`/api/foods/search?${query({ q })}`),
+  food: (ref: FoodRef) => get<FoodDetail>(`/api/foods/item?${query({ ref })}`),
+  barcode: (ean: string) => get<BarcodeResponse>(`/api/foods/barcode?${query({ ean })}`),
+  createUserFood: (food: UserFoodInput) => post<UserFood>('/api/foods/mine', food),
+  day: (date: string) => get<DayLogResponse>(`/api/days/${date}`),
+  setCompleteness: (date: string, completeness: DayCompleteness) => put<DayLogResponse>(`/api/days/${date}/completeness`, { completeness }),
+  logMeal: (meal: MealCreateRequest) => post<DayLogResponse>('/api/meals', meal),
+  setItemGrams: (id: number, grams: number) => patch<MealItemView>(`/api/meal-items/${id}`, { grams }),
+  removeItem: (id: number) => del<void>(`/api/meal-items/${id}`),
+  weights: () => get<WeightsResponse>('/api/weights'),
+  setWeight: (date: string, weight: WeightRequest) => put<void>(`/api/weights/${date}`, weight),
+  removeWeight: (date: string) => del<void>(`/api/weights/${date}`),
 };
+
+// el código { error } de una respuesta fallida de la api; null si no lo trae (red caída, cuerpo no json)
+export function apiErrorCode(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  try {
+    return (JSON.parse(err.message) as { error?: string }).error ?? null;
+  } catch {
+    return null;
+  }
+}

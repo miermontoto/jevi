@@ -13,6 +13,9 @@ export const OIDC_LOGIN_PATH = '/api/auth/oidc/login';
 // navegación completa (no de la spa): la api redirige a hevy y el callback vuelve a HEVY_SETTINGS_PATH
 export const HEVY_START_PATH = '/api/hevy/oauth/start';
 export const SW_PATH = '/sw.js';
+// día de /food (yyyy-mm-dd) y la dependencia que recarga el día y el peso tras un cambio
+export const DATE_PARAM = 'date';
+export const DAY_DEPENDENCY = 'jevi:day';
 
 // visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta)
 export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH]);
