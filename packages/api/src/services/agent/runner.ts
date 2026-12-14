@@ -14,7 +14,7 @@ import { validateSession } from '../auth.js';
 import { agentHostOptions } from './policy.js';
 import type { AgentExt } from './host.js';
 import type { AppEnv } from '../../app-env.js';
-import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, AGENT_RUN_TOKEN_TTL_MS, RUNNER_OAUTH, SESSION_COOKIE } from '../../constants.js';
+import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, RUNNER_OAUTH, SESSION_COOKIE } from '../../constants.js';
 
 /** lo que concede vincular un runner: solo eso (el consentimiento de ia va aparte y se mira en cada claim) */
 export interface RunnerGrant {
@@ -70,7 +70,7 @@ export const runnerHost = createRunnerHost<AgentRunKind, AgentExt, never, Runner
   runnerAudience: RUNNER_OAUTH.audience,
   ...agentHostOptions,
   features: AGENT_DISCOVERY_FEATURES,
-  mcp: { serverName: AGENT_MCP.serverName, audience: AGENT_MCP.audience, url: (c) => `${publicBase(c)}${AGENT_MCP.path}`, scope: AGENT_MCP.scope, ttlMs: AGENT_RUN_TOKEN_TTL_MS },
+  mcp: { serverName: AGENT_MCP.serverName, audience: AGENT_MCP.audience, url: (c) => `${publicBase(c)}${AGENT_MCP.path}`, scope: AGENT_MCP.scope },
   baseUrl: publicBase,
   retentionMs: AGENT_RUN_RETENTION_MS,
 });

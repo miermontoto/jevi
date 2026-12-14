@@ -233,8 +233,6 @@ export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
 // barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
 export const AGENT_SWEEP_INTERVAL_MS = 60_000;
 export const AGENT_RUN_RETENTION_MS = 90 * 24 * 60 * 60_000;
-// un segmento vive su timeoutMs (lo aplica el daemon); jevi lo corta además en el latido y en cada tool con margen
-export const AGENT_SEGMENT_GRACE_MS = 60_000;
 // barcode_lookup por run: el cupo global de off (12/min) es de todos y un agente no lo agota
 export const AGENT_BARCODE_LIMIT = { max: 8, windowMs: 60 * 60_000 } as const;
 // el http de cada error de /api/agent y /api/meal-estimates
@@ -309,9 +307,10 @@ export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | 
   propose_routine_change: AGENT_TOOL_SCOPE.hevy,
 };
 
-// cada clase de run (plan §9): modelo y esfuerzo, tope del segmento, caducidad en cola y sus tools antes de la puerta.
-// health: sus tools leen datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly: bajo
-// HEVY_AI_APPROVAL on_demand no se programa, solo el botón (WEEKLY)
+// cada clase de run (plan §9): modelo y esfuerzo, tope del segmento (pasado él y RUN_SEGMENT_GRACE_MS, el kit lo cierra
+// como failed y el token per-run muere con él), caducidad en cola y sus tools antes de la puerta. health: sus tools leen
+// datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly: bajo HEVY_AI_APPROVAL on_demand no
+// se programa, solo el botón (WEEKLY)
 export const AGENT_KIND = {
   ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, health: false, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
   meal: {
@@ -351,8 +350,6 @@ export const AGENT_KIND = {
     ],
   },
 } as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; tools: readonly AgentToolName[] }>;
-// el token per-run del mcp no sobrevive al segmento más largo con su margen (el del kit, 24 h, sí)
-export const AGENT_RUN_TOKEN_TTL_MS = Math.max(...Object.values(AGENT_KIND).map((kind) => kind.timeoutMs)) + AGENT_SEGMENT_GRACE_MS;
 // orden en que una máquina reclama la cola del titular (choose)
 export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
 

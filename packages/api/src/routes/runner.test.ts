@@ -1,22 +1,24 @@
 // el host de runners de verdad (createRunnerHost + oauth-as sobre las tablas rh_* y oauth_*) por http, como lo ve un
 // duckhunt-runner: discovery, el consent con la sesión de jevi (sin sesión o de solo lectura no vincula), el cable v0
-// y el /mcp con el token per-run. los consentimientos se miran en el claim, en cada adjunto y al arrancar; el run se
-// marca hevy_derived con su primer dato de hevy; los topes por run (una respuesta, códigos de barras); la carrera de
-// off con una purga; las purgas se llevan los runs con su feed y las fotos; y un error interno sale sin detalles
+// y el /mcp con el token per-run. los consentimientos se miran en el claim, en cada adjunto y al arrancar; el kit cierra
+// el segmento pasado su tope (failed) y la estimación caduca; el run se marca hevy_derived con su primer dato de hevy;
+// los topes por run (una respuesta, códigos de barras); la carrera de off con una purga; las purgas se llevan los runs
+// con su feed y las fotos; y un error interno sale sin detalles
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { and, count, eq, isNotNull } from 'drizzle-orm';
-import { RUN_STATUS } from '@platform/runner-host';
+import { RH_CLOSE_REASON, RUN_SEGMENT_GRACE_MS, RUN_STATUS } from '@platform/runner-host';
 import { OAUTH_PATH, WELL_KNOWN_PATH } from '@platform/oauth-as';
-import { AGENT_RUN_EVENT_KIND, V0_FEATURE, V0_OPTIONAL_ENDPOINT, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
+import { AGENT_RUN_EVENT_KIND, V0_FEATURE, V0_LEASE_REASON, V0_OPTIONAL_ENDPOINT, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
 import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD, RUNNER_PAGE_PARAM, RUNNER_PAGES } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb } from '../db/connection.js';
 import { agentFoodRef, authSession, consents, mealEstimate, mealPhoto, oauthAccessToken, offSeen, rhEvent, rhRun, weightEntry } from '../db/schema.js';
 import { listRunnerNotices } from '../queries/agent.js';
+import { getMealEstimate } from '../queries/meal-estimates.js';
 import { mealPhotos } from '../services/agent/photos.js';
 import { cancelUnconsentedRuns } from '../services/agent/revoke.js';
 import { runnerHost } from '../services/agent/runner.js';
@@ -31,9 +33,7 @@ import {
   AGENT_DISCOVERY_FEATURES,
   AGENT_KIND,
   AGENT_MCP,
-  AGENT_RUN_TOKEN_TTL_MS,
   AGENT_RUNNER_WELL_KNOWN_PATH,
-  AGENT_SEGMENT_GRACE_MS,
   AGENT_TOOL,
   CLIENT_IP_HEADER,
   MEAL_PHOTO,
@@ -55,6 +55,13 @@ const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
 const send = (token: string, method: string, path: string, body?: unknown) =>
   app.request(path, { method, headers: { ...cookie(token), ...WRITE, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const runRow = (publicId: string) => getDb().select().from(rhRun).where(eq(rhRun.publicId, publicId)).get();
+// el segmento pasó su tope y la gracia del informe del daemon
+const overdue = (publicId: string) =>
+  getDb()
+    .update(rhRun)
+    .set({ deadlineAt: new Date(Date.now() - RUN_SEGMENT_GRACE_MS - 1) })
+    .where(eq(rhRun.publicId, publicId))
+    .run();
 const lapseAiConsent = (userId: number) =>
   getDb().update(consents).set({ version: LAPSED_VERSION }).where(and(eq(consents.userId, userId), eq(consents.kind, AI_PROCESSING_CONSENT))).run();
 
@@ -194,15 +201,25 @@ test('un consentimiento caducado (versión nueva) no se reclama, cierra los adju
   assert.equal((await mcpRpc(token, 'tools/list')).status, 401, 'cancelar revoca el token');
 });
 
-test('un segmento pasado de su tope: allow() niega las tools y el latido lo cancela', async () => {
+test('un segmento pasado de su tope lo cierra el kit como failed: sin tools, el latido o el barrido, y la estimación caduca', async () => {
   const user = await agentUser('runner-timeout');
   assert.equal((await send(user.token, 'POST', '/api/agent/ping')).status, 202);
   const { run, token } = await claimRun(user.daemon);
   assert.ok((await call(token, AGENT_TOOL.getContext)).ok);
-  getDb().update(rhRun).set({ claimedAt: new Date(Date.now() - AGENT_KIND.ping.timeoutMs * 2) }).where(eq(rhRun.publicId, run.id)).run();
-  assert.equal((await call(token, AGENT_TOOL.getContext)).ok, false);
-  assert.equal((await user.daemon.lease(run.id, { segment: run.segment })).cancel, true);
-  assert.equal(runRow(run.id)?.status, RUN_STATUS.canceled);
+  overdue(run.id);
+  assert.equal((await mcpRpc(token, 'tools/list')).status, 401, 'principal() ya no lo da');
+  assert.deepEqual(await user.daemon.lease(run.id, { segment: run.segment }), { cancel: true, reason: V0_LEASE_REASON.closed });
+  assert.deepEqual([runRow(run.id)?.status, runRow(run.id)?.error], [RUN_STATUS.failed, RH_CLOSE_REASON.timeout]);
+  const view = (await (await app.request('/api/agent', { headers: cookie(user.token) })).json()) as { ping: { status: string } | null };
+  assert.equal(view.ping?.status, 'failed');
+
+  // el barrido cierra uno que sigue latiendo: la estimación sin propuesta caduca
+  const meal = await send(user.token, 'POST', '/api/meal-estimates', { localDate: DAY, slot: 'lunch', input: 'text', text: 'un yogur' });
+  const { id } = (await meal.json()) as { id: number };
+  const claimed = await claimRun(user.daemon);
+  overdue(claimed.run.id);
+  assert.ok(runnerHost.sweep().timedOut >= 1);
+  assert.deepEqual([runRow(claimed.run.id)?.status, getMealEstimate(user.userId, id)?.status], [RUN_STATUS.failed, 'expired']);
 });
 
 test('topes por run: una sola respuesta, y los códigos de barras con su propio límite', async () => {
@@ -373,7 +390,7 @@ test('una retirada mientras se guarda la foto: ni run ni estimación', async () 
   assert.equal(getDb().select({ n: count() }).from(mealEstimate).where(eq(mealEstimate.userId, user.userId)).get()?.n, 0);
 });
 
-test('el token per-run vive lo que el segmento más largo con su margen, y pasado el tope del segmento el adjunto no baja', async () => {
+test('el token per-run vive el tope de su segmento más la gracia, y pasado el tope el adjunto no baja', async () => {
   const user = await agentUser('runner-run-token');
   assert.equal((await uploadPhoto(user.token)).status, 202);
   const before = Date.now();
@@ -383,13 +400,10 @@ test('el token per-run vive lo que el segmento más largo con su margen, y pasad
     .from(oauthAccessToken)
     .where(and(eq(oauthAccessToken.userId, user.userId), isNotNull(oauthAccessToken.runId)))
     .get();
-  assert.ok(issued && issued.expiresAt.getTime() >= before + AGENT_RUN_TOKEN_TTL_MS && issued.expiresAt.getTime() <= Date.now() + AGENT_RUN_TOKEN_TTL_MS);
+  const ttl = AGENT_KIND.meal.timeoutMs + RUN_SEGMENT_GRACE_MS;
+  assert.ok(issued && issued.expiresAt.getTime() >= before + ttl && issued.expiresAt.getTime() <= Date.now() + ttl);
   assert.ok(await user.daemon.attachment(run.id, 1));
-  getDb()
-    .update(rhRun)
-    .set({ claimedAt: new Date(Date.now() - AGENT_KIND.meal.timeoutMs - AGENT_SEGMENT_GRACE_MS - 1) })
-    .where(eq(rhRun.publicId, run.id))
-    .run();
+  overdue(run.id);
   assert.equal(await user.daemon.attachment(run.id, 1), null);
 });
 

@@ -1,11 +1,12 @@
 // la revisión semanal contra el host falso: de punta a punta (pedirla, el run con su prompt, el bundle enviado con su
 // hash, el lint rechazando ids y números inventados, la propuesta de objetivos validada y confirmada por el mismo camino
-// que a mano, informar), idempotente por semana y con cupo, el re-encolado y el fallo a la vista, el lunes (que bajo
-// HEVY_AI_APPROVAL on_demand no se programa: solo el botón) y las purgas de ia y de la desconexión de hevy
+// que a mano, informar), idempotente por semana y con cupo, el re-encolado, el fallo a la vista (también pasado su
+// tope), el lunes (que bajo HEVY_AI_APPROVAL on_demand no se programa: solo el botón) y las purgas de ia y de la
+// desconexión de hevy
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { RUN_STATUS } from '@platform/runner-host';
+import { RH_CLOSE_REASON, RUN_SEGMENT_GRACE_MS, RUN_STATUS } from '@platform/runner-host';
 import type { FakeDaemon } from '@platform/runner-host/testing';
 import { V0_RESULT_STATUS } from '@platform/runner-protocol';
 import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type GoalResponse, type WeekBundle, type WeeklyEvaluationView, type WeeklyStatusResponse } from '@jevi/contracts';
@@ -19,7 +20,7 @@ import type { AgentExt } from '../services/agent/host.js';
 import { hevyDerivedCounts, testUser, totalOf } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, type AgentTestHost } from '../testing/agent-env.js';
 import { storeHistory } from '../testing/metrics-env.js';
-import { AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WEEKLY, type AuditAction } from '../constants.js';
+import { AGENT_KIND, AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WEEKLY, type AuditAction } from '../constants.js';
 
 const env = agentTestEnv('jevi-weekly-');
 after(env.cleanup);
@@ -164,6 +165,17 @@ test('sin evaluación se re-encola una vez y luego falla a la vista; el botón l
   assert.deepEqual([reopened.id, reopened.status], [view.id, 'evaluating']);
   const row = getWeeklyEvaluation(user.userId, view.id)!;
   assert.deepEqual([row.sent, row.requeued, row.attempts, row.runId === first.principal.run!.id], [null, false, 0, false]);
+});
+
+test('pasado su tope sin informe, el kit cierra el run como failed y la evaluación falla a la vista', async () => {
+  const user = await weeklyUser('weekly-timeout');
+  await requestWeek(user.token);
+  const { token, principal } = await claim(host, user.daemon!);
+  assert.ok((await callTool(host, token, AGENT_TOOL.getMetricsBundle)).ok);
+  assert.equal(host.sweep(Date.now() + AGENT_KIND.weekly.timeoutMs + RUN_SEGMENT_GRACE_MS + 1).timedOut, 1);
+  const run = host.runs.get(user.userId, principal.run!.id)!;
+  assert.deepEqual([run.status, run.error], [RUN_STATUS.failed, RH_CLOSE_REASON.timeout]);
+  assert.equal((await statusOf(user.token)).evaluation?.status, 'failed');
 });
 
 test(`tras ${WEEKLY.maxAttempts} envíos rechazados no hay más intentos, y el run falla sin re-encolarse`, async () => {

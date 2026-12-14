@@ -9,7 +9,7 @@ import { hasActiveConsent } from '../../queries/consents.js';
 import { getHevyConnection } from '../../queries/hevy.js';
 import { getMealEstimate } from '../../queries/meal-estimates.js';
 import { getUser } from '../../queries/users.js';
-import { AGENT_KIND, AGENT_SEGMENT_GRACE_MS, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, type AgentToolName, type AgentToolScope } from '../../constants.js';
+import { AGENT_KIND, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, type AgentToolName, type AgentToolScope } from '../../constants.js';
 import type { AgentRun } from './host.js';
 
 export interface AgentAccess {
@@ -52,17 +52,14 @@ export const runAllowed = (run: Pick<AgentRun, 'kind'>, access: AgentAccess): bo
 /** la foto viaja (adjunto o get_meal_photo) solo con los dos consentimientos */
 export const photosAllowed = (access: AgentAccess): boolean => access.ai && access.health;
 
-/** el segmento pasó su timeoutMs (más margen): el daemon ya debía haberlo cortado */
-export const segmentExpired = (run: Pick<AgentRun, 'kind' | 'claimedAt'>, nowMs: number): boolean =>
-  run.claimedAt !== null && nowMs > run.claimedAt.getTime() + AGENT_KIND[run.kind].timeoutMs + AGENT_SEGMENT_GRACE_MS;
-
 /** las tools del run con esa foto de accesos: las de su clase que la puerta deja */
 export const agentToolsFor = (run: AgentRun, access: AgentAccess): AgentToolName[] =>
   runAllowed(run, access) ? AGENT_KIND[run.kind].tools.filter((tool) => scopeAllowed(AGENT_TOOL_SCOPES[tool], access, run)) : [];
 
-/** allow() del endpoint mcp: solo el agente de un run vivo en su segmento, y solo las tools que su clase y la puerta le dejan ahora */
+/** allow() del endpoint mcp: solo el agente de un run vivo en su segmento (principal() ya rechaza uno pasado de su tope),
+ *  y solo las tools que su clase y la puerta le dejan ahora */
 export function allowAgentTool(principal: { userId: number; run: AgentRun | null }, tool: string): boolean {
   const run = principal.run;
-  if (!run || run.userId !== principal.userId || segmentExpired(run, Date.now())) return false;
+  if (!run || run.userId !== principal.userId) return false;
   return agentToolsFor(run, agentAccess(run.userId)).includes(tool as AgentToolName);
 }
