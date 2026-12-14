@@ -1,8 +1,9 @@
 // el lint de submit_evaluation (plan §9), en código y contra lo que se envió al agente: cada id de evidencia es un campo
 // del bundle enviado; cada ancla lleva su puntuación, a ±1 del código o con delta_reason; como mucho 3
 // recomendaciones, cada una con su métrica de éxito; y cada número citado está en lo enviado (a un 1 % o redondeado),
-// salvo los enteros pequeños. el texto llega limpio y con su tope. los problemas no llevan valores: la ruta del campo,
-// un código y, en un número, su ordinal dentro de ese texto
+// salvo los enteros pequeños sin decimales. el texto llega en nfkc (lo que se guarda es lo que se miró), limpio y con su
+// tope: sin dígitos no ascii ni separadores de miles (1.000, 1,000 o 1 000 no son un 1). los problemas no llevan
+// valores: la ruta del campo, un código y, en un número, su ordinal dentro de ese texto
 import {
   LOCAL_DATE_RE,
   WEEKLY_EVAL_LIMITS,
@@ -26,7 +27,19 @@ export interface EvaluationInput {
   recommendations: { text: string; success_metric: string; evidence: string[] }[];
 }
 
-export const LINT_ISSUES = ['empty', 'unknown_id', 'unknown_anchor', 'duplicate_score', 'missing_score', 'score_delta', 'too_many_recommendations', 'missing_metric', 'number'] as const;
+export const LINT_ISSUES = [
+  'empty',
+  'unknown_id',
+  'unknown_anchor',
+  'duplicate_score',
+  'missing_score',
+  'score_delta',
+  'too_many_recommendations',
+  'missing_metric',
+  'number',
+  'separator',
+  'digits',
+] as const;
 export type LintIssueCode = (typeof LINT_ISSUES)[number];
 export interface LintIssue {
   path: string;
@@ -39,6 +52,11 @@ export type LintResult = { evaluation: WeeklyEvaluation } | { issues: LintIssue[
 
 const NUMBER_RE = /\d+(?:[.,]\d+)?/g;
 const DECIMAL_RE = /[.,]/;
+// grupos de miles (con punto, coma o un espacio de la línea): ambiguos entre decimal y millar
+const GROUPED_RE = /(?<![\d.,])\d{1,3}(?:[.,\p{Zs}]\d{3})+(?!\d)/gu;
+// un dígito que nfkc no lleva a ascii (árabe, devanagari…): \d no lo ve
+const NON_ASCII_DIGIT_RE = /(?![0-9])\p{Nd}/u;
+const NFKC = 'NFKC';
 const EPSILON = 1e-9;
 const ANCHOR_SLACK = 1;
 
@@ -55,39 +73,71 @@ function leaves(node: unknown, out: { numbers: number[]; strings: string[] }): v
 
 const roundTo = (value: number, digits: number): number => Math.round(value * 10 ** digits) / 10 ** digits;
 
-// el número citado está en lo enviado: a un 1 % de un valor, o ese valor redondeado a sus decimales
+// el número citado está en lo enviado: a un 1 % de un valor, o ese valor redondeado a sus decimales; un entero pequeño
+// sin decimales siempre (1.0 no)
 const quoted = (token: string, numbers: readonly number[]): boolean => {
   const value = Number(token.replace(',', '.'));
   const digits = token.split(DECIMAL_RE)[1]?.length ?? 0;
   return (
-    (Number.isInteger(value) && value <= WEEKLY_LINT.freeIntegerMax) ||
+    (digits === 0 && value <= WEEKLY_LINT.freeIntegerMax) ||
     numbers.some((n) => Math.abs(value - n) <= WEEKLY_LINT.tolerance * n || Math.abs(roundTo(n, digits) - value) < EPSILON)
   );
 };
 
-export function lintEvaluation(input: EvaluationInput, sent: WeeklySent): LintResult {
-  const fields = fieldsOf(sent.bundle.fields);
-  const ids = new Set(fields.map((f) => f.id));
-  const anchors = new Map(sent.bundle.fields.anchors.map((a) => [a.value.dimension, a.value.score]));
+/** lo que un texto puede citar: los números de lo enviado y los literales que no cuentan como números (ids y fechas del
+ *  bundle: un id de plantilla de hevy lleva cifras); `extra` (la propia propuesta, la rutina leída) suma sus números y
+ *  sus textos como literales */
+export interface Citable {
+  numbers: number[];
+  literals: string[];
+  ids: Set<string>;
+}
+
+export function citableOf(sent: WeeklySent, extra: unknown = null): Citable {
+  const ids = new Set(fieldsOf(sent.bundle.fields).map((f) => f.id));
   const sentLeaves = { numbers: [] as number[], strings: [] as string[] };
+  const extraLeaves = { numbers: [] as number[], strings: [] as string[] };
   leaves({ fields: sent.bundle.fields, goal: sent.goal, userTargets: sent.userTargets }, sentLeaves);
-  // los ids y las fechas del bundle no son números citados (un id de plantilla de hevy lleva cifras)
+  leaves(extra, extraLeaves);
   const dates = [sent.bundle.weekStart, sent.bundle.weekEnd, ...sentLeaves.strings.filter((leaf) => LOCAL_DATE_RE.test(leaf))];
-  const literals = [...new Set([...ids, ...dates])].sort((a, b) => b.length - a.length);
+  const literals = [...new Set([...ids, ...dates, ...extraLeaves.strings])].filter(Boolean).sort((a, b) => b.length - a.length);
+  return { numbers: [...sentLeaves.numbers, ...extraLeaves.numbers], literals, ids };
+}
+
+/** los problemas de los números de un texto ya limpio y en nfkc: dígitos no ascii, grupos de miles y números que no se
+ *  pueden citar (por su ordinal) */
+export function lintNumbers(path: string, value: string, citable: Citable): LintIssue[] {
+  const bare = citable.literals.reduce((acc, literal) => acc.split(literal).join(' '), value);
+  const grouped = bare.match(GROUPED_RE);
+  const issues: LintIssue[] = [
+    ...(NON_ASCII_DIGIT_RE.test(bare) ? [{ path, code: 'digits' as const }] : []),
+    ...(grouped ? [{ path, code: 'separator' as const }] : []),
+  ];
+  // un grupo ya rechazado no cuenta además como número
+  const loose = grouped ? bare.replace(GROUPED_RE, ' ') : bare;
+  [...loose.matchAll(NUMBER_RE)].forEach(([token], i) => {
+    if (!quoted(token, citable.numbers)) issues.push({ path, code: 'number', nth: i + 1 });
+  });
+  return issues;
+}
+
+/** el texto de una evaluación o una propuesta como se guarda: en nfkc y limpio, con su tope */
+export const lintableText = (raw: string, max: number, clean = oneLine): string => clean(raw.normalize(NFKC), max) ?? '';
+
+export function lintEvaluation(input: EvaluationInput, sent: WeeklySent): LintResult {
+  const citable = citableOf(sent);
+  const anchors = new Map(sent.bundle.fields.anchors.map((a) => [a.value.dimension, a.value.score]));
   const issues: LintIssue[] = [];
 
   const text = (path: string, raw: string, max: number, clean = oneLine, emptyCode: LintIssueCode = 'empty'): string => {
-    const value = clean(raw, max) ?? '';
+    const value = lintableText(raw, max, clean);
     if (!value) issues.push({ path, code: emptyCode });
-    const bare = literals.reduce((acc, literal) => acc.split(literal).join(' '), value);
-    [...bare.matchAll(NUMBER_RE)].forEach(([token], i) => {
-      if (!quoted(token, sentLeaves.numbers)) issues.push({ path, code: 'number', nth: i + 1 });
-    });
+    issues.push(...lintNumbers(path, value, citable));
     return value;
   };
   const evidence = (path: string, list: readonly string[]): string[] => {
     list.forEach((id, i) => {
-      if (!ids.has(id)) issues.push({ path: `${path}.evidence[${i}]`, code: 'unknown_id' });
+      if (!citable.ids.has(id)) issues.push({ path: `${path}.evidence[${i}]`, code: 'unknown_id' });
     });
     return [...new Set(list)];
   };

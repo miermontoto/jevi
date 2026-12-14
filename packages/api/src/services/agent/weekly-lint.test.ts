@@ -1,12 +1,13 @@
 // el lint de submit_evaluation sobre un bundle sintético de verdad: ids inventados, números que no están en lo enviado
 // (a un 1 % o redondeados sí), anclas que faltan, se repiten o se mueven más de ±1 sin motivo, más de 3
-// recomendaciones o una sin métrica; los ids y las fechas del bundle no cuentan como números, los enteros pequeños
-// tampoco; y ningún problema lleva el valor que lo causó
+// recomendaciones o una sin métrica; los ids y las fechas del bundle no cuentan como números, los enteros pequeños sin
+// decimales tampoco; ni separadores de miles ni dígitos no ascii (lo de ancho completo pasa por nfkc, y se guarda así);
+// el motivo de una propuesta, con lintNumbers; y ningún problema lleva el valor que lo causó
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ANCHOR_DIMENSIONS, DEFAULT_GOAL, WEEKLY_EVAL_LIMITS } from '@jevi/contracts';
 import { buildWeekBundle, syntheticHistory } from '@jevi/metrics';
-import { lintEvaluation, type EvaluationInput } from './weekly-lint.js';
+import { citableOf, lintEvaluation, lintNumbers, type EvaluationInput } from './weekly-lint.js';
 import type { WeeklySent } from '../../db/schema.js';
 
 const START = '2026-09-07';
@@ -97,4 +98,37 @@ test('contra lo enviado, no contra el bundle entero: sin esos campos, sus ids y 
   const empty: WeeklySent = { ...sent, bundle: { ...bundle, fields: { ...bundle.fields, intake: null, weight: null, weightSlope: null, tdee: null, targets: null, nextTargets: null, prs: [], exercises: [], volume: [], progression: [] } } };
   const result = lintEvaluation(valid(), empty);
   assert.ok('issues' in result && result.issues.some((issue) => issue.code === 'unknown_id') && result.issues.some((issue) => issue.code === 'number'));
+});
+
+// cada dígito ascii en su versión de ancho completo o matemática negrita (las dos que nfkc lleva a ascii)
+const FULLWIDTH_ZERO = 0xff10;
+const BOLD_ZERO = 0x1d7ce;
+const shift = (n: number | string, zero: number) => String(n).replace(/\d/g, (d) => String.fromCodePoint(zero + Number(d)));
+
+test('separadores de miles, decimales que fingen enteros y dígitos raros no se cuelan', () => {
+  const kcal = intake!.value.meanKcal!;
+  assert.ok(Number.isInteger(kcal) && kcal >= 1_000, 'una media de miles de kcal');
+  const quote = (text: string) => codes({ ...valid(), summary: text });
+  const separator = [{ path: 'summary', code: 'separator' }];
+  assert.deepEqual(quote('You ate 1.000 kcal more.'), separator, 'el 1.000 español no es un 1');
+  assert.deepEqual(quote('You ate 1,000 kcal more.'), separator);
+  assert.deepEqual(quote('You ate 1 000 kcal more.'), separator);
+  assert.deepEqual(quote(`You ate ${kcal.toLocaleString('en-US')} kcal.`), separator, 'ni con un número del bundle');
+  assert.deepEqual(quote(`You ate ${shift(98765, FULLWIDTH_ZERO)} kcal.`), [{ path: 'summary', code: 'number', nth: 1 }]);
+  assert.deepEqual(quote(`You ate ${shift(98765, BOLD_ZERO)} kcal.`), [{ path: 'summary', code: 'number', nth: 1 }]);
+  assert.deepEqual(quote('You ate ١٢٣٤٥ kcal.'), [{ path: 'summary', code: 'digits' }], 'árabe: nfkc no lo lleva a ascii');
+  const wide = lintEvaluation({ ...valid(), summary: `You ate ${shift(kcal, FULLWIDTH_ZERO)} kcal.` }, sent);
+  assert.ok('evaluation' in wide && wide.evaluation.summary === `You ate ${kcal} kcal.`, 'un número del bundle pasa, y se guarda en ascii');
+  assert.deepEqual(quote(`You ate ${kcal} kcal.`), [], 'el número de verdad pasa');
+});
+
+test('lintNumbers: el motivo de una propuesta cita lo enviado o la propia propuesta', () => {
+  const kcal = intake!.value.meanKcal!;
+  const proposed = 2_250;
+  const citable = citableOf(sent, { kcal: proposed });
+  assert.deepEqual(lintNumbers('reason', `From ${kcal} to ${proposed} kcal.`, citable), []);
+  assert.deepEqual(lintNumbers('reason', 'Down to 1987 kcal.', citable), [{ path: 'reason', code: 'number', nth: 1 }]);
+  assert.deepEqual(lintNumbers('reason', 'Down to 2.250 kcal.', citable), [{ path: 'reason', code: 'separator' }]);
+  const nothing = { numbers: [], literals: [], ids: new Set<string>() };
+  assert.deepEqual(lintNumbers('reason', 'Eat 3 meals, not 3.0.', nothing), [{ path: 'reason', code: 'number', nth: 2 }], 'con decimales, no es un entero libre');
 });

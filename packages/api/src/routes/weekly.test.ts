@@ -106,7 +106,9 @@ test('de punta a punta: el run lee el bundle, el lint rechaza lo inventado, prop
   const fatG = Math.ceil(Math.max(base.weightKg * 0.6, (base.kcal * 0.2) / 9)) + 5;
   const low = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 400, protein_g: proteinG, fat_g: fatG, reason: 'Faster cut.' });
   assert.ok(!low.ok && low.text.includes('kcal_step'), 'más de 150 kcal de los vigentes');
-  const proposed = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 100, protein_g: proteinG, fat_g: fatG, reason: 'A small step down.' });
+  const madeUp = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 100, protein_g: proteinG, fat_g: fatG, reason: 'You burned 98765 kcal.' });
+  assert.ok(!madeUp.ok && madeUp.text.includes('reason number #1: number'), 'el motivo pasa el lint de números');
+  const proposed = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: Math.round(base.kcal) - 100, protein_g: proteinG, fat_g: fatG, reason: `A small step down to ${Math.round(base.kcal) - 100} kcal.` });
   assert.ok(proposed.ok && proposed.data.status === 'proposed' && proposed.data.carbsG > 0);
   assert.deepEqual(await callTool(host, token, AGENT_TOOL.submitEvaluation, valid), { ok: true, data: { status: 'accepted' } });
   await done(user.daemon!, run);

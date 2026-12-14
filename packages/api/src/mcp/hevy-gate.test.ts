@@ -171,6 +171,10 @@ test('bajo none, el responsable (HEVY_AI_OWNER_SUBS) sí recibe las tools y los 
   assert.ok(prior.ok && prior.data.evaluations[0].evaluation.summary.includes(HEVY_MARK), 'y la revisión anterior');
   const change = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange]);
   assert.ok(change.ok, 'propone un cambio de rutina');
+  const cited = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Up from 100 kg x 5 to 4 sets.' });
+  assert.ok(cited.ok, 'el motivo cita la rutina que leyó y su propio cambio');
+  const madeUp = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Your best is 98765 kg.' });
+  assert.ok(!madeUp.ok && madeUp.text.includes('reason number #1: number') && !madeUp.text.includes('98765'), 'un número inventado en el motivo');
   assert.equal(getWeeklyEvaluation(user.userId, principal.run!.subjectId!)!.hevyDerived, true, 'la evaluación queda marcada');
 });
 

@@ -58,7 +58,7 @@ import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-pr
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
 import { exerciseHistory, routines } from '../services/agent/training.js';
 import { oneLine, plainText } from '../services/agent/untrusted.js';
-import { lintEvaluation, type LintIssue } from '../services/agent/weekly-lint.js';
+import { citableOf, lintableText, lintEvaluation, lintNumbers, type Citable, type LintIssue } from '../services/agent/weekly-lint.js';
 import { WindowLimiter } from '../rate-limit.js';
 import {
   AGENT_BARCODE_LIMIT,
@@ -191,9 +191,19 @@ const LINT_HINT: Readonly<Record<LintIssue['code'], string>> = {
   too_many_recommendations: `at most ${WEEKLY_EVAL_LIMITS.recommendations} recommendations`,
   missing_metric: 'each recommendation needs a measurable success metric',
   number: 'this number is not in the bundle: quote it as the bundle has it, or leave it out',
+  separator: 'no thousands separators: write 1000, not 1,000, 1.000 or 1 000',
+  digits: 'write numbers with the digits 0-9',
 };
-const lintText = (issues: readonly LintIssue[], left: number): string =>
-  `evaluation rejected (${left} attempts left): ${issues.map((issue) => `${issue.path}${issue.nth ? ` number #${issue.nth}` : ''}: ${issue.code} (${LINT_HINT[issue.code]})`).join('; ')}`;
+const issueList = (issues: readonly LintIssue[]): string => issues.map((issue) => `${issue.path}${issue.nth ? ` number #${issue.nth}` : ''}: ${issue.code} (${LINT_HINT[issue.code]})`).join('; ');
+
+// el motivo de una propuesta: en nfkc, limpio y sin números que no estén en lo enviado, la rutina leída o la propuesta
+function reasonOf(raw: string, citable: Citable): string {
+  const reason = lintableText(raw, WEEKLY_EVAL_LIMITS.reason);
+  if (!reason) throw new ToolUserError('the reason is empty');
+  const issues = lintNumbers('reason', reason, citable);
+  if (issues.length) throw new ToolUserError(`proposal rejected: ${issueList(issues)}`);
+  return reason;
+}
 
 const TARGET_HINT: Readonly<Record<TargetIssue, string>> = {
   no_reference: 'the bundle has no targets to compare with',
@@ -506,7 +516,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       const { evaluation, sent } = sentOf(principal);
       if (evaluation.attempts >= WEEKLY.maxAttempts) throw new ToolUserError('no attempts left: this review can no longer be submitted');
       const linted = lintEvaluation(input, sent);
-      if ('issues' in linted) throw new ToolUserError(lintText(linted.issues, WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)));
+      if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
       const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
       const ai = { model: run.model ?? AGENT_KIND.weekly.model, provider: backendProvider(machine?.backendInfo) };
       if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, ai)) throw new ToolUserError('this review is closed');
@@ -528,8 +538,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       const draft = { kcal: input.kcal, proteinG: input.protein_g, fatG: input.fat_g };
       const { issues, carbsG } = reference ? checkTargets(draft, reference) : { issues: ['no_reference' as const], carbsG: 0 };
       if (issues.length) throw new ToolUserError(`targets rejected: ${issues.map((issue) => `${issue} (${TARGET_HINT[issue]})`).join('; ')}`);
-      const reason = oneLine(input.reason, WEEKLY_EVAL_LIMITS.reason);
-      if (!reason) throw new ToolUserError('the reason is empty');
+      const reason = reasonOf(input.reason, citableOf(sent, { ...draft, carbsG }));
       const saved = upsertWeeklyProposal(principal.userId, {
         evaluationId: evaluation.id,
         kind: 'targets',
@@ -559,7 +568,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       .refine((change) => change.rep_min === undefined || change.rep_max === undefined || change.rep_min <= change.rep_max, 'expected rep_min <= rep_max'),
     access: TOOL_ACCESS.write,
     handler: ({ principal, input }) => {
-      const { evaluation } = sentOf(principal);
+      const { evaluation, sent } = sentOf(principal);
       const routine = routines(principal.userId, input.routine)[0];
       if (!routine) throw new ToolUserError('unknown routine id');
       hevyDerived(principal);
@@ -568,8 +577,8 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       const subject = `${routine.id}:${exercise.templateId}`;
       const others = listWeeklyProposals(principal.userId, evaluation.id).filter((p) => p.kind === 'routine_change' && p.subject !== subject);
       if (others.length >= WEEKLY.routineChanges) throw new ToolUserError(`at most ${WEEKLY.routineChanges} routine changes per review`);
-      const reason = oneLine(input.reason, WEEKLY_EVAL_LIMITS.reason);
-      if (!reason) throw new ToolUserError('the reason is empty');
+      const { reason: _, ...change } = input;
+      const reason = reasonOf(input.reason, citableOf(sent, { exercise, change }));
       const saved = upsertWeeklyProposal(principal.userId, {
         evaluationId: evaluation.id,
         kind: 'routine_change',
