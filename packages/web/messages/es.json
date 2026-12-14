@@ -183,7 +183,7 @@
   "weekly_last_week": "Ver la semana pasada",
   "weekly_waiting": "Tu ordenador está revisando la semana…",
   "weekly_failed": "La revisión no se pudo terminar.",
-  "weekly_closed": "Esto ya estaba decidido.",
+  "weekly_closed": "Esto ya estaba decidido o ha cambiado: revísalo de nuevo.",
   "weekly_score_moved": "jevi calculó {anchor}/5",
   "weekly_findings": "Observaciones",
   "weekly_recommendations": "Recomendaciones",

@@ -1,6 +1,6 @@
 // la revisión semanal (/api/weekly): el estado de una semana (por defecto la última cerrada) con su evaluación y sus
 // propuestas, la petición fija de los lunes, el botón «revisa esta semana», informar de una evaluación y confirmar o
-// descartar una propuesta (los objetivos, por el mismo camino que a mano). todo bajo el consentimiento de salud;
+// descartar una propuesta en la versión vista (los objetivos, por el mismo camino que a mano). todo bajo el consentimiento de salud;
 // pedir, además, bajo el de ia y con un runner confirmado
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import {
   type WeeklyStatusResponse,
 } from '@jevi/contracts';
 import { config } from '../config.js';
-import { setAgentOptIn } from '../queries/weekly.js';
+import { setAgentOptIn, type SeenProposal } from '../queries/weekly.js';
 import { goalView } from '../services/metrics.js';
 import { confirmWeeklyProposal, dismissWeeklyProposal, lastClosedWeek, reportWeeklyEvaluation, requestWeeklyEvaluation, weeklyStatus, type ProposalDecision } from '../services/agent/weekly.js';
 import { idSchema } from './nutrition-schemas.js';
@@ -28,6 +28,8 @@ import type { AppEnv } from '../app-env.js';
 const weekSchema = z.string().refine((date) => isLocalDate(date) && weekStartOf(date) === date);
 const requestSchema = z.object({ weekStart: weekSchema }).strict();
 const standingSchema = z.object({ enabled: z.boolean() }).strict();
+// la versión de la propuesta que vio el titular
+const decisionSchema = z.object({ updatedAt: z.number().int().nonnegative() }).strict();
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
 const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
@@ -71,14 +73,21 @@ weekly.post('/:id/report', (c) => {
   return reportWeeklyEvaluation(c.get('user').id, id.data) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
 });
 
-weekly.post('/proposals/:id/confirm', (c) => {
+// la propuesta vista (id y updatedAt); null si la petición no vale
+async function seenOf(c: Context<AppEnv>): Promise<SeenProposal | null> {
   const id = idSchema.safeParse(c.req.param('id'));
-  return id.success ? decided(c, confirmWeeklyProposal(c.get('user').id, id.data, Date.now())) : invalid(c);
+  const body = decisionSchema.safeParse(await c.req.json().catch(() => null));
+  return id.success && body.success ? { id: id.data, updatedAt: body.data.updatedAt } : null;
+}
+
+weekly.post('/proposals/:id/confirm', async (c) => {
+  const seen = await seenOf(c);
+  return seen ? decided(c, confirmWeeklyProposal(c.get('user').id, seen, Date.now())) : invalid(c);
 });
 
-weekly.post('/proposals/:id/dismiss', (c) => {
-  const id = idSchema.safeParse(c.req.param('id'));
-  return id.success ? decided(c, dismissWeeklyProposal(c.get('user').id, id.data)) : invalid(c);
+weekly.post('/proposals/:id/dismiss', async (c) => {
+  const seen = await seenOf(c);
+  return seen ? decided(c, dismissWeeklyProposal(c.get('user').id, seen)) : invalid(c);
 });
 
 export default weekly;

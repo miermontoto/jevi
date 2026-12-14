@@ -117,27 +117,31 @@ test('de punta a punta: el run lee el bundle, el lint rechaza lo inventado, prop
   const proposed = await callTool(host, token, AGENT_TOOL.proposeTargets, { kcal: tdee, protein_g: proteinG, fat_g: fatG, reason: `Match your expenditure of ${tdee} kcal.` });
   assert.ok(proposed.ok && proposed.data.status === 'proposed' && proposed.data.carbsG > 0);
   assert.deepEqual(await callTool(host, token, AGENT_TOOL.submitEvaluation, valid), { ok: true, data: { status: 'accepted' } });
+  const during = (await statusOf(user.token)).evaluation!;
+  assert.deepEqual([during.status, during.live], ['done', true], 'enviada con su run en marcha: la pantalla sigue sondeando');
   await done(user.daemon!, run);
   assert.equal(host.runs.get(user.userId, principal.run!.id)?.status, RUN_STATUS.done);
 
   const shown = (await statusOf(user.token)).evaluation!;
-  assert.equal(shown.status, 'done');
+  assert.deepEqual([shown.status, shown.live], ['done', false]);
   assert.deepEqual(shown.ai, { model: REPORTED_MODEL, provider: 'firstParty' });
   assert.equal(shown.evaluation!.summary, valid.summary);
   assert.deepEqual(
     shown.proposals.map((p) => [p.kind, p.status, p.kind === 'targets' ? p.payload.kcal : null]),
     [['targets', 'proposed', tdee]],
   );
-  const confirmed = await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`);
+  const seen = { updatedAt: shown.proposals[0]!.updatedAt };
+  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`)).status, 400, 'sin la versión vista');
+  const confirmed = await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`, seen);
   assert.equal(confirmed.status, 200);
   const goal = (await confirmed.json()) as GoalResponse;
   assert.deepEqual([goal.targets?.kcal, goal.targets?.source], [tdee, 'ai']);
-  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`)).status, 409, 'una vez');
-  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/dismiss`)).status, 409);
+  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/confirm`, seen)).status, 409, 'una vez');
+  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/dismiss`, seen)).status, 409);
   assert.equal((await send(user.token, 'POST', `/api/weekly/${view.id}/report`)).status, 204);
   assert.equal((await send(user.token, 'POST', `/api/weekly/${view.id}/report`)).status, 404, 'informar, una vez');
   assert.deepEqual([(await statusOf(user.token)).evaluation!.reported, audits(user.userId, 'ai.report').length], [true, 1]);
-  assert.equal((await send(testUser('weekly-e2e-other').token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/dismiss`)).status, 404, 'solo el titular');
+  assert.equal((await send(testUser('weekly-e2e-other').token, 'POST', `/api/weekly/proposals/${shown.proposals[0]!.id}/dismiss`, seen)).status, 404, 'solo el titular');
 });
 
 test('pedirla: semana cerrada y en lunes, cupo diario, sin runner a la vista', async () => {
@@ -184,6 +188,32 @@ test('pasado su tope sin informe, el kit cierra el run como failed y la evaluaci
   const run = host.runs.get(user.userId, principal.run!.id)!;
   assert.deepEqual([run.status, run.error], [RUN_STATUS.failed, RH_CLOSE_REASON.timeout]);
   assert.equal((await statusOf(user.token)).evaluation?.status, 'failed');
+});
+
+test('una propuesta que el agente sustituye tras verla no se confirma, y lo informado ya no cambia', async () => {
+  const user = await weeklyUser('weekly-stale');
+  await requestWeek(user.token);
+  const { token } = await claim(host, user.daemon!);
+  const sent = await callTool(host, token, AGENT_TOOL.getMetricsBundle);
+  assert.ok(sent.ok);
+  const bundle = sent.data.bundle as WeekBundle;
+  const tdee = bundle.fields.tdee!.value.kcal!;
+  const { weightKg } = (bundle.fields.nextTargets ?? bundle.fields.targets)!.value;
+  const targets = { kcal: tdee, protein_g: Math.round(weightKg * 1.8), fat_g: Math.ceil(Math.max(weightKg * 0.6, (tdee * 0.2) / 9)) + 5, reason: 'Match it.' };
+  assert.ok((await callTool(host, token, AGENT_TOOL.submitEvaluation, evaluationFrom(bundle))).ok);
+  assert.ok((await callTool(host, token, AGENT_TOOL.proposeTargets, targets)).ok, 'tras enviar la evaluación');
+  const first = (await statusOf(user.token)).evaluation!;
+  assert.ok(first.live && first.proposals.length === 1, 'se ve sin recargar: el run sigue');
+  assert.ok((await callTool(host, token, AGENT_TOOL.proposeTargets, { ...targets, fat_g: targets.fat_g + 1 })).ok, 'la sustituye');
+  const seen = first.proposals[0]!;
+  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${seen.id}/confirm`, { updatedAt: seen.updatedAt })).status, 409);
+  const now = (await statusOf(user.token)).evaluation!.proposals[0]!;
+  assert.ok(now.kind === 'targets' && now.updatedAt > seen.updatedAt && now.payload.fatG === targets.fat_g + 1, 'la de ahora, con su versión');
+
+  assert.equal((await send(user.token, 'POST', `/api/weekly/${first.id}/report`)).status, 204);
+  const late = await callTool(host, token, AGENT_TOOL.submitEvaluation, { ...evaluationFrom(bundle), summary: 'Something else.' });
+  assert.ok(!late.ok && late.text.includes('reported'), 'informada, no se reescribe');
+  assert.equal((await statusOf(user.token)).evaluation!.evaluation!.summary, evaluationFrom(bundle).summary);
 });
 
 test(`tras ${WEEKLY.maxAttempts} envíos rechazados no hay más intentos, y el run falla sin re-encolarse`, async () => {
@@ -256,7 +286,7 @@ test('retirar la ia purga revisiones, propuestas y la petición fija; los objeti
   assert.ok((await callTool(host, token, AGENT_TOOL.submitEvaluation, evaluationFrom(sent.data.bundle))).ok);
   await done(user.daemon!, run);
   const proposal = (await statusOf(user.token)).evaluation!.proposals[0]!;
-  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${proposal.id}/confirm`)).status, 200);
+  assert.equal((await send(user.token, 'POST', `/api/weekly/proposals/${proposal.id}/confirm`, { updatedAt: proposal.updatedAt })).status, 200);
 
   assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
   assert.deepEqual(audits(user.userId, 'ai.purge').map((row) => [row.counts?.weeklyEvaluations, row.counts?.weeklyProposals, row.counts?.optIns]), [[1, 1, 1]]);

@@ -40,7 +40,7 @@ import {
 import { listDayIntakes, listDayLogs, listMetricsRoutines, listMetricsTemplates, listMetricsWorkouts } from '../queries/metrics.js';
 import { getBodyProfile } from '../queries/users.js';
 import { listEffectiveWeights } from '../queries/weights.js';
-import { getUserGoal, saveUserTargets } from '../queries/weekly.js';
+import { getUserGoal, saveUserTargets, type SeenProposal } from '../queries/weekly.js';
 import type { UserGoalRow } from '../db/schema.js';
 
 // dos años: de sobra para el kalman y los récords, y acota cada petición
@@ -179,15 +179,15 @@ export interface TargetsOrigin {
   source: TargetsSource;
   // de una propuesta sobre un bundle con datos de hevy: la desconexión los vacía
   hevyDerived: boolean;
-  // la propuesta que se confirma con ellos
-  proposalId: number | null;
+  // la propuesta que se confirma con ellos, en la versión que vio el titular
+  proposal: SeenProposal | null;
 }
 
 export type SetTargetsResult = { targets: UserTargets } | { issues: TargetIssue[] } | { closed: true };
 
 /** los objetivos propios, a mano o al confirmar una propuesta: el mismo camino y las mismas reglas (suelo, ritmo del
  *  objetivo guardado, proteína, grasa e hidratos) frente a la semana en curso; el tope de paso solo lo aplica
- *  propose_targets. closed: la propuesta ya estaba decidida */
+ *  propose_targets. closed: la propuesta ya estaba decidida o cambió desde que se vio */
 export function setUserTargets(userId: number, timezone: string, draft: TargetsDraft, origin: TargetsOrigin, now: number): SetTargetsResult {
   const today = localDate(now, timezone);
   const goal = goalOf(getUserGoal(userId));
@@ -196,5 +196,5 @@ export function setUserTargets(userId: number, timezone: string, draft: TargetsD
   const { issues, carbsG } = checkTargets(draft, reference);
   if (issues.length) return { issues };
   const targets: UserTargets = { kcal: Math.round(draft.kcal), proteinG: tenth(draft.proteinG), fatG: tenth(draft.fatG), carbsG, source: origin.source, setAt: now };
-  return saveUserTargets(userId, targets, origin.hevyDerived, origin.proposalId) ? { targets } : { closed: true };
+  return saveUserTargets(userId, targets, origin.hevyDerived, origin.proposal) ? { targets } : { closed: true };
 }

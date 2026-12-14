@@ -1,7 +1,7 @@
 // la revisión semanal por titular: su objetivo con los objetivos propios, la petición fija de los lunes, cada
 // evaluación con lo que se le envió al agente y lo que devolvió, y sus propuestas. las transiciones son condicionales
 // (desde un estado abierto): un envío tardío no reabre una evaluación fallida ni una propuesta ya decidida
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import {
   DEFAULT_GOAL,
   type AgentOptInKind,
@@ -31,17 +31,23 @@ export const saveUserGoal = (userId: number, goal: Goal): void => {
     .run();
 };
 
-// los objetivos propios (null = volver a los calculados) y, con `proposalId`, la propuesta que los trajo pasa a
-// confirmada en la misma transacción; false si esa propuesta ya no estaba propuesta
-export const saveUserTargets = (userId: number, targets: UserTargets | null, hevy: boolean, proposalId: number | null = null): boolean =>
+/** la propuesta en la versión que vio el titular (su updatedAt) */
+export interface SeenProposal {
+  id: number;
+  updatedAt: number;
+}
+
+// sigue propuesta y en la versión vista
+const seenWhere = (userId: number, seen: SeenProposal) =>
+  and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.id, seen.id), eq(weeklyProposal.status, 'proposed'), eq(weeklyProposal.updatedAt, new Date(seen.updatedAt)));
+
+// los objetivos propios (null = volver a los calculados) y, con `proposal`, la que los trajo pasa a confirmada en la
+// misma transacción; false si ya no estaba propuesta o cambió desde que se vio
+export const saveUserTargets = (userId: number, targets: UserTargets | null, hevy: boolean, proposal: SeenProposal | null = null): boolean =>
   getDb().transaction((tx) => {
     const updatedAt = new Date();
-    if (proposalId !== null) {
-      const moved = tx
-        .update(weeklyProposal)
-        .set({ status: 'confirmed', updatedAt })
-        .where(and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.id, proposalId), eq(weeklyProposal.status, 'proposed')))
-        .run().changes;
+    if (proposal !== null) {
+      const moved = tx.update(weeklyProposal).set({ status: 'confirmed', updatedAt }).where(seenWhere(userId, proposal)).run().changes;
       if (!moved) return false;
     }
     tx.insert(userGoal)
@@ -172,9 +178,14 @@ export const recordWeeklyAttempt = (userId: number, id: number): number =>
     .returning({ attempts: weeklyEvaluation.attempts })
     .get()?.attempts ?? 0;
 
-// la evaluación que pasó el lint (sustituye a la anterior del mismo run); false si ya no estaba abierta
+// la evaluación que pasó el lint (sustituye a la anterior del mismo run); false si ya no estaba abierta o el titular ya
+// informó de ella (lo que informó no cambia)
 export const saveWeeklyEvaluationResult = (userId: number, id: number, evaluation: WeeklyEvaluation, ai: { model: string | null; provider: string | null }): boolean =>
-  updateEvaluation(userId, id, { evaluation, status: 'done', aiModel: ai.model, aiProvider: ai.provider }, ['evaluating', 'done']);
+  getDb()
+    .update(weeklyEvaluation)
+    .set({ evaluation, status: 'done', aiModel: ai.model, aiProvider: ai.provider, updatedAt: new Date() })
+    .where(and(eq(weeklyEvaluation.userId, userId), eq(weeklyEvaluation.id, id), inArray(weeklyEvaluation.status, ['evaluating', 'done']), isNull(weeklyEvaluation.reportedAt)))
+    .run().changes > 0;
 
 export const setWeeklyEvaluationModel = (userId: number, id: number, model: string): void => {
   updateEvaluation(userId, id, { aiModel: model });
@@ -205,7 +216,8 @@ export interface NewWeeklyProposal {
   hevyDerived: boolean;
 }
 
-// la última sustituye a la anterior del mismo sujeto mientras siga propuesta; false si el titular ya la decidió
+// la última sustituye a la anterior del mismo sujeto mientras siga propuesta; false si el titular ya la decidió. su
+// updatedAt crece siempre (es la versión que confirma el titular), también en dos envíos del mismo milisegundo
 export const upsertWeeklyProposal = (userId: number, proposal: NewWeeklyProposal): boolean => {
   const now = new Date();
   return (
@@ -214,7 +226,7 @@ export const upsertWeeklyProposal = (userId: number, proposal: NewWeeklyProposal
       .values({ userId, ...proposal, createdAt: now, updatedAt: now })
       .onConflictDoUpdate({
         target: [weeklyProposal.evaluationId, weeklyProposal.kind, weeklyProposal.subject],
-        set: { payload: proposal.payload, hevyDerived: proposal.hevyDerived, updatedAt: now },
+        set: { payload: proposal.payload, hevyDerived: proposal.hevyDerived, updatedAt: sql`max(${weeklyProposal.updatedAt} + 1, ${now.getTime()})` },
         setWhere: and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.status, 'proposed')),
       })
       .run().changes > 0
@@ -236,10 +248,6 @@ export const getWeeklyProposal = (userId: number, id: number): WeeklyProposalRow
     .where(and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.id, id)))
     .get() ?? null;
 
-// de propuesta a confirmada o descartada; false si ya estaba decidida
-export const decideWeeklyProposal = (userId: number, id: number, to: Exclude<WeeklyProposalStatus, 'proposed'>): boolean =>
-  getDb()
-    .update(weeklyProposal)
-    .set({ status: to, updatedAt: new Date() })
-    .where(and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.id, id), eq(weeklyProposal.status, 'proposed')))
-    .run().changes > 0;
+// de propuesta a confirmada o descartada; false si ya estaba decidida o cambió desde que se vio
+export const decideWeeklyProposal = (userId: number, seen: SeenProposal, to: Exclude<WeeklyProposalStatus, 'proposed'>): boolean =>
+  getDb().update(weeklyProposal).set({ status: to, updatedAt: new Date() }).where(seenWhere(userId, seen)).run().changes > 0;

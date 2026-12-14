@@ -115,9 +115,10 @@ export interface RoutineChangeProposal {
 
 export const ROUTINE_CHANGE_LIMITS = { maxKg: 500, maxReps: 50, maxSets: 10 } as const;
 
+// updatedAt: la versión que se vio; confirmar o descartar la manda (WeeklyProposalDecision) y una más nueva es 409
 export type WeeklyProposalView =
-  | { id: number; kind: 'targets'; status: WeeklyProposalStatus; payload: TargetsProposal }
-  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; payload: RoutineChangeProposal };
+  | { id: number; kind: 'targets'; status: WeeklyProposalStatus; updatedAt: number; payload: TargetsProposal }
+  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; updatedAt: number; payload: RoutineChangeProposal };
 
 export interface WeeklyEvaluationView {
   id: number;
@@ -128,6 +129,8 @@ export interface WeeklyEvaluationView {
   evaluation: WeeklyEvaluation | null;
   ai: AiLabel | null;
   reported: boolean;
+  // su run sigue en marcha: aún pueden llegar propuestas (la pantalla sigue sondeando)
+  live: boolean;
   proposals: WeeklyProposalView[];
 }
 
@@ -147,6 +150,10 @@ export interface WeeklyRequest {
 
 export interface WeeklyStandingRequest {
   enabled: boolean;
+}
+
+export interface WeeklyProposalDecision {
+  updatedAt: number;
 }
 
 export const WEEKLY_QUERY = { week: 'week' } as const;

@@ -29,6 +29,7 @@ import type {
   UserFoodInput,
   GoalResponse,
   WeeklyEvaluationView,
+  WeeklyProposalDecision,
   WeeklyStatusResponse,
   WeightRequest,
   WeightsResponse,
@@ -80,8 +81,9 @@ export const api = {
   requestWeekly: (weekStart: string) => post<WeeklyEvaluationView>('/api/weekly', { weekStart }),
   setWeeklyStanding: (enabled: boolean) => put<void>('/api/weekly/standing', { enabled }),
   reportWeekly: (id: number) => post<void>(`/api/weekly/${id}/report`),
-  confirmWeeklyProposal: (id: number) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`),
-  dismissWeeklyProposal: (id: number) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`),
+  // la versión vista: si cambió (el agente la sustituyó), 409
+  confirmWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`, decision),
+  dismissWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`, decision),
   runnerRequest: (id: string) => get<RunnerConsentDetail>(`${OAUTH_REQUEST_PATH}/${encodeURIComponent(id)}`),
   runnerDecision: (decision: RunnerDecision) => post<{ redirectTo: string }>(OAUTH_DECISION_PATH, decision),
 };

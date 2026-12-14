@@ -130,7 +130,7 @@ metrics.put('/targets', async (c) => {
   const body = targetsSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return invalid(c);
   const userId = c.get('user').id;
-  const result = setUserTargets(userId, timezoneOf(c), body.data, { source: 'manual', hevyDerived: false, proposalId: null }, Date.now());
+  const result = setUserTargets(userId, timezoneOf(c), body.data, { source: 'manual', hevyDerived: false, proposal: null }, Date.now());
   if ('issues' in result) return c.json<TargetsErrorResponse>({ error: TARGETS_ERROR, issues: result.issues }, HTTP_STATUS.unprocessable);
   return c.json<GoalResponse>(goalView(userId));
 });

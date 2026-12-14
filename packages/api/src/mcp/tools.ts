@@ -514,6 +514,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     handler: ({ principal, input }) => {
       const run = runOf(principal);
       const { evaluation, sent } = sentOf(principal);
+      if (evaluation.reportedAt) throw new ToolUserError('the user reported this review: it can no longer change');
       if (evaluation.attempts >= WEEKLY.maxAttempts) throw new ToolUserError('no attempts left: this review can no longer be submitted');
       const linted = lintEvaluation(input, sent);
       if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
