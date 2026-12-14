@@ -3,6 +3,7 @@ import { RUNNER_PAGES } from '@jevi/contracts';
 
 export const HOME_PATH = '/';
 export const FOOD_PATH = '/food';
+export const RECIPES_PATH = '/food/recipes';
 export const TRAINING_PATH = '/training';
 export const REVIEWS_PATH = '/reviews';
 export const SETTINGS_PATH = '/settings';
