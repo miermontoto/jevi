@@ -60,6 +60,18 @@ test('unidades pegadas, detrás, con «de/of», piezas, multiplicadores y gramos
   assert.deepEqual(one('100'), { food: '', amount: 100, unit: 'g' });
 });
 
+test('una cantidad imposible (0, infinita) no cuenta, ni su unidad', () => {
+  const huge = `${'9'.repeat(400)} g de arroz`;
+  assert.equal(Number('9'.repeat(400)), Infinity);
+  assert.deepEqual([brief('0 g de arroz'), brief('0 huevos'), brief(huge), brief('0 x2 yogur')], [
+    [['arroz', null, null]],
+    [['huevos', null, null]],
+    [['arroz', null, null]],
+    [['yogur', null, null]],
+  ]);
+  assert.deepEqual(brief('0,5 kg de patatas'), [['patatas', 0.5, 'kg']], 'un decimal sigue valiendo');
+});
+
 const AVOCADO: PortionLike[] = [{ labelEs: '1/2 aguacate (sin hueso ni piel)', labelEn: '1/2 avocado (pitted, peeled)', grams: 70 }];
 const BREAD: PortionLike[] = [{ labelEs: '1 trozo de barra', labelEn: '1 piece of baguette', grams: 50 }, { labelEs: '1 rebanada', labelEn: '1 slice', grams: 25 }];
 const OIL: PortionLike[] = [{ labelEs: '1 cucharada', labelEn: '1 tablespoon', grams: 10 }];

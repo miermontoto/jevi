@@ -54,6 +54,17 @@ test('un alimento propio o una receta con ese nombre gana, con su ración propia
   ]);
 });
 
+test('unos gramos que no se podrían registrar no dan la línea por resuelta', async () => {
+  const { token } = testUser('meal-text-impossible');
+  const huge = '1' + '0'.repeat(42);
+  assert.deepEqual(brief(await parse(token, `10 kg de pechuga de pollo cruda; ${huge} g de pechuga de pollo cruda; 0 g de pechuga de pollo cruda; 5000 g de pechuga de pollo cruda`)), [
+    ['pechuga de pollo cruda', false, FIXTURE_FOODS.chicken, null, 'grams'],
+    ['pechuga de pollo cruda', false, FIXTURE_FOODS.chicken, null, 'grams'],
+    ['pechuga de pollo cruda', false, FIXTURE_FOODS.chicken, null, 'grams'],
+    ['pechuga de pollo cruda', true, FIXTURE_FOODS.chicken, 5000, 'grams'],
+  ]);
+});
+
 test('un texto vacío no trae líneas y uno más largo que el tope se rechaza', async () => {
   const { token } = testUser('meal-text-limits');
   assert.deepEqual(await parse(token, ' , y ; '), []);

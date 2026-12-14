@@ -1,13 +1,15 @@
 // texto de una comida → líneas con sus candidatas, sin ia: la gramática de @jevi/foods/parse parte el texto y cada
 // trozo se resuelve primero por su nombre exacto (un alimento propio, una receta o un alias revisado, por índice) y
-// luego por la búsqueda; los gramos salen de la cantidad y las raciones de cada candidata. cada nombre distinto se
-// busca una vez por texto y cada candidata carga sus raciones una vez. no registra nada (el titular confirma y
+// luego por la búsqueda; los gramos salen de la cantidad y las raciones de cada candidata, y unos que /api/meals no
+// aceptaría (0, infinitos, más de MAX_ITEM_GRAMS) quedan para teclear y la línea sin resolver. cada nombre distinto
+// se busca una vez por texto y cada candidata carga sus raciones una vez. no registra nada (el titular confirma y
 // registra por /api/meals) y el texto no se guarda ni se apunta en ningún log
 import { aliasKey } from '@jevi/foods/schema';
 import { parseMealText, segmentGrams, type MealTextSegment, type PortionLike } from '@jevi/foods/parse';
 import type { FoodHit, FoodRef, Locale, MealTextLine, MealTextOption } from '@jevi/contracts';
 import { getReferenceFood } from '../queries/foods.js';
 import { findExactFood, getFood, searchFoods } from './foods.js';
+import { MAX_ITEM_GRAMS } from '../constants.js';
 
 const MEAL_TEXT_OPTIONS = 5;
 const REFERENCE_SOURCES: ReadonlySet<FoodHit['source']> = new Set(['ciqual', 'usda']);
@@ -36,7 +38,8 @@ const measuresOf = (userId: number, food: FoodHit, locale: Locale): Measures =>
 
 function optionFor(food: FoodHit, segment: MealTextSegment, { portions, servingG }: Measures): MealTextOption {
   const grams = segmentGrams(segment, portions, servingG);
-  return { food, grams: grams?.grams ?? null, basis: grams?.basis ?? 'grams' };
+  const usable = grams && grams.grams > 0 && grams.grams <= MAX_ITEM_GRAMS ? grams : null;
+  return { food, grams: usable?.grams ?? null, basis: usable?.basis ?? 'grams' };
 }
 
 export function parseMealTextLines(userId: number, text: string, locale: Locale): MealTextLine[] {

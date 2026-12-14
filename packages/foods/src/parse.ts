@@ -4,7 +4,7 @@
 // dígitos con coma o punto, fracciones (1/2, ½), mixtos (1 1/2), palabras (un, dos… veinte, medio, cuarto, docena;
 // a, one… twelve, half, quarter, dozen) que se multiplican seguidas (media docena = 6) y se suman con «y/and» (dos y
 // medio), y «x2»; lo que va entre paréntesis no cuenta. un número suelto de más de MAX_COUNT sin unidad son gramos
-// («arroz 200»). los gramos salen de la unidad (masa; volumen a 1 g/ml) o de las raciones del alimento (segmentGrams);
+// («arroz 200»); una cantidad imposible (0, infinita) no cuenta, ni ella ni su unidad. los gramos salen de la unidad (masa; volumen a 1 g/ml) o de las raciones del alimento (segmentGrams);
 // resolver el alimento es de la api
 import { MEAL_TEXT_MAX_CHARS } from '@jevi/contracts';
 import { fold } from './schema.js';
@@ -187,11 +187,13 @@ function parseSegment(text: string): MealTextSegment {
   const amount = base === null ? (times > 1 ? 1 : null) : (count ?? 1) * (plusOne ? base + 1 : base);
   const unit = found?.unit === 'piece' ? null : (found?.unit ?? null);
   const grams = !unit && found?.bare && !count && amount !== null && amount > MAX_COUNT;
+  const total = amount === null ? null : amount * times;
+  const impossible = total !== null && !(Number.isFinite(total) && total > 0);
   return {
     text: text.trim(),
     food: words.length ? text.slice(words[0]!.start, words.at(-1)!.end) : '',
-    amount: amount === null ? null : amount * times,
-    unit: grams ? 'g' : unit,
+    amount: impossible ? null : total,
+    unit: impossible ? null : grams ? 'g' : unit,
   };
 }
 
