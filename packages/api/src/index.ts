@@ -3,6 +3,7 @@ import { loadAppEnv, startApiServer } from '@platform/core-api';
 import { every, initTelemetry } from '@platform/observability';
 import app from './app.js';
 import { closeDb, getDb } from './db/connection.js';
+import { startBackupJob } from './jobs/backup.js';
 import { startHevyJobs } from './jobs/hevy.js';
 import { cleanupExpiredSessions } from './services/auth.js';
 import { APP_NAME, SESSION_SWEEP_INTERVAL_MS, VERSION } from './constants.js';
@@ -13,7 +14,7 @@ loadAppEnv(import.meta.url);
 initTelemetry({ service: APP_NAME, version: VERSION });
 
 getDb();
-const stopJobs = [every('sweep sessions', SESSION_SWEEP_INTERVAL_MS, cleanupExpiredSessions), startHevyJobs()];
+const stopJobs = [every('sweep sessions', SESSION_SWEEP_INTERVAL_MS, cleanupExpiredSessions), startHevyJobs(), startBackupJob()];
 
 startApiServer(app, {
   name: APP_NAME,

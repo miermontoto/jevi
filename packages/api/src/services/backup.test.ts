@@ -1,0 +1,98 @@
+// backups: la poda guarda los diarios y uno por semana, el cifrado solo abre con la identidad y el claro no se queda
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { Decrypter, generateIdentity, identityToRecipient } from 'age-encryption';
+import type { JobContext } from '@platform/observability';
+import { closeDb } from '../db/connection.js';
+import { createUser } from '../queries/users.js';
+import { config } from '../config.js';
+import { backupStamp, backupsToPrune, createBackup, msSinceLastBackup } from './backup.js';
+import { BACKUP, BACKUP_FILE_RE } from '../constants.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'jevi-backup-'));
+process.env.DATABASE_PATH = join(dir, 'jevi.db');
+const out = join(dir, 'backups');
+
+after(() => {
+  closeDb();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const DAY_MS = 24 * 60 * 60_000;
+const SQLITE_HEADER = 'SQLite format 3\0';
+const FILE_MODE_MASK = 0o777;
+const job = { span: { setAttribute: () => undefined } } as unknown as JobContext;
+const nameAt = (time: number) => `jevi-${backupStamp(new Date(time))}.db.age`;
+// 70 días seguidos a las 03:00 utc, del más nuevo al más viejo
+const NEWEST = Date.UTC(2026, 11, 14, 3);
+const daily = Array.from({ length: 70 }, (_, i) => nameAt(NEWEST - i * DAY_MS));
+
+test('el sello del nombre es utc compacto y casa con el patrón', () => {
+  assert.equal(backupStamp(new Date(Date.UTC(2026, 11, 14, 3, 15, 0))), '20261214T031500Z');
+  assert.match(nameAt(NEWEST), BACKUP_FILE_RE);
+});
+
+test('la poda guarda los keepDaily más nuevos y el último de cada una de las keepWeekly semanas', () => {
+  const pruned = new Set(backupsToPrune([...daily, 'notas.txt', `.tmp-${daily[0]}`]));
+  const kept = daily.filter((name) => !pruned.has(name));
+  assert.deepEqual(daily.slice(0, BACKUP.keepDaily).filter((name) => pruned.has(name)), [], 'ningún diario reciente se poda');
+  assert.ok(!pruned.has('notas.txt') && !pruned.has(`.tmp-${daily[0]}`), 'lo que no es un backup no se toca');
+  // lunes iso de cada copia guardada: como mucho keepWeekly semanas, y las fuera de los diarios son una por semana
+  const monday = (name: string) => {
+    const time = Date.parse(name.replace(/^jevi-(\d{4})(\d{2})(\d{2})T.*$/, '$1-$2-$3'));
+    return time - ((new Date(time).getUTCDay() + 6) % 7) * DAY_MS;
+  };
+  const weeks = new Set(kept.map(monday));
+  assert.ok(weeks.size <= BACKUP.keepWeekly + 1, `semanas guardadas: ${weeks.size}`);
+  const weekly = kept.slice(BACKUP.keepDaily);
+  assert.equal(new Set(weekly.map(monday)).size, weekly.length, 'fuera de los diarios, una copia por semana');
+  assert.ok(pruned.has(daily.at(-1)!), 'la más vieja se poda');
+});
+
+test('msSinceLastBackup mira el sello más reciente; sin backups, Infinity', () => {
+  assert.equal(msSinceLastBackup([], NEWEST), Infinity);
+  assert.equal(msSinceLastBackup(['otro.txt', ...daily.slice(3)], NEWEST), 3 * DAY_MS);
+});
+
+test('un backup se cifra para el destinatario, queda 0600, sin claro, y poda los viejos', async () => {
+  const identity = await generateIdentity();
+  const recipient = await identityToRecipient(identity);
+  createUser({ sub: 'backup-sub-marker', email: null, name: null });
+  mkdirSync(out);
+  const stale = daily.slice(20);
+  stale.forEach((name) => writeFileSync(join(out, name), ''));
+
+  const name = await createBackup({ dir: out, recipient }, job, new Date(NEWEST + DAY_MS));
+  const files = readdirSync(out);
+  assert.ok(files.includes(name));
+  assert.ok(!files.some((f) => f.startsWith('.tmp-')), 'sin parciales');
+  assert.ok(!readdirSync(tmpdir()).some((f) => f.startsWith(`.tmp-${name.replace(/\.age$/, '')}`)), 'el claro se borra');
+  assert.equal(statSync(join(out, name)).mode & FILE_MODE_MASK, BACKUP.fileMode);
+  assert.ok(files.length < stale.length + 1, 'poda las copias viejas');
+
+  const sealed = readFileSync(join(out, name));
+  assert.ok(!sealed.includes('backup-sub-marker'), 'cifrado: el dato no aparece en claro');
+  const decrypter = new Decrypter();
+  decrypter.addIdentity(identity);
+  const plain = Buffer.from(await decrypter.decrypt(sealed));
+  assert.equal(plain.subarray(0, SQLITE_HEADER.length).toString('latin1'), SQLITE_HEADER);
+  assert.ok(plain.includes('backup-sub-marker'), 'la copia lleva los datos');
+
+  const other = new Decrypter();
+  other.addIdentity(await generateIdentity());
+  await assert.rejects(other.decrypt(sealed), 'otra identidad no abre el backup');
+});
+
+test('BACKUP_AGE_RECIPIENT: vacío apaga, una identidad pegada por error lanza sin repetir el valor', () => {
+  delete process.env.BACKUP_AGE_RECIPIENT;
+  assert.equal(config.backup, null);
+  const secret = 'AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ';
+  process.env.BACKUP_AGE_RECIPIENT = secret;
+  assert.throws(() => config.backup, (err: Error) => !err.message.includes(secret));
+  process.env.BACKUP_AGE_RECIPIENT = 'age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+  assert.deepEqual(config.backup, { dir: BACKUP.dirDefault, recipient: process.env.BACKUP_AGE_RECIPIENT });
+  delete process.env.BACKUP_AGE_RECIPIENT;
+});
