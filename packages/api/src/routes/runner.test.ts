@@ -117,6 +117,12 @@ test('vincular: sin sesión o con una de solo lectura, el consent no tiene titul
   const asShowcase = (await (await app.request(detailPath, { headers: cookie(showcase.token) })).json()) as { user: unknown };
   assert.equal(asShowcase.user, null, 'una sesión de solo lectura no vincula');
 
+  // el mcp no se pide por /authorize: su token solo sale de un claim
+  const forMcp = new URLSearchParams({ ...Object.fromEntries(query), resource: `${TEST_ORIGIN}${AGENT_MCP.path}` });
+  const refused = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.authorize}?${forMcp}`);
+  assert.equal(refused.status, 400);
+  assert.equal(((await refused.json()) as { error: string }).error, 'invalid_target');
+
   // la pantalla out-of-band, también de la spa
   const oob = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.oob}?code=abc`);
   assert.equal(new URL(oob.headers.get('location') ?? '', TEST_ORIGIN).pathname, RUNNER_PAGES.code);
@@ -193,6 +199,7 @@ test('topes por run: una sola respuesta, y los códigos de barras con su propio 
   const again = await call(ping.token, AGENT_TOOL.reply, { text: 'otra' });
   assert.ok(!again.ok && again.text.includes('one reply per run'));
   await user.daemon.result(ping.run.id, { segment: ping.run.segment, status: V0_RESULT_STATUS.done, result: 'ok', model: 'claude-haiku-4-5' });
+  assert.equal((await mcpRpc(ping.token, 'tools/list')).status, 401, 'el token per-run muere con su result');
 
   off.put(EAN, offProduct('Yogur griego natural', 120, 6, 4, 10));
   const meal = await send(user.token, 'POST', '/api/meal-estimates', { localDate: DAY, slot: 'lunch', input: 'text', text: 'un yogur' });

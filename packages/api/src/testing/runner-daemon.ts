@@ -23,6 +23,7 @@ import {
 } from '@platform/runner-protocol';
 import { RUNNER_HOST_MOUNT } from '@platform/runner-host';
 import { OAUTH_PATH } from '@platform/oauth-as';
+import { RUNNER_PAGE_PARAM } from '@jevi/contracts';
 import app from '../app.js';
 import { runnerHost } from '../services/agent/runner.js';
 import { createSession } from '../services/auth.js';
@@ -50,23 +51,29 @@ export const SUBSCRIPTION: TestAnnounce = { version: RUNNER_VERSION, features: A
 const request = (path: string, init: RequestInit = {}) => Promise.resolve(app.request(`${TEST_ORIGIN}${path}`, init));
 const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
 
-/** el consent de la pantalla de la spa: lee el detalle y decide; devuelve la url de vuelta */
+/** el consent de la pantalla de la spa en el origen de `authorizeUrl`: lee el detalle y aprueba; la url de vuelta */
 export async function approveAuthorize(sessionToken: string, authorizeUrl: string): Promise<string> {
+  const { origin } = new URL(authorizeUrl);
   const start = await app.request(authorizeUrl, { headers: cookie(sessionToken) });
-  const page = new URL(start.headers.get('location') ?? '', TEST_ORIGIN);
-  const id = page.searchParams.get('request') ?? '';
-  const detail = (await (await request(OAUTH_PATH.request.replace(':id', id), { headers: cookie(sessionToken) })).json()) as { csrf: string | null };
-  const decided = await request(OAUTH_PATH.decision, { method: 'POST', headers: { ...cookie(sessionToken), ...SAME_ORIGIN, ...JSON_TYPE }, body: JSON.stringify({ request: id, action: 'approve', csrf: detail.csrf }) });
+  const id = new URL(start.headers.get('location') ?? '', origin).searchParams.get(RUNNER_PAGE_PARAM.request) ?? '';
+  const detail = (await (await app.request(`${origin}${OAUTH_PATH.request.replace(':id', id)}`, { headers: cookie(sessionToken) })).json()) as { csrf: string | null };
+  const decided = await app.request(`${origin}${OAUTH_PATH.decision}`, {
+    method: 'POST',
+    headers: { ...cookie(sessionToken), ...SAME_ORIGIN, ...JSON_TYPE },
+    body: JSON.stringify({ request: id, action: 'approve', csrf: detail.csrf }),
+  });
   assert.equal(decided.status, HTTP_OK, await decided.clone().text());
   return ((await decided.json()) as { redirectTo: string }).redirectTo;
 }
 
-/** el baile de vincular como duckhunt-runner: dcr, authorize, consent del titular y el code por el bearer */
-async function credential(userId: number): Promise<{ clientId: string; bearer: string }> {
-  const reg = await request(OAUTH_PATH.register, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ client_name: 'duckhunt-runner (test)', redirect_uris: [LOOPBACK] }) });
+/** el baile de vincular como duckhunt-runner contra `origin` (el de la app en proceso, o uno servido en loopback): dcr,
+ *  authorize, consent del titular y el code por el bearer y el refresh token */
+export async function pairCredential(userId: number, origin = TEST_ORIGIN): Promise<{ clientId: string; bearer: string; refreshToken: string }> {
+  const at = (path: string, init?: RequestInit) => Promise.resolve(app.request(`${origin}${path}`, init));
+  const reg = await at(OAUTH_PATH.register, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ client_name: 'duckhunt-runner (test)', redirect_uris: [LOOPBACK] }) });
   const clientId = ((await reg.json()) as { client_id: string }).client_id;
   const verifier = randomBytes(PKCE_BYTES).toString('base64url');
-  const resource = `${TEST_ORIGIN}${RUNNER_HOST_MOUNT}`;
+  const resource = `${origin}${RUNNER_HOST_MOUNT}`;
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,
@@ -76,18 +83,19 @@ async function credential(userId: number): Promise<{ clientId: string; bearer: s
     state: STATE,
     resource,
   });
-  const back = new URL(await approveAuthorize(createSession(userId).token, `${TEST_ORIGIN}${OAUTH_PATH.authorize}?${query}`));
+  const back = new URL(await approveAuthorize(createSession(userId).token, `${origin}${OAUTH_PATH.authorize}?${query}`));
   const form = new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: verifier, redirect_uri: LOOPBACK, client_id: clientId, resource });
-  const token = await request(OAUTH_PATH.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+  const token = await at(OAUTH_PATH.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() });
   assert.equal(token.status, HTTP_OK, await token.clone().text());
-  return { clientId, bearer: ((await token.json()) as { access_token: string }).access_token };
+  const body = (await token.json()) as { access_token: string; refresh_token: string };
+  return { clientId, bearer: body.access_token, refreshToken: body.refresh_token };
 }
 
 export type TestDaemon = Awaited<ReturnType<typeof pairDaemon>>;
 
 /** un daemon vinculado de `userId`; su primer claim (con `announce`) crea la fila de la máquina, pending */
 export async function pairDaemon(userId: number, announce: TestAnnounce = SUBSCRIPTION) {
-  const { clientId, bearer } = await credential(userId);
+  const { clientId, bearer } = await pairCredential(userId);
   let last = announce;
   const wire = (path: string, body?: unknown) =>
     request(path, {
