@@ -29,6 +29,13 @@
       "when": 1797271164693,
       "tag": "0003_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797276694306,
+      "tag": "0004_weekly",
+      "breakpoints": true
     }
   ]
 }
