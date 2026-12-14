@@ -12,6 +12,9 @@ export const AGENT_ERROR_TEXT: Record<AgentError, () => string> = {
   quota: m.agent_error_quota,
   machine_limit: m.agent_error_machine_limit,
   closed: m.agent_error_closed,
+  photo_type: m.agent_error_photo_type,
+  photo_too_large: m.agent_error_photo_too_large,
+  photo_invalid: m.agent_error_photo_invalid,
 };
 
 // api_provider de backend_info (claude auth status) → nombre comercial; uno desconocido sale tal cual

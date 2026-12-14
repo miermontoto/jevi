@@ -11,7 +11,7 @@ import { and, count, eq } from 'drizzle-orm';
 import { RUN_STATUS } from '@platform/runner-host';
 import { OAUTH_PATH, WELL_KNOWN_PATH } from '@platform/oauth-as';
 import { AGENT_RUN_EVENT_KIND, V0_FEATURE, V0_OPTIONAL_ENDPOINT, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
-import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD } from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD, RUNNER_PAGES } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb } from '../db/connection.js';
@@ -25,7 +25,7 @@ import { testUser } from '../testing/hevy-env.js';
 import { nutritionTestEnv, offProduct, TEST_ORIGIN } from '../testing/nutrition-env.js';
 import { mcpRpc, pairDaemon, type TestDaemon } from '../testing/runner-daemon.js';
 import { MCP_INTERNAL_ERROR } from '../mcp/errors.js';
-import { AGENT_BARCODE_LIMIT, AGENT_DISCOVERY_FEATURES, AGENT_KIND, AGENT_MCP, AGENT_RUNNER_WELL_KNOWN_PATH, AGENT_TOOL, RUNNER_PAGES, SESSION_COOKIE } from '../constants.js';
+import { AGENT_BARCODE_LIMIT, AGENT_DISCOVERY_FEATURES, AGENT_KIND, AGENT_MCP, AGENT_RUNNER_WELL_KNOWN_PATH, AGENT_TOOL, SESSION_COOKIE } from '../constants.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-runner-');
 after(() => {

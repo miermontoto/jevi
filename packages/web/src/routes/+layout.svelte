@@ -12,7 +12,7 @@
   import TabBar from '$lib/components/TabBar.svelte';
   import { getLocale } from '$lib/i18n';
   import { m } from '$lib/paraglide/messages';
-  import { HEVY_SETTINGS_PATH, PUBLIC_PATHS, SW_PATH } from '$lib/paths';
+  import { BARE_PATHS, HEVY_SETTINGS_PATH, SW_PATH } from '$lib/paths';
 
   import type { LayoutProps } from './$types';
 
@@ -21,7 +21,7 @@
   // spans de carga y de cada navegación: los fetch de sus load cuelgan de ellos en la traza
   trackNavigations({ beforeNavigate, afterNavigate });
 
-  const bare = $derived(PUBLIC_PATHS.has(page.url.pathname));
+  const bare = $derived(BARE_PATHS.has(page.url.pathname));
   // hevy rechazó el acceso: aviso en toda la app salvo en la pantalla donde se reconecta
   const hevyBroken = $derived(data.hevy?.connection?.status === 'broken' && page.url.pathname !== HEVY_SETTINGS_PATH);
 

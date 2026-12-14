@@ -205,6 +205,9 @@ importers:
       '@jevi/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@platform/oauth-as':
+        specifier: workspace:*
+        version: link:../../platform/packages/oauth-as
       '@platform/observability':
         specifier: workspace:*
         version: link:../../platform/packages/observability

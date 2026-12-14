@@ -1,6 +1,8 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { ApiError, createHttp } from '@platform/ui/http';
-import { CONSENT_ERROR } from '@jevi/contracts';
+import { CONSENT_ERROR, MEAL_PHOTO_FIELD, type MealPhotoEstimateFields } from '@jevi/contracts';
+import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
+import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
   AgentStatusResponse,
   BarcodeResponse,
@@ -70,7 +72,22 @@ export const api = {
   requestMealEstimate: (request: MealEstimateRequest) => post<MealEstimateView>('/api/meal-estimates', request),
   confirmMealEstimate: (id: number, body: MealEstimateConfirm) => post<DayLogResponse>(`/api/meal-estimates/${id}/confirm`, body),
   discardMealEstimate: (id: number) => post<void>(`/api/meal-estimates/${id}/discard`),
+  requestMealPhotoEstimate,
+  runnerRequest: (id: string) => get<RunnerConsentDetail>(`${OAUTH_REQUEST_PATH}/${encodeURIComponent(id)}`),
+  runnerDecision: (decision: RunnerDecision) => post<{ redirectTo: string }>(OAUTH_DECISION_PATH, decision),
 };
+
+// multipart (el transporte compartido solo manda json): los campos y la foto ya re-codificada
+async function requestMealPhotoEstimate(fields: MealPhotoEstimateFields, photo: Blob): Promise<MealEstimateView> {
+  const form = new FormData();
+  Object.entries(fields)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .forEach(([name, value]) => form.set(name, value));
+  form.set(MEAL_PHOTO_FIELD, photo);
+  const res = await fetch(`${API_BASE}/api/meal-estimates/photo`, { method: 'POST', credentials: 'include', body: form });
+  if (!res.ok) throw new ApiError(await res.text(), res.status);
+  return (await res.json()) as MealEstimateView;
+}
 
 // el código { error } de una respuesta fallida de la api; null si no lo trae (red caída, cuerpo no json)
 export function apiErrorCode(err: unknown): string | null {

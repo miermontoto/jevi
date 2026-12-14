@@ -6,7 +6,7 @@ import { getCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import { createOAuthAs, REDIRECT_POLICY, type ConsentPageView } from '@platform/oauth-as';
 import { createRunnerHost, RUNNER_HOST_MOUNT } from '@platform/runner-host';
-import type { AgentRunKind } from '@jevi/contracts';
+import { RUNNER_CONNECTED_FLAG, RUNNER_PAGE_PARAM, RUNNER_PAGES, type AgentRunKind } from '@jevi/contracts';
 import { config } from '../../config.js';
 import { getDb } from '../../db/connection.js';
 import { oauthTables, rhTables } from '../../db/schema.js';
@@ -14,22 +14,24 @@ import { validateSession } from '../auth.js';
 import { agentHostOptions } from './policy.js';
 import type { AgentExt } from './host.js';
 import type { AppEnv } from '../../app-env.js';
-import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, RUNNER_OAUTH, RUNNER_PAGES, SESSION_COOKIE } from '../../constants.js';
+import { AGENT_DISCOVERY_FEATURES, AGENT_MCP, AGENT_RUN_RETENTION_MS, RUNNER_OAUTH, SESSION_COOKIE } from '../../constants.js';
 
 /** lo que concede vincular un runner: solo eso (el consentimiento de ia va aparte y se mira en cada claim) */
 export interface RunnerGrant {
   approvedAt: number;
 }
 
-const CONNECTED_FLAG = '1';
-
 /** origen público: el canónico si está configurado, si no el de la petición (loopback en las pruebas) */
 export const publicBase = (c: Context<AppEnv>): string => config.publicOrigin ?? new URL(c.req.url).origin;
 
 // las pantallas son de la spa: el consent lee su detalle (con csrf) por la api de oauth-as y decide por ella
 const pagePath = (view: ConsentPageView): string => {
-  if (view.kind === 'consent') return `${RUNNER_PAGES.consent}?${new URLSearchParams({ request: view.detail.request })}`;
-  const query = new URLSearchParams({ ...(view.code ? { code: view.code } : {}), ...(view.error ? { error: view.error } : {}), ...(view.connected ? { connected: CONNECTED_FLAG } : {}) });
+  if (view.kind === 'consent') return `${RUNNER_PAGES.consent}?${new URLSearchParams({ [RUNNER_PAGE_PARAM.request]: view.detail.request })}`;
+  const query = new URLSearchParams({
+    ...(view.code ? { [RUNNER_PAGE_PARAM.code]: view.code } : {}),
+    ...(view.error ? { [RUNNER_PAGE_PARAM.error]: view.error } : {}),
+    ...(view.connected ? { [RUNNER_PAGE_PARAM.connected]: RUNNER_CONNECTED_FLAG } : {}),
+  });
   return `${RUNNER_PAGES.code}?${query}`;
 };
 

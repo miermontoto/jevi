@@ -189,3 +189,9 @@ export const isApiKeyBackend = (authMethod: string | null | undefined): boolean 
 export const FIRST_PARTY_PROVIDER = 'firstParty';
 export const backendProvider = (info: { auth_method?: string; api_provider?: string } | null | undefined): string | null =>
   info?.api_provider ?? (info?.auth_method === SUBSCRIPTION_AUTH_METHOD ? FIRST_PARTY_PROVIDER : null);
+
+// las pantallas de la spa del vínculo de un runner: el consent (?request=<id>) y la out-of-band (?code, ?error,
+// ?connected=1). oauth-as redirige a ellas; leen y deciden por su api (/oauth/authorize/requests y /decision)
+export const RUNNER_PAGES = { consent: '/runner/authorize', code: '/runner/code' } as const;
+export const RUNNER_PAGE_PARAM = { request: 'request', code: 'code', error: 'error', connected: 'connected' } as const;
+export const RUNNER_CONNECTED_FLAG = '1';

@@ -224,7 +224,6 @@ export const AGENT_MCP_LIMITS = { bodyBytes: 256 * 1024, rate: { max: 120, windo
 export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20 } as const;
 export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
 // la pantalla de consent de la spa (con el detalle del cliente dcr) y la del código out-of-band
-export const RUNNER_PAGES = { consent: '/runner/authorize', code: '/runner/code' } as const;
 // barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
 export const AGENT_SWEEP_INTERVAL_MS = 60_000;
 export const AGENT_RUN_RETENTION_MS = 90 * 24 * 60 * 60_000;

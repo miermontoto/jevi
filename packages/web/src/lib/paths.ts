@@ -1,4 +1,6 @@
 // rutas de la spa y de la api que la web enlaza
+import { RUNNER_PAGES } from '@jevi/contracts';
+
 export const HOME_PATH = '/';
 export const FOOD_PATH = '/food';
 export const TRAINING_PATH = '/training';
@@ -20,5 +22,12 @@ export const DAY_DEPENDENCY = 'jevi:day';
 // el estado de los agentes (máquinas y avisos de vinculación) que carga el layout raíz
 export const AGENT_DEPENDENCY = 'jevi:agent';
 
-// visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta)
-export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH]);
+// el vínculo de un runner (oauth-as en la api): el detalle de una petición de /authorize y la decisión
+export const OAUTH_REQUEST_PATH = '/oauth/authorize/requests';
+export const OAUTH_DECISION_PATH = '/oauth/authorize/decision';
+
+// visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta); la página del
+// code del runner solo enseña lo que trae su url
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH, RUNNER_PAGES.code]);
+// sin la barra de pestañas: las públicas y el consent de un runner (con sesión)
+export const BARE_PATHS: ReadonlySet<string> = new Set([...PUBLIC_PATHS, RUNNER_PAGES.consent]);
