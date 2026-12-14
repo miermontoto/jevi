@@ -5,110 +5,186 @@ ciqual:36017,es,filete de pechuga de pollo
 ciqual:36017,es,pollo
 ciqual:36017,en,"Chicken breast, raw"
 ciqual:36017,en,skinless chicken breast
+ciqual:36017,es,pechuga de pollo
+ciqual:36017,es,pechuga
+ciqual:36017,es,pollo crudo
+ciqual:36017,en,chicken breast
+ciqual:36017,en,chicken
+ciqual:36017,en,raw chicken
 ciqual:36018,es,"Pechuga de pollo, a la plancha"
 ciqual:36018,es,pechuga de pollo cocinada
 ciqual:36018,es,pechuga de pollo asada
 ciqual:36018,es,pollo a la plancha
 ciqual:36018,en,"Chicken breast, grilled"
 ciqual:36018,en,cooked chicken breast
+ciqual:36018,es,pechuga a la plancha
+ciqual:36018,es,pollo cocinado
+ciqual:36018,en,grilled chicken breast
+ciqual:36018,en,grilled chicken
+ciqual:36018,en,cooked chicken
 ciqual:36024,es,"Muslo de pollo sin piel, crudo"
 ciqual:36024,es,muslo de pollo
 ciqual:36024,en,"Chicken leg, skinless, raw"
+ciqual:36024,en,chicken leg
+ciqual:36024,en,chicken drumstick
 ciqual:36006,es,"Muslo de pollo sin piel, asado"
 ciqual:36006,es,muslo de pollo al horno
 ciqual:36006,en,"Chicken leg, skinless, roasted"
+ciqual:36006,en,roast chicken leg
 ciqual:36019,es,"Contramuslo de pollo sin piel, crudo"
 ciqual:36019,es,contramuslo de pollo
 ciqual:36019,en,"Chicken thigh, skinless, raw"
+ciqual:36019,es,contramuslo
+ciqual:36019,en,chicken thigh
 ciqual:36005,es,Pollo asado con piel
 ciqual:36005,es,pollo asado
 ciqual:36005,es,pollo al horno
 ciqual:36005,en,Roast chicken with skin
+ciqual:36005,en,roast chicken
 ciqual:36304,es,"Pechuga de pavo, cruda"
 ciqual:36304,es,filete de pavo
 ciqual:36304,es,escalope de pavo
 ciqual:36304,en,"Turkey breast, raw"
+ciqual:36304,es,pavo
+ciqual:36304,es,pechuga de pavo
+ciqual:36304,en,turkey
+ciqual:36304,en,turkey breast
 ciqual:36306,es,"Pechuga de pavo, a la plancha"
 ciqual:36306,es,filete de pavo a la plancha
 ciqual:36306,en,"Turkey breast, grilled"
+ciqual:36306,es,pavo a la plancha
+ciqual:36306,en,grilled turkey breast
+ciqual:36306,en,grilled turkey
 ciqual:28964,es,Pechuga de pavo en lonchas (fiambre)
 ciqual:28964,es,fiambre de pavo
 ciqual:28964,es,pavo en lonchas
 ciqual:28964,en,Sliced turkey breast (deli)
+ciqual:28964,en,turkey slices
+ciqual:28964,en,sliced turkey
+ciqual:28964,en,deli turkey
 ciqual:36318,es,Filete de pavo empanado
 ciqual:36318,es,escalope de pavo empanado
 ciqual:36318,en,Breaded turkey escalope
+ciqual:36318,en,breaded turkey
 ciqual:36027,es,Nuggets de pollo
 ciqual:36027,en,Chicken nuggets
+ciqual:36027,es,nuggets
 ciqual:6206,es,"Filete de ternera, crudo"
 ciqual:6206,es,filete de vacuno
 ciqual:6206,es,bistec de ternera
 ciqual:6206,es,cadera de ternera
 ciqual:6206,en,"Beef rump steak, raw"
 ciqual:6206,en,beef steak
+ciqual:6206,es,ternera
+ciqual:6206,es,filete de ternera
+ciqual:6206,es,bistec
+ciqual:6206,es,vacuno
+ciqual:6206,en,beef
+ciqual:6206,en,steak
 ciqual:6207,es,"Filete de ternera, a la plancha"
 ciqual:6207,es,filete de vacuno a la plancha
 ciqual:6207,es,bistec a la plancha
 ciqual:6207,en,"Beef rump steak, grilled"
+ciqual:6207,es,ternera a la plancha
+ciqual:6207,en,grilled steak
+ciqual:6207,en,grilled beef steak
 ciqual:6116,es,"Solomillo de ternera, crudo"
 ciqual:6116,es,solomillo de vacuno
 ciqual:6116,en,"Beef tenderloin, raw"
+ciqual:6116,es,solomillo de ternera
+ciqual:6116,en,beef tenderloin
+ciqual:6116,en,filet mignon
 ciqual:6103,es,"Entrecot de ternera, crudo"
 ciqual:6103,es,entrecot
 ciqual:6103,es,lomo alto de vacuno
 ciqual:6103,en,"Beef rib steak (entrecôte), raw"
+ciqual:6103,en,ribeye
+ciqual:6103,en,rib eye steak
+ciqual:6103,en,entrecote
 ciqual:6250,es,"Carne picada de vacuno 5 % grasa, cruda"
 ciqual:6250,es,carne picada de ternera magra
 ciqual:6250,es,picada de ternera 5 %
 ciqual:6250,en,"Lean ground beef 5% fat, raw"
+ciqual:6250,es,carne picada magra
+ciqual:6250,en,lean ground beef
+ciqual:6250,en,lean beef mince
 ciqual:6251,es,"Carne picada de vacuno 5 % grasa, cocinada"
 ciqual:6251,es,carne picada magra cocinada
 ciqual:6251,en,"Lean ground beef 5% fat, cooked"
+ciqual:6251,en,cooked lean ground beef
 ciqual:6254,es,"Carne picada de vacuno 15 % grasa, cruda"
 ciqual:6254,es,carne picada de ternera
 ciqual:6254,es,carne picada
 ciqual:6254,es,hamburguesa de vacuno cruda
 ciqual:6254,en,"Ground beef 15% fat, raw"
 ciqual:6254,en,"beef burger patty, raw"
+ciqual:6254,es,carne picada de vacuno
+ciqual:6254,en,ground beef
+ciqual:6254,en,minced beef
+ciqual:6254,en,beef mince
 ciqual:6255,es,"Carne picada de vacuno 15 % grasa, cocinada"
 ciqual:6255,es,hamburguesa de vacuno a la plancha
 ciqual:6255,en,"Ground beef 15% fat, cooked"
+ciqual:6255,es,carne picada cocinada
+ciqual:6255,en,cooked ground beef
+ciqual:6255,en,beef patty
 ciqual:25163,es,"Albóndigas de ternera, cocinadas"
 ciqual:25163,es,albóndigas
 ciqual:25163,en,"Beef meatballs, cooked"
+ciqual:25163,en,meatballs
 ciqual:21521,es,"Chuletas de cordero, crudas"
 ciqual:21521,es,chuletillas de cordero
 ciqual:21521,es,cordero
 ciqual:21521,en,"Lamb chops, raw"
+ciqual:21521,es,chuletas de cordero
+ciqual:21521,en,lamb
+ciqual:21521,en,lamb chops
 ciqual:28480,es,"Lomo de cerdo, crudo"
 ciqual:28480,es,cinta de lomo
 ciqual:28480,es,filete de lomo de cerdo
 ciqual:28480,en,"Pork loin, raw"
+ciqual:28480,es,lomo
+ciqual:28480,es,lomo de cerdo
+ciqual:28480,es,cerdo
+ciqual:28480,en,pork loin
+ciqual:28480,en,pork
 usda:168285,es,"Lomo de cerdo, a la plancha"
 usda:168285,es,filete de lomo a la plancha
 usda:168285,en,"Pork loin, pan-broiled"
+usda:168285,es,lomo a la plancha
+usda:168285,en,grilled pork loin
 ciqual:28204,es,"Solomillo de cerdo, crudo"
 ciqual:28204,en,"Pork tenderloin, raw"
+ciqual:28204,es,solomillo de cerdo
+ciqual:28204,en,pork tenderloin
 ciqual:28100,es,"Chuleta de cerdo, cruda"
 ciqual:28100,es,chuletas de cerdo
 ciqual:28100,en,"Pork chop, raw"
+ciqual:28100,es,chuleta de cerdo
+ciqual:28100,en,pork chop
 ciqual:28101,es,"Chuleta de cerdo, a la plancha"
 ciqual:28101,en,"Pork chop, grilled"
+ciqual:28101,en,grilled pork chop
 ciqual:28502,es,Beicon ahumado
 ciqual:28502,es,bacon
 ciqual:28502,es,beicon
 ciqual:28502,es,panceta ahumada
 ciqual:28502,en,"Bacon, smoked"
+ciqual:28502,en,bacon
 ciqual:28845,es,Jamón serrano
 ciqual:28845,es,jamón curado
 ciqual:28845,es,jamón
 ciqual:28845,en,Serrano ham
 ciqual:28845,en,cured ham
+ciqual:28845,en,serrano ham
 ciqual:28900,es,Jamón cocido extra
 ciqual:28900,es,jamón york
 ciqual:28900,es,jamón cocido
 ciqual:28900,es,jamón dulce
 ciqual:28900,en,Cooked ham
+ciqual:28900,es,jamón de york
+ciqual:28900,en,ham
+ciqual:28900,en,sliced ham
 ciqual:30315,es,Chorizo
 ciqual:30315,en,Chorizo
 ciqual:30300,es,Salchichón
@@ -119,49 +195,81 @@ ciqual:30134,es,Salchichas tipo Frankfurt
 ciqual:30134,es,salchichas frankfurt
 ciqual:30134,es,perritos calientes
 ciqual:30134,en,Frankfurter sausages
+ciqual:30134,es,salchichas
+ciqual:30134,en,frankfurters
+ciqual:30134,en,hot dog sausages
 ciqual:22000,es,"Huevo, crudo"
 ciqual:22000,es,huevo entero
 ciqual:22000,es,huevo de gallina
 ciqual:22000,es,huevos
 ciqual:22000,en,"Egg, raw"
 ciqual:22000,en,whole egg
+ciqual:22000,es,huevo
+ciqual:22000,en,egg
+ciqual:22000,en,eggs
+ciqual:22000,en,raw egg
 ciqual:22010,es,Huevo cocido
 ciqual:22010,es,huevo duro
 ciqual:22010,en,"Egg, hard-boiled"
+ciqual:22010,en,boiled egg
+ciqual:22010,en,boiled eggs
+ciqual:22010,en,hard boiled egg
 ciqual:22505,es,Huevo a la plancha (sin aceite)
 ciqual:22505,es,huevo frito sin aceite
 ciqual:22505,en,"Egg, fried without fat"
+ciqual:22505,es,huevo a la plancha
+usda:173423,es,Huevo frito (con aceite)
+usda:173423,es,huevo frito
+usda:173423,es,huevos fritos
+usda:173423,en,Fried egg (with fat)
+usda:173423,en,fried egg
+usda:173423,en,fried eggs
 ciqual:22502,es,Huevos revueltos
 ciqual:22502,es,revuelto de huevo
 ciqual:22502,en,Scrambled eggs
+ciqual:22502,en,scrambled egg
 ciqual:22500,es,Tortilla francesa
 ciqual:22500,es,omelette
 ciqual:22500,en,Plain omelette
+ciqual:22500,en,omelette
+ciqual:22500,en,omelet
 ciqual:22001,es,"Clara de huevo, cruda"
 ciqual:22001,es,claras de huevo
 ciqual:22001,es,claras líquidas pasteurizadas
 ciqual:22001,en,"Egg white, raw"
 ciqual:22001,en,liquid egg whites
+ciqual:22001,es,clara de huevo
+ciqual:22001,es,claras
+ciqual:22001,en,egg white
+ciqual:22001,en,egg whites
 ciqual:22008,es,"Clara de huevo, cocida"
 ciqual:22008,es,claras cocinadas
 ciqual:22008,en,"Egg white, cooked"
+ciqual:22008,en,cooked egg whites
 ciqual:26039,es,"Atún al natural, escurrido"
 ciqual:26039,es,atún en lata al natural
 ciqual:26039,es,lata de atún
 ciqual:26039,es,atún
 ciqual:26039,en,"Tuna in brine, drained"
 ciqual:26039,en,canned tuna
+ciqual:26039,en,tuna
+ciqual:26039,en,tuna in water
 ciqual:26180,es,"Atún en aceite de girasol, escurrido"
 ciqual:26180,es,atún en aceite
 ciqual:26180,es,atún claro en aceite
 ciqual:26180,en,"Tuna in sunflower oil, drained"
+ciqual:26180,en,tuna in oil
 ciqual:26179,es,"Bonito del norte en aceite de oliva, escurrido"
 ciqual:26179,es,atún blanco en aceite de oliva
 ciqual:26179,es,bonito en lata
 ciqual:26179,en,"Albacore tuna in olive oil, drained"
+ciqual:26179,es,bonito
+ciqual:26179,en,albacore
 ciqual:26053,es,"Atún fresco, crudo"
 ciqual:26053,en,"Tuna, raw"
 ciqual:26053,en,fresh tuna steak
+ciqual:26053,es,atún fresco
+ciqual:26053,en,fresh tuna
 ciqual:26036,es,"Salmón, crudo"
 ciqual:26036,es,salmón fresco
 ciqual:26036,es,salmón
@@ -169,51 +277,72 @@ ciqual:26036,en,"Salmon, raw"
 ciqual:26229,es,"Salmón, a la plancha"
 ciqual:26229,es,salmón cocinado
 ciqual:26229,en,"Salmon, grilled"
+ciqual:26229,en,grilled salmon
+ciqual:26229,en,cooked salmon
 ciqual:26037,es,Salmón ahumado
 ciqual:26037,en,Smoked salmon
 ciqual:26044,es,"Merluza, cruda"
 ciqual:26044,es,merluza fresca
 ciqual:26044,es,merluza
 ciqual:26044,en,"Hake, raw"
+ciqual:26044,en,hake
 ciqual:26120,es,"Merluza, cocinada"
 ciqual:26120,es,merluza al vapor
 ciqual:26120,en,"Hake, cooked"
+ciqual:26120,en,cooked hake
 ciqual:26043,es,"Bacalao fresco, crudo"
 ciqual:26043,es,bacalao
 ciqual:26043,en,"Cod, raw"
+ciqual:26043,en,cod
 ciqual:26065,es,"Sardinas, crudas"
 ciqual:26065,es,sardina fresca
 ciqual:26065,en,"Sardines, raw"
+ciqual:26065,es,sardinas
+ciqual:26065,en,sardines
 ciqual:26040,es,"Sardinas en aceite de oliva, escurridas"
 ciqual:26040,es,sardinas en lata
 ciqual:26040,en,"Sardines in olive oil, drained"
 ciqual:26206,es,"Lubina, cruda"
 ciqual:26206,en,"Sea bass, raw"
+ciqual:26206,es,lubina
+ciqual:26206,en,sea bass
 ciqual:26088,es,"Dorada, cruda"
 ciqual:26088,en,"Gilthead sea bream, raw"
+ciqual:26088,es,dorada
+ciqual:26088,en,sea bream
 ciqual:10021,es,"Gambas o langostinos, crudos"
 ciqual:10021,es,gambas
 ciqual:10021,es,langostinos
 ciqual:10021,es,gambas peladas
 ciqual:10021,en,"Shrimp or prawns, raw"
+ciqual:10021,en,shrimp
+ciqual:10021,en,prawns
 ciqual:10007,es,"Gambas o langostinos, cocidos"
 ciqual:10007,es,gambas cocidas
 ciqual:10007,es,langostinos cocidos
 ciqual:10007,en,"Shrimp or prawns, boiled"
+ciqual:10007,en,cooked shrimp
+ciqual:10007,en,cooked prawns
 ciqual:10001,es,"Calamar, crudo"
 ciqual:10001,es,calamares
 ciqual:10001,es,chipirones
 ciqual:10001,en,"Squid, raw"
+ciqual:10001,en,squid
 ciqual:10079,es,"Pulpo, cocido"
 ciqual:10079,es,pulpo
 ciqual:10079,en,"Octopus, cooked"
+ciqual:10079,en,octopus
 ciqual:10013,es,"Mejillones, cocidos"
 ciqual:10013,es,mejillones al vapor
 ciqual:10013,en,"Mussels, boiled"
+ciqual:10013,es,mejillones
+ciqual:10013,en,mussels
 ciqual:26046,es,Palitos de surimi
 ciqual:26046,es,surimi
 ciqual:26046,es,palitos de cangrejo
 ciqual:26046,en,Surimi sticks
+ciqual:26046,en,surimi
+ciqual:26046,en,crab sticks
 ciqual:20904,es,Tofu natural
 ciqual:20904,es,tofu
 ciqual:20904,en,"Tofu, plain"
@@ -224,40 +353,65 @@ usda:173180,es,proteína de suero
 usda:173180,es,whey protein
 usda:173180,es,batido de proteínas en polvo
 usda:173180,en,Whey protein powder
+usda:173180,es,proteína en polvo
+usda:173180,es,proteína
+usda:173180,es,whey
+usda:173180,en,protein powder
+usda:173180,en,protein
+usda:173180,en,whey
 ciqual:19016,es,Leche entera
 ciqual:19016,en,Whole milk
 ciqual:19033,es,Leche semidesnatada
 ciqual:19033,es,leche semi
 ciqual:19033,en,Semi-skimmed milk
+ciqual:19033,es,leche
+ciqual:19033,en,milk
+ciqual:19033,en,semi skimmed milk
 ciqual:19050,es,Leche desnatada
 ciqual:19050,en,Skimmed milk
+ciqual:19050,en,skim milk
 ciqual:19060,es,Leche semidesnatada sin lactosa
 ciqual:19060,es,leche sin lactosa
 ciqual:19060,en,Lactose-free semi-skimmed milk
+ciqual:19060,en,lactose free milk
 ciqual:19600,es,Yogur natural
 ciqual:19600,es,yogurt natural
 ciqual:19600,en,Plain yogurt
+ciqual:19600,es,yogur
+ciqual:19600,es,yogurt
+ciqual:19600,en,yogurt
+ciqual:19600,en,yoghurt
+ciqual:19600,en,natural yogurt
 ciqual:19594,es,Yogur natural desnatado
 ciqual:19594,es,yogur desnatado 0 %
 ciqual:19594,en,"Plain yogurt, fat-free"
+ciqual:19594,en,fat free yogurt
+ciqual:19594,en,skim yogurt
 ciqual:19860,es,Yogur griego natural
 ciqual:19860,es,yogur griego
 ciqual:19860,en,"Greek-style yogurt, plain"
+ciqual:19860,en,greek yogurt
 usda:330137,es,Yogur griego natural 0 %
 usda:330137,es,skyr natural
 usda:330137,es,yogur griego desnatado
 usda:330137,en,"Greek yogurt, nonfat, plain"
 usda:330137,en,skyr
+usda:330137,en,nonfat greek yogurt
 ciqual:19724,es,"Yogur alto en proteínas, natural"
 ciqual:19724,es,yogur proteico
 ciqual:19724,en,"High-protein yogurt, plain"
+ciqual:19724,en,protein yogurt
 ciqual:19865,es,Kéfir de leche
 ciqual:19865,es,kéfir
 ciqual:19865,en,Milk kefir
+ciqual:19865,en,kefir
 ciqual:19644,es,Queso fresco batido 0 %
 ciqual:19644,es,queso batido desnatado
 ciqual:19644,es,quark 0 %
 ciqual:19644,en,"Quark, fat-free"
+ciqual:19644,es,queso batido
+ciqual:19644,es,quark
+ciqual:19644,en,quark
 ciqual:19585,es,Requesón
 ciqual:19585,es,ricotta
 ciqual:19585,en,Ricotta
@@ -270,69 +424,111 @@ ciqual:12068,es,Queso crema para untar
 ciqual:12068,es,queso de untar
 ciqual:12068,es,queso fresco para untar
 ciqual:12068,en,Cream cheese
+ciqual:12068,es,queso philadelphia
 ciqual:19590,es,Mozzarella
 ciqual:19590,es,mozzarella fresca
 ciqual:19590,en,Mozzarella
 ciqual:12120,es,Queso parmesano
 ciqual:12120,es,parmesano
 ciqual:12120,en,Parmesan cheese
+ciqual:12120,en,parmesan
 ciqual:12118,es,Queso emmental rallado
 ciqual:12118,es,queso rallado
 ciqual:12118,en,Grated emmental cheese
+ciqual:12118,en,grated cheese
 ciqual:12747,es,Queso curado de oveja
 ciqual:12747,es,queso manchego curado
 ciqual:12747,es,queso curado
 ciqual:12747,en,Cured sheep cheese
+ciqual:12747,es,queso manchego
+ciqual:12747,es,manchego
+ciqual:12747,en,manchego
 ciqual:12736,es,Queso gouda
 ciqual:12736,es,queso semicurado tipo gouda
 ciqual:12736,en,Gouda cheese
+ciqual:12736,es,queso semicurado
+ciqual:12736,en,gouda
 ciqual:12303,es,Quesitos (queso fundido en porciones)
 ciqual:12303,es,quesitos
 ciqual:12303,en,Processed cheese triangles
+ciqual:12303,en,cheese triangles
 ciqual:16400,es,Mantequilla
 ciqual:16400,es,mantequilla sin sal
 ciqual:16400,en,"Butter, unsalted"
+ciqual:16400,en,butter
 ciqual:19436,es,Nata para cocinar
 ciqual:19436,es,nata líquida para cocinar
 ciqual:19436,en,Cooking cream (12-20% fat)
+ciqual:19436,en,cooking cream
 ciqual:19417,es,Nata para montar (30 % MG)
 ciqual:19417,es,nata líquida para montar
 ciqual:19417,en,Whipping cream (30% fat)
+ciqual:19417,en,whipping cream
+ciqual:19417,en,heavy cream
 ciqual:18113,es,Bebida de soja
 ciqual:18113,es,leche de soja
 ciqual:18113,en,Soy drink
+ciqual:18113,en,soy milk
 ciqual:18899,es,Bebida de avena sin azúcar
 ciqual:18899,es,leche de avena
 ciqual:18899,en,"Oat drink, unsweetened"
+ciqual:18899,en,oat milk
 ciqual:18107,es,Bebida de almendras sin azúcar
 ciqual:18107,es,leche de almendras
 ciqual:18107,en,"Almond drink, unsweetened"
+ciqual:18107,en,almond milk
 ciqual:9100,es,"Arroz blanco, crudo"
 ciqual:9100,es,arroz redondo
 ciqual:9100,es,arroz largo
 ciqual:9100,es,arroz
 ciqual:9100,en,"White rice, raw"
+ciqual:9100,es,arroz blanco
+ciqual:9100,en,rice
+ciqual:9100,en,white rice
 ciqual:9104,es,"Arroz blanco, cocido"
 ciqual:9104,es,arroz hervido
 ciqual:9104,en,"White rice, cooked"
+ciqual:9104,es,arroz cocido
+ciqual:9104,en,cooked rice
+ciqual:9104,en,cooked white rice
 ciqual:9102,es,"Arroz integral, crudo"
 ciqual:9102,en,"Brown rice, raw"
+ciqual:9102,es,arroz integral
+ciqual:9102,en,brown rice
 ciqual:9103,es,"Arroz integral, cocido"
 ciqual:9103,en,"Brown rice, cooked"
+ciqual:9103,en,cooked brown rice
 ciqual:9125,es,"Arroz basmati, cocido"
 ciqual:9125,es,arroz blanco basmati cocido
 ciqual:9125,en,"Basmati rice, cooked"
+ciqual:9119,es,"Arroz basmati, crudo"
+ciqual:9119,es,arroz basmati
+ciqual:9119,es,arroz thai
+ciqual:9119,en,"Basmati rice, raw"
+ciqual:9119,en,basmati rice
+ciqual:9119,en,thai rice
 ciqual:9810,es,"Pasta, cruda"
 ciqual:9810,es,pasta seca
 ciqual:9810,es,macarrones
 ciqual:9810,es,espaguetis
 ciqual:9810,en,"Pasta, dry"
+ciqual:9810,es,pasta
+ciqual:9810,es,fideos
+ciqual:9810,es,tallarines
+ciqual:9810,en,pasta
+ciqual:9810,en,spaghetti
+ciqual:9810,en,macaroni
+ciqual:9810,en,penne
 ciqual:9811,es,"Pasta, cocida"
 ciqual:9811,es,macarrones cocidos
 ciqual:9811,es,espaguetis cocidos
 ciqual:9811,en,"Pasta, cooked"
+ciqual:9811,en,cooked pasta
+ciqual:9811,en,cooked spaghetti
 ciqual:9870,es,"Pasta integral, cruda"
 ciqual:9870,en,"Wholewheat pasta, dry"
+ciqual:9870,es,pasta integral
+ciqual:9870,en,whole wheat pasta
 ciqual:9871,es,"Pasta integral, cocida"
 ciqual:9871,en,"Wholewheat pasta, cooked"
 ciqual:7001,es,Pan blanco (barra)
@@ -341,109 +537,175 @@ ciqual:7001,es,pan de barra
 ciqual:7001,es,baguette
 ciqual:7001,es,pan
 ciqual:7001,en,White bread (baguette)
+ciqual:7001,en,baguette
 ciqual:7110,es,Pan integral
 ciqual:7110,es,pan 100 % integral
 ciqual:7110,en,Wholemeal bread
+ciqual:7110,en,wholemeal bread
 usda:2758993,es,Pan de molde blanco
 usda:2758993,es,pan de molde
 usda:2758993,en,White sandwich bread
+usda:2758993,es,pan bimbo
+usda:2758993,en,bread
+usda:2758993,en,white bread
+usda:2758993,en,sandwich bread
 usda:2758994,es,Pan de molde integral
 usda:2758994,en,Whole wheat sandwich bread
+usda:2758994,en,whole wheat bread
+usda:2758994,en,wholegrain bread
 ciqual:7300,es,Biscotes
 ciqual:7300,es,pan tostado
 ciqual:7300,es,tostadas de pan
 ciqual:7300,en,Rusks (toasted bread)
+ciqual:7300,es,biscote
+ciqual:7300,en,rusks
 ciqual:7180,es,Pan de pita
 ciqual:7180,en,Pita bread
+ciqual:7180,en,pita
 ciqual:7815,es,Tortilla de trigo (wrap)
 ciqual:7815,es,wrap de trigo
 ciqual:7815,en,Wheat tortilla wrap
+ciqual:7815,es,wrap
+ciqual:7815,es,tortilla de trigo
+ciqual:7815,en,wrap
+ciqual:7815,en,tortilla wrap
 ciqual:7352,es,Tortitas de arroz inflado
 ciqual:7352,es,tortitas integrales
 ciqual:7352,en,Puffed rice cakes
+ciqual:7352,es,tortitas de arroz
+ciqual:7352,en,rice cakes
 ciqual:32140,es,Copos de avena
 ciqual:32140,es,avena
 ciqual:32140,es,harina de avena
 ciqual:32140,en,Rolled oats
 ciqual:32140,en,oat flakes
+ciqual:32140,en,oats
+ciqual:32140,en,oat
+ciqual:32140,en,oatmeal
+ciqual:32140,en,porridge oats
 ciqual:32138,es,Muesli de copos con frutas y frutos secos
 ciqual:32138,es,muesli
 ciqual:32138,en,Muesli with fruit and nuts
+ciqual:32138,en,muesli
 ciqual:32005,es,Copos de maíz (corn flakes)
 ciqual:32005,es,corn flakes
 ciqual:32005,es,cereales de desayuno
 ciqual:32005,en,Corn flakes
+ciqual:32005,es,cereales
+ciqual:32005,en,cornflakes
+ciqual:32005,en,cereal
 ciqual:9340,es,"Quinoa, cruda"
 ciqual:9340,en,"Quinoa, raw"
+ciqual:9340,es,quinoa
+ciqual:9340,en,quinoa
 ciqual:9341,es,"Quinoa, cocida"
 ciqual:9341,en,"Quinoa, cooked"
 ciqual:9681,es,"Cuscús, crudo"
 ciqual:9681,es,cous cous
 ciqual:9681,en,"Couscous, dry"
+ciqual:9681,es,cuscús
+ciqual:9681,en,couscous
 ciqual:9683,es,"Cuscús, cocido"
 ciqual:9683,en,"Couscous, cooked"
 ciqual:9436,es,Harina de trigo
 ciqual:9436,es,harina blanca
 ciqual:9436,en,"Wheat flour, white"
+ciqual:9436,es,harina
+ciqual:9436,en,flour
 ciqual:4008,es,"Patata, cruda"
 ciqual:4008,es,patata
 ciqual:4008,es,papa cruda
 ciqual:4008,en,"Potato, raw"
+ciqual:4008,en,potato
+ciqual:4008,en,potatoes
 ciqual:4003,es,Patata cocida
 ciqual:4003,es,patata hervida
 ciqual:4003,es,papa cocida
 ciqual:4003,en,"Potato, boiled"
+ciqual:4003,en,boiled potatoes
 ciqual:4026,es,Patata asada
 ciqual:4026,es,patata al horno
 ciqual:4026,es,papa asada
 ciqual:4026,en,"Potato, baked"
+ciqual:4026,en,baked potato
+ciqual:4026,en,roast potatoes
 ciqual:4032,es,Patatas fritas
 ciqual:4032,es,patatas fritas de freidora
 ciqual:4032,en,"French fries, deep-fried"
+ciqual:4032,en,fries
+ciqual:4032,en,french fries
 ciqual:4004,es,Patatas fritas de bolsa
 ciqual:4004,es,patatas chips
 ciqual:4004,en,Potato crisps
+ciqual:4004,en,crisps
+ciqual:4004,en,potato chips
 ciqual:4101,es,"Boniato, crudo"
 ciqual:4101,es,batata
 ciqual:4101,es,camote
 ciqual:4101,en,"Sweet potato, raw"
+ciqual:4101,es,boniato
+ciqual:4101,en,sweet potato
 ciqual:4102,es,"Boniato, cocido"
 ciqual:4102,es,batata cocida
 ciqual:4102,en,"Sweet potato, cooked"
+ciqual:4102,en,cooked sweet potato
 ciqual:20359,es,"Lentejas, secas"
 ciqual:20359,es,lentejas crudas
 ciqual:20359,en,"Lentils, dry"
+ciqual:20359,es,lentejas
+ciqual:20359,en,lentils
 ciqual:20360,es,"Lentejas, cocidas"
 ciqual:20360,es,lentejas hervidas
 ciqual:20360,en,"Lentils, cooked"
+ciqual:20360,en,cooked lentils
 ciqual:20516,es,"Garbanzos, secos"
 ciqual:20516,es,garbanzos crudos
 ciqual:20516,en,"Chickpeas, dry"
+ciqual:20516,es,garbanzos
+ciqual:20516,en,chickpeas
 ciqual:20507,es,"Garbanzos, cocidos"
 ciqual:20507,en,"Chickpeas, cooked"
+ciqual:20507,en,cooked chickpeas
 ciqual:20532,es,"Garbanzos en conserva, escurridos"
 ciqual:20532,es,garbanzos de bote
 ciqual:20532,en,"Chickpeas, canned, drained"
+ciqual:20532,en,canned chickpeas
 ciqual:20501,es,"Alubias blancas, secas"
 ciqual:20501,es,judías blancas secas
 ciqual:20501,en,"White beans, dry"
+ciqual:20501,es,alubias
+ciqual:20501,es,alubias blancas
+ciqual:20501,es,judías blancas
+ciqual:20501,en,white beans
 ciqual:20502,es,"Alubias blancas, cocidas"
 ciqual:20502,es,judías blancas cocidas
 ciqual:20502,en,"White beans, cooked"
+ciqual:20502,en,cooked white beans
 ciqual:20511,es,"Alubias blancas en conserva, escurridas"
 ciqual:20511,es,alubias de bote
 ciqual:20511,en,"White beans, canned, drained"
+ciqual:20511,en,canned white beans
 ciqual:20503,es,"Alubias rojas, cocidas"
 ciqual:20503,es,judías rojas cocidas
 ciqual:20503,en,"Red kidney beans, cooked"
+ciqual:20503,en,cooked kidney beans
+ciqual:20525,es,"Alubias rojas, secas"
+ciqual:20525,es,alubias rojas
+ciqual:20525,es,judías rojas
+ciqual:20525,en,"Red kidney beans, dry"
+ciqual:20525,en,kidney beans
 ciqual:20084,es,"Guisantes congelados, crudos"
 ciqual:20084,es,guisantes
 ciqual:20084,en,"Green peas, frozen, raw"
+ciqual:20084,en,peas
+ciqual:20084,en,pea
 ciqual:25621,es,Hummus
 ciqual:25621,es,humus
 ciqual:25621,en,Hummus
 usda:168411,es,"Edamame, cocido"
 usda:168411,en,"Edamame, cooked"
+usda:168411,es,edamame
+usda:168411,en,edamame
 ciqual:13005,es,Plátano
 ciqual:13005,es,banana
 ciqual:13005,es,banano
@@ -451,19 +713,24 @@ ciqual:13005,en,Banana
 ciqual:13039,es,Manzana con piel
 ciqual:13039,es,manzana
 ciqual:13039,en,"Apple, with skin"
+ciqual:13039,en,apple
+ciqual:13039,en,apples
 ciqual:13034,es,Naranja
 ciqual:13034,en,Orange
 ciqual:13024,es,Mandarina
 ciqual:13024,es,clementina
 ciqual:13024,en,Mandarin orange
 ciqual:13024,en,clementine
+ciqual:13024,en,mandarin
 ciqual:13397,es,Pera
 ciqual:13397,en,Pear
 ciqual:13014,es,Fresas
 ciqual:13014,es,fresón
 ciqual:13014,en,Strawberries
+ciqual:13014,en,strawberry
 ciqual:13028,es,Arándanos
 ciqual:13028,en,Blueberries
+ciqual:13028,en,blueberry
 ciqual:13395,es,Uvas
 ciqual:13395,es,uva
 ciqual:13395,en,Grapes
@@ -472,6 +739,7 @@ ciqual:13021,en,Kiwi fruit
 usda:2710816,es,Melón (piel de sapo)
 usda:2710816,es,melón
 usda:2710816,en,Honeydew melon
+usda:2710816,en,melon
 ciqual:13036,es,Sandía
 ciqual:13036,en,Watermelon
 ciqual:13002,es,Piña
@@ -488,13 +756,44 @@ ciqual:13009,es,Limón
 ciqual:13009,en,Lemon
 ciqual:13008,es,Cerezas
 ciqual:13008,en,Cherries
+ciqual:13008,en,cherry
 ciqual:13011,es,Dátiles
 ciqual:13011,en,"Dates, dried"
+ciqual:13011,en,dates
 ciqual:13046,es,Pasas
 ciqual:13046,es,uvas pasas
 ciqual:13046,en,Raisins
 ciqual:13015,es,Frambuesas
 ciqual:13015,en,Raspberries
+ciqual:13015,en,raspberry
+ciqual:13100,es,Ciruela
+ciqual:13100,es,ciruelas
+ciqual:13100,en,Plum
+ciqual:13000,es,Albaricoque
+ciqual:13000,es,albaricoques
+ciqual:13000,en,Apricot
+ciqual:13399,es,Nectarina
+ciqual:13399,en,Nectarine
+ciqual:13012,es,Higo
+ciqual:13012,es,higos
+ciqual:13012,es,brevas
+ciqual:13012,en,Fig
+ciqual:13012,en,figs
+ciqual:13018,es,Granada
+ciqual:13018,en,Pomegranate
+ciqual:13066,es,Caqui
+ciqual:13066,es,kaki
+ciqual:13066,en,Persimmon
+ciqual:13035,es,Papaya
+ciqual:13035,en,Papaya
+ciqual:13026,es,Melón cantalupo
+ciqual:13026,es,cantalupo
+ciqual:13026,en,Cantaloupe melon
+ciqual:13026,en,cantaloupe
+ciqual:13038,es,Compota de manzana
+ciqual:13038,es,compota
+ciqual:13038,en,Apple compote
+ciqual:13038,en,apple sauce
 ciqual:20385,es,Tomate
 ciqual:20385,es,tomate crudo
 ciqual:20385,es,tomate fresco
@@ -504,62 +803,131 @@ ciqual:20172,en,Cherry tomato
 ciqual:20169,es,Tomate triturado en conserva
 ciqual:20169,es,tomate natural triturado
 ciqual:20169,en,"Crushed tomatoes, canned"
+ciqual:20169,es,tomate triturado
+ciqual:20169,en,canned tomatoes
 ciqual:20031,es,Lechuga
 ciqual:20031,en,Lettuce
 ciqual:20059,es,"Espinacas, crudas"
 ciqual:20059,es,espinacas frescas
 ciqual:20059,en,"Spinach, raw"
+ciqual:20059,es,espinacas
+ciqual:20059,en,spinach
 ciqual:20336,es,"Espinacas, cocidas"
 ciqual:20336,en,"Spinach, boiled"
+ciqual:20336,en,cooked spinach
 ciqual:20057,es,"Brócoli, crudo"
 ciqual:20057,es,brécol
 ciqual:20057,en,"Broccoli, raw"
+ciqual:20057,es,brócoli
+ciqual:20057,en,broccoli
 ciqual:20350,es,"Brócoli, cocido"
 ciqual:20350,en,"Broccoli, boiled"
+ciqual:20350,en,cooked broccoli
 ciqual:20016,es,"Coliflor, cruda"
 ciqual:20016,en,"Cauliflower, raw"
+ciqual:20016,es,coliflor
+ciqual:20016,en,cauliflower
 ciqual:20009,es,"Zanahoria, cruda"
 ciqual:20009,en,"Carrot, raw"
+ciqual:20009,es,zanahoria
+ciqual:20009,en,carrot
 ciqual:20034,es,"Cebolla, cruda"
 ciqual:20034,en,"Onion, raw"
+ciqual:20034,es,cebolla
+ciqual:20034,en,onion
 ciqual:20087,es,"Pimiento rojo, crudo"
 ciqual:20087,en,"Red bell pepper, raw"
+ciqual:20087,es,pimiento rojo
+ciqual:20087,es,pimiento
+ciqual:20087,en,red pepper
+ciqual:20087,en,red bell pepper
 ciqual:20085,es,"Pimiento verde, crudo"
 ciqual:20085,en,"Green bell pepper, raw"
+ciqual:20085,es,pimiento verde
+ciqual:20085,en,green pepper
+ciqual:20085,en,green bell pepper
 ciqual:20020,es,"Calabacín, crudo"
 ciqual:20020,en,"Courgette, raw"
 ciqual:20020,en,zucchini
+ciqual:20020,es,calabacín
+ciqual:20020,en,courgette
 ciqual:20053,es,"Berenjena, cruda"
 ciqual:20053,en,"Aubergine, raw"
 ciqual:20053,en,eggplant
+ciqual:20053,es,berenjena
+ciqual:20053,en,aubergine
 ciqual:20019,es,Pepino
 ciqual:20019,en,Cucumber
 ciqual:20056,es,"Champiñones, crudos"
 ciqual:20056,en,"Button mushrooms, raw"
+ciqual:20056,es,champiñones
+ciqual:20056,en,mushrooms
 ciqual:20061,es,"Judías verdes, crudas"
 ciqual:20061,es,vainas
 ciqual:20061,en,"Green beans, raw"
+ciqual:20061,es,judías verdes
+ciqual:20061,en,green beans
 ciqual:20320,es,"Judías verdes, cocidas"
 ciqual:20320,es,vainas cocidas
 ciqual:20320,en,"Green beans, boiled"
+ciqual:20320,en,cooked green beans
 ciqual:20279,es,"Espárragos verdes, crudos"
 ciqual:20279,es,espárragos trigueros
 ciqual:20279,en,"Green asparagus, raw"
+ciqual:20279,es,espárragos
+ciqual:20279,es,espárragos verdes
+ciqual:20279,en,asparagus
 ciqual:20076,es,Espárragos blancos en conserva
 ciqual:20076,es,espárragos de lata
 ciqual:20076,en,"White asparagus, canned"
+ciqual:20076,es,espárragos blancos
 ciqual:11000,es,Ajo
 ciqual:11000,en,Garlic
 ciqual:20044,es,"Calabaza, cruda"
 ciqual:20044,en,"Pumpkin, raw"
+ciqual:20044,es,calabaza
+ciqual:20044,en,pumpkin
 ciqual:20066,es,"Maíz dulce en conserva, escurrido"
 ciqual:20066,es,maíz dulce
 ciqual:20066,en,"Sweetcorn, canned, drained"
+ciqual:20066,en,sweetcorn
+ciqual:20066,en,sweet corn
 ciqual:20039,es,Puerro
 ciqual:20039,en,Leek
+ciqual:20116,es,"Col blanca, cruda"
+ciqual:20116,es,col
+ciqual:20116,es,repollo
+ciqual:20116,en,"White cabbage, raw"
+ciqual:20116,en,cabbage
+ciqual:20023,es,Apio
+ciqual:20023,en,Celery
+ciqual:20217,es,Rúcula
+ciqual:20217,en,Rocket
+ciqual:20217,en,arugula
+ciqual:20099,es,Canónigos
+ciqual:20099,en,Lamb's lettuce
+ciqual:25604,es,Ensalada verde (sin aliñar)
+ciqual:25604,es,ensalada
+ciqual:25604,es,ensalada verde
+ciqual:25604,en,Green salad (undressed)
+ciqual:25604,en,salad
+ciqual:25604,en,green salad
+ciqual:20003,es,Remolacha cocida
+ciqual:20003,es,remolacha
+ciqual:20003,en,"Beetroot, cooked"
+ciqual:20003,en,beetroot
+ciqual:20003,en,beets
+ciqual:20052,es,"Alcachofa, cruda"
+ciqual:20052,es,alcachofa
+ciqual:20052,es,alcachofas
+ciqual:20052,en,"Artichoke, raw"
+ciqual:20052,en,artichoke
+ciqual:20155,es,Corazones de alcachofa en conserva
+ciqual:20155,en,"Artichoke hearts, canned"
 ciqual:13033,es,Aceitunas verdes
 ciqual:13033,es,aceitunas
 ciqual:13033,en,Green olives
+ciqual:13033,en,olives
 ciqual:13032,es,Aceitunas negras
 ciqual:13032,en,Black olives
 ciqual:17270,es,Aceite de oliva virgen extra
@@ -567,6 +935,8 @@ ciqual:17270,es,aceite de oliva
 ciqual:17270,es,AOVE
 ciqual:17270,en,Extra virgin olive oil
 ciqual:17270,en,olive oil
+ciqual:17270,es,aceite
+ciqual:17270,en,oil
 ciqual:17440,es,Aceite de girasol
 ciqual:17440,en,Sunflower oil
 ciqual:15000,es,Almendras crudas
@@ -580,87 +950,152 @@ ciqual:15053,es,Cacahuetes tostados sin sal
 ciqual:15053,es,cacahuetes
 ciqual:15053,es,maní
 ciqual:15053,en,"Peanuts, roasted, unsalted"
+ciqual:15053,en,peanuts
 ciqual:15202,es,Crema de cacahuete
 ciqual:15202,es,mantequilla de cacahuete
 ciqual:15202,en,Peanut butter
 ciqual:15054,es,Anacardos tostados sin sal
 ciqual:15054,es,anacardos
 ciqual:15054,en,"Cashews, roasted, unsalted"
+ciqual:15054,en,cashews
 ciqual:15009,es,Pistachos tostados con sal
 ciqual:15009,es,pistachos
 ciqual:15009,en,"Pistachios, roasted, salted"
+ciqual:15009,en,pistachios
 ciqual:15004,es,Avellanas
 ciqual:15004,en,Hazelnuts
 ciqual:15047,es,Semillas de chía
 ciqual:15047,es,chía
 ciqual:15047,en,Chia seeds
+ciqual:15047,en,chia
 ciqual:15034,es,Semillas de lino
 ciqual:15034,es,linaza
 ciqual:15034,en,Flaxseed
+ciqual:15034,en,flax
+ciqual:15034,en,linseed
 ciqual:15045,es,"Pipas de girasol peladas, tostadas con sal"
 ciqual:15045,es,pipas
 ciqual:15045,en,"Sunflower seeds, roasted, salted"
+ciqual:15045,en,sunflower seeds
 ciqual:15064,es,Pipas de calabaza
 ciqual:15064,es,semillas de calabaza
 ciqual:15064,en,Pumpkin seeds
+usda:170585,es,"Frutos secos variados (tostados, sin sal)"
+usda:170585,es,frutos secos
+usda:170585,es,frutos secos variados
+usda:170585,en,"Mixed nuts (roasted, unsalted)"
+usda:170585,en,mixed nuts
+usda:170585,en,nuts
 ciqual:18071,es,Café solo (expreso)
 ciqual:18071,es,café solo
 ciqual:18071,es,café
 ciqual:18071,en,Espresso coffee
+ciqual:18071,en,coffee
+ciqual:18071,en,espresso
 ciqual:18151,es,"Café con leche, sin azúcar"
 ciqual:18151,es,café con leche
 ciqual:18151,en,"Coffee with milk, unsweetened"
+ciqual:18151,en,coffee with milk
+ciqual:18151,en,white coffee
+ciqual:18151,en,latte
+ciqual:18151,en,cappuccino
+ciqual:18151,es,cortado
+ciqual:18020,es,Té
+ciqual:18020,es,té negro
+ciqual:18020,es,té verde
+ciqual:18020,en,Tea
+ciqual:18020,en,black tea
+ciqual:18020,en,green tea
+ciqual:18022,es,Infusión
+ciqual:18022,es,manzanilla
+ciqual:18022,es,tila
+ciqual:18022,es,poleo
+ciqual:18022,en,Herbal tea
+ciqual:18022,en,chamomile
+ciqual:18066,es,Agua
+ciqual:18066,es,agua del grifo
+ciqual:18066,es,agua mineral
+ciqual:18066,en,Water
+ciqual:18066,en,tap water
+ciqual:18066,en,mineral water
 ciqual:5001,es,Cerveza
 ciqual:5001,es,caña de cerveza
 ciqual:5001,es,cerveza rubia
+ciqual:5001,es,caña
 ciqual:5001,en,"Beer, lager"
+ciqual:5001,en,beer
+ciqual:5001,en,lager
 ciqual:5030,es,Cerveza sin alcohol
 ciqual:5030,en,Non-alcoholic beer
+ciqual:5030,en,alcohol free beer
 ciqual:5214,es,Vino tinto
 ciqual:5214,en,Red wine
+ciqual:5214,es,vino
+ciqual:5214,en,wine
 ciqual:5215,es,Vino blanco
 ciqual:5215,en,"White wine, dry"
+ciqual:5215,en,white wine
+ciqual:5003,es,Sidra
+ciqual:5003,en,Cider
 ciqual:18018,es,Refresco de cola
 ciqual:18018,es,coca cola
 ciqual:18018,en,Cola soft drink
+ciqual:18018,en,cola
+ciqual:18018,en,coke
 ciqual:18060,es,Refresco de cola zero
 ciqual:18060,es,cola sin azúcar
 ciqual:18060,es,coca cola zero
 ciqual:18060,en,"Cola, zero sugar"
+ciqual:18060,en,coke zero
+ciqual:18060,en,diet coke
 ciqual:2013,es,Zumo de naranja natural
 ciqual:2013,es,zumo de naranja
 ciqual:2013,es,jugo de naranja
 ciqual:2013,en,"Orange juice, freshly squeezed"
+ciqual:2013,es,zumo
+ciqual:2013,en,orange juice
+ciqual:2074,es,Zumo de manzana
+ciqual:2074,en,Apple juice
 ciqual:18352,es,Bebida energética
 ciqual:18352,en,Energy drink
 ciqual:18101,es,Cacao soluble azucarado
 ciqual:18101,es,cola cao
 ciqual:18101,es,nesquik
 ciqual:18101,en,Sweetened cocoa drink powder
+ciqual:18101,es,colacao
 ciqual:18100,es,Cacao en polvo sin azúcar
 ciqual:18100,es,cacao puro
 ciqual:18100,en,"Cocoa powder, unsweetened"
 ciqual:31074,es,Chocolate negro 70 %
 ciqual:31074,es,chocolate negro
 ciqual:31074,en,Dark chocolate 70%
+ciqual:31074,en,dark chocolate
 ciqual:31004,es,Chocolate con leche
 ciqual:31004,en,Milk chocolate
+ciqual:31004,es,chocolate
+ciqual:31004,en,chocolate
 ciqual:31032,es,Crema de cacao con avellanas
 ciqual:31032,es,nocilla
 ciqual:31032,es,nutella
 ciqual:31032,en,Chocolate hazelnut spread
+ciqual:31032,en,nutella
 ciqual:31008,es,Miel
 ciqual:31008,en,Honey
+ciqual:31008,en,honey
 ciqual:31016,es,Azúcar blanco
 ciqual:31016,es,azúcar
 ciqual:31016,en,White sugar
+ciqual:31016,en,sugar
 ciqual:31006,es,Mermelada
 ciqual:31006,es,confitura
 ciqual:31006,en,Jam
+ciqual:31006,en,jam
 ciqual:24001,es,Galletas tipo María
 ciqual:24001,es,galletas maría
 ciqual:24001,es,galletas
 ciqual:24001,en,Plain biscuits (Marie type)
+ciqual:24001,en,biscuits
+ciqual:24001,en,cookies
 ciqual:24632,es,Magdalenas
 ciqual:24632,en,Madeleines (magdalenas)
 ciqual:7603,es,Cruasán
@@ -674,22 +1109,33 @@ ciqual:19674,es,flan
 ciqual:19674,en,Egg custard flan
 ciqual:39229,es,Natillas
 ciqual:39229,en,Vanilla custard (natillas)
+ciqual:39229,en,custard
 ciqual:11008,es,Kétchup
 ciqual:11008,es,ketchup
 ciqual:11008,en,Ketchup
 ciqual:11054,es,Mayonesa
 ciqual:11054,en,Mayonnaise
+ciqual:11054,es,mayo
+ciqual:11054,en,mayo
 ciqual:11107,es,Tomate frito
 ciqual:11107,es,salsa de tomate
 ciqual:11107,en,Tomato sauce (tomate frito)
+ciqual:11107,en,tomato sauce
 ciqual:11013,es,Mostaza
 ciqual:11013,en,Mustard
 ciqual:11104,es,Salsa de soja
 ciqual:11104,en,Soy sauce
+ciqual:11058,es,Sal
+ciqual:11058,es,sal yodada
+ciqual:11058,en,Salt
+ciqual:11018,es,Vinagre
+ciqual:11018,en,Vinegar
 ciqual:22510,es,Tortilla de patatas (con cebolla)
 ciqual:22510,es,tortilla española
 ciqual:22510,es,tortilla de patata
 ciqual:22510,en,Spanish potato omelette
+ciqual:22510,es,tortilla
+ciqual:22510,en,spanish omelette
 ciqual:25242,es,Paella mixta casera
 ciqual:25242,es,paella
 ciqual:25242,en,"Paella (mixed, homemade)"
@@ -701,6 +1147,19 @@ ciqual:25516,en,Pizza
 ciqual:25413,es,Hamburguesa de comida rápida
 ciqual:25413,es,hamburguesa
 ciqual:25413,en,Fast-food hamburger
+ciqual:25413,en,burger
+ciqual:25413,en,hamburger
 ciqual:25081,es,Lasaña de carne
 ciqual:25081,es,lasaña boloñesa
 ciqual:25081,en,Beef lasagna
+ciqual:25081,es,lasaña
+ciqual:25081,en,lasagna
+ciqual:25081,en,lasagne
+ciqual:25547,es,Sándwich mixto
+ciqual:25547,es,sandwich mixto
+ciqual:25547,es,bikini
+ciqual:25547,en,Toasted ham and cheese sandwich
+ciqual:25547,en,ham and cheese toastie
+ciqual:25456,es,Sushi
+ciqual:25456,es,maki
+ciqual:25456,en,Sushi
