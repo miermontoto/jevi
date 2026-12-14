@@ -137,8 +137,10 @@ export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
 // claves vivas por limitador de ventana (rate-limit.ts)
 export const RATE_LIMIT_MAX_KEYS = 10_000;
 
-export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others', 'hevy.connect', 'hevy.disconnect'] as const;
+export const AUDIT_ACTIONS = ['login', 'logout', 'sessions.logout_others', 'hevy.connect', 'hevy.disconnect', 'health.purge'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+// filas borradas por tabla: nunca un valor
+export type AuditCounts = Readonly<Record<string, number>>;
 
 export const API_ERRORS = {
   duplicateSession: 'duplicate_session_cookie',

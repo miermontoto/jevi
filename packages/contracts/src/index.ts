@@ -18,7 +18,8 @@ export type BmrSex = (typeof BMR_SEXES)[number];
 // consentimientos versionados del ledger (rgpd art. 9: salud y ia van aparte)
 export const CONSENT_KINDS = ['terms', 'health_data', 'ai_processing'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
-// rgpd art. 9: sin él no se conecta hevy, no se sincroniza y retirarlo purga lo derivado de hevy
+// rgpd art. 9: sin él no se conecta hevy, no se sincroniza y no se registra comida ni peso; retirarlo purga lo
+// derivado de hevy y todo lo registrado de comida y peso
 export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
 // versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión). solo cuenta un
 // consentimiento de esta versión: cambiarla pide consentir otra vez
@@ -37,7 +38,7 @@ export interface ConsentWithdrawRequest {
 export const MIN_AGE_YEARS = 16;
 
 // alcance de un borrado que se re-aplica tras restaurar un backup
-export const DELETION_SCOPES = ['account', 'hevy'] as const;
+export const DELETION_SCOPES = ['account', 'hevy', 'health'] as const;
 export type DeletionScope = (typeof DELETION_SCOPES)[number];
 
 // origen de un peso; precedencia manual > dispositivo > hevy (menor gana): un día con varios muestra el de más rango

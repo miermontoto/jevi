@@ -18,7 +18,7 @@ import {
   WEIGHT_SOURCES,
   type Nutrients,
 } from '@jevi/contracts';
-import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES } from '../constants.js';
+import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
 
 // procedencia: toda fila sacada de hevy lleva hevy_derived = 1. la desconexión y purge-hevy borran las marcadas, y
 // el test de purga recorre toda tabla con esa columna
@@ -77,13 +77,14 @@ export const consents = sqliteTable(
   ],
 );
 
-// acciones de seguridad del titular (sin valores de salud)
+// acciones de seguridad del titular (sin valores de salud): una purga apunta solo cuántas filas borró de cada tabla
 export const auditLog = sqliteTable(
   'audit_log',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     action: text('action', { enum: AUDIT_ACTIONS }).notNull(),
+    counts: text('counts', { mode: 'json' }).$type<AuditCounts>(),
     at: integer('at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('idx_audit_user_at').on(t.userId, t.at)],

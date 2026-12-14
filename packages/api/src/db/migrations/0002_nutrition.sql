@@ -88,4 +88,5 @@ CREATE TABLE `user_food` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_user_food_user` ON `user_food` (`user_id`);--> statement-breakpoint
-CREATE UNIQUE INDEX `uq_user_food_ean` ON `user_food` (`user_id`,`ean`) WHERE ean is not null;
+CREATE UNIQUE INDEX `uq_user_food_ean` ON `user_food` (`user_id`,`ean`) WHERE ean is not null;--> statement-breakpoint
+ALTER TABLE `audit_log` ADD `counts` text;

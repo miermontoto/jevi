@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "67237383-55aa-491c-855b-ad88efcbd1a0",
+  "id": "335f657a-a108-43bd-a2b7-a8636c68d5d6",
   "prevId": "e4bf1157-c607-42dc-b99a-6dfe3b2db447",
   "tables": {
     "audit_log": {
@@ -26,6 +26,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "counts": {
+          "name": "counts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "at": {
