@@ -1,4 +1,6 @@
 // vocabulario compartido entre la api y la web: enums de dominio y las formas que viajan por /api
+export * from './dates.js';
+export * from './nutrition.js';
 
 export const LOCALES = ['en', 'es'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -38,9 +40,29 @@ export const MIN_AGE_YEARS = 16;
 export const DELETION_SCOPES = ['account', 'hevy'] as const;
 export type DeletionScope = (typeof DELETION_SCOPES)[number];
 
-// origen de un peso; precedencia manual > dispositivo > hevy
+// origen de un peso; precedencia manual > dispositivo > hevy (menor gana): un día con varios muestra el de más rango
 export const WEIGHT_SOURCES = ['manual', 'hevy', 'healthkit', 'health_connect'] as const;
 export type WeightSource = (typeof WEIGHT_SOURCES)[number];
+export const WEIGHT_PRECEDENCE: Readonly<Record<WeightSource, number>> = { manual: 0, healthkit: 1, health_connect: 1, hevy: 2 };
+export const MANUAL_WEIGHT_SOURCE = 'manual' satisfies WeightSource;
+export const WEIGHT_LIMITS = { minKg: 20, maxKg: 400, minFatPct: 2, maxFatPct: 75 } as const;
+
+// el peso que cuenta de cada día, con su origen (un peso de hevy hace hevy_derived lo que se calcule con él)
+export interface WeightEntryView {
+  date: string;
+  kg: number;
+  fatPct: number | null;
+  source: WeightSource;
+}
+
+export interface WeightsResponse {
+  entries: WeightEntryView[];
+}
+
+export interface WeightRequest {
+  kg: number;
+  fatPct?: number | null;
+}
 
 // broken: hevy rechazó el refresh token (acceso retirado o rotación perdida) y hace falta reconectar
 export const HEVY_CONNECTION_STATUSES = ['active', 'broken'] as const;
@@ -115,18 +137,6 @@ export interface SessionInfo {
 
 export interface SessionsResponse {
   sessions: SessionInfo[];
-}
-
-// lunes (yyyy-mm-dd) de la semana iso de un instante en una zona horaria
-const LOCAL_DATE_LOCALE = 'en-CA';
-const DAYS_PER_WEEK = 7;
-const MS_PER_DAY = 86_400_000;
-const ISO_DATE_LENGTH = 10;
-export function isoWeekStart(ms: number, timeZone: string): string {
-  const local = new Intl.DateTimeFormat(LOCAL_DATE_LOCALE, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
-  const day = new Date(`${local}T00:00:00Z`);
-  const sinceMonday = (day.getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
-  return new Date(day.getTime() - sinceMonday * MS_PER_DAY).toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
 // motivos con los que el callback oidc vuelve a /login?error=
