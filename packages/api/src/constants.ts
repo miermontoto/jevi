@@ -224,11 +224,9 @@ export const AGENT_DISCOVERY_FEATURES: readonly string[] = [...AGENT_MIN_FEATURE
 export const AGENT_MCP = { serverName: 'jevi', path: '/mcp', audience: 'mcp', scope: 'run' } as const;
 // tope del cuerpo de /mcp y de llamadas por titular (un mensaje json-rpc por POST: cuenta mensajes, no peticiones)
 export const AGENT_MCP_LIMITS = { bodyBytes: 256 * 1024, rate: { max: 120, windowMs: 60_000 } } as const;
-// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize), registros dcr por ip y hora, y
-// lo que app.ts le pone delante (va en la raíz: el tope de 1 MiB de /api no lo cubre): su tope de cuerpo (el dcr
-// válido más grande ronda 21 KiB) y el de /oauth/token por ip (cada daemon refresca su acceso)
-export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20, bodyBytes: 32 * 1024, tokenLimit: { max: 120, windowMs: 60 * 60_000 } } as const;
-export const CLIENT_IP_HEADER = 'x-real-ip';
+// oauth-as del daemon: audiencias por ruta (solo la del runner se pide en /authorize) y registros dcr por ip y hora. su
+// tope de cuerpo y el de /oauth/token por ip los pone oauth-as (va en la raíz: el tope de 1 MiB de /api no lo cubre)
+export const RUNNER_OAUTH = { audience: 'runner', dcrPerIpPerHour: 20 } as const;
 export const AGENT_RUNNER_WELL_KNOWN_PATH = '/.well-known/agent-runner';
 // barrido del host: latidos, colas caducadas, retención (los runs con su feed, 90 días; plan §12) y lo de oauth-as
 export const AGENT_SWEEP_INTERVAL_MS = 60_000;

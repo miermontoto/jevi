@@ -50,16 +50,9 @@ export const runnerOAuth = createOAuthAs<RunnerGrant, AppEnv>({
       return session && !session.readonly ? { id: session.user.id, ...(session.user.email ? { label: session.user.email } : {}) } : null;
     },
     page: (c, view) => c.redirect(pagePath(view)),
-    // un consent nuevo para un cliente ya vinculado (su client_id es público: va en la url de /authorize) desvincula su
-    // máquina: revoca la cadena vieja y cancela sus runs, y el claim del code nuevo nace pending, con su aviso y contando
-    // para el máximo. nunca hereda el «es mi ordenador» de otra cadena
-    grant: (_c, { user, clientId }) => {
-      runnerHost.machines
-        .list(user.id)
-        .filter((m) => m.clientId === clientId)
-        .forEach((m) => runnerHost.machines.unpair(user.id, m.id));
-      return { grant: { approvedAt: Date.now() } };
-    },
+    // un consent nuevo para un cliente ya vinculado lo desvincula el kit (tokens.onConsent): el claim del code nuevo nace
+    // pending, con su aviso y contando para el máximo
+    grant: () => ({ grant: { approvedAt: Date.now() } }),
   },
 });
 

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { and, count, eq, isNotNull } from 'drizzle-orm';
 import { RH_CLOSE_REASON, RUN_SEGMENT_GRACE_MS, RUN_STATUS } from '@platform/runner-host';
-import { OAUTH_PATH, WELL_KNOWN_PATH } from '@platform/oauth-as';
+import { OAUTH_BODY_MAX_BYTES, OAUTH_PATH, TOKEN_PER_IP_PER_HOUR, WELL_KNOWN_PATH } from '@platform/oauth-as';
 import { AGENT_RUN_EVENT_KIND, V0_FEATURE, V0_LEASE_REASON, V0_OPTIONAL_ENDPOINT, V0_RESULT_STATUS, V0_RUNNER_STATE } from '@platform/runner-protocol';
 import { AI_PROCESSING_CONSENT, MEAL_PHOTO_FIELD, RUNNER_PAGE_PARAM, RUNNER_PAGES } from '@jevi/contracts';
 import app from '../app.js';
@@ -35,9 +35,7 @@ import {
   AGENT_MCP,
   AGENT_RUNNER_WELL_KNOWN_PATH,
   AGENT_TOOL,
-  CLIENT_IP_HEADER,
   MEAL_PHOTO,
-  RUNNER_OAUTH,
   SESSION_COOKIE,
 } from '../constants.js';
 
@@ -62,6 +60,8 @@ const overdue = (publicId: string) =>
     .set({ deadlineAt: new Date(Date.now() - RUN_SEGMENT_GRACE_MS - 1) })
     .where(eq(rhRun.publicId, publicId))
     .run();
+// la ip que oauth-as lee tras nginx-proxy
+const REAL_IP_HEADER = 'x-real-ip';
 const lapseAiConsent = (userId: number) =>
   getDb().update(consents).set({ version: LAPSED_VERSION }).where(and(eq(consents.userId, userId), eq(consents.kind, AI_PROCESSING_CONSENT))).run();
 
@@ -107,7 +107,9 @@ test('discovery y metadatos oauth: mismo origen, el mcp como recurso protegido y
   assert.deepEqual(await resource.json(), { resource: `${TEST_ORIGIN}${AGENT_MCP.path}`, bearer_methods_supported: ['header'] }, 'sin servidor de autorización');
   const denied = await app.request(`${TEST_ORIGIN}${AGENT_MCP.path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(denied.status, 401);
-  assert.ok(denied.headers.get('www-authenticate')?.includes(`${WELL_KNOWN_PATH.protectedResource}${AGENT_MCP.path}`));
+  const metadata = /resource_metadata="([^"]+)"/.exec(denied.headers.get('www-authenticate') ?? '')?.[1] ?? '';
+  assert.equal(metadata, `${TEST_ORIGIN}${WELL_KNOWN_PATH.protectedResource}${AGENT_MCP.path}`);
+  assert.equal((await app.request(metadata)).status, 200, 'el resource_metadata del 401 resuelve');
 });
 
 test('vincular: sin sesión o con una de solo lectura, el consent no tiene titular; la pantalla es la de la spa', async () => {
@@ -342,20 +344,21 @@ test('un consent nuevo para un cliente ya vinculado lo desvincula: la cadena vie
   await assert.rejects(user.daemon.claim(), 'el bearer de la cadena vieja ya no vale');
 });
 
-test('/oauth/*: su propio tope de cuerpo (413) y /oauth/token con cupo por ip (429)', async () => {
-  const big = 'x'.repeat(RUNNER_OAUTH.bodyBytes);
+test('/oauth/*: el tope de cuerpo de oauth-as (413 invalid_request) y /oauth/token con cupo por ip (429)', async () => {
+  const big = 'x'.repeat(OAUTH_BODY_MAX_BYTES);
   const form = { 'content-type': 'application/x-www-form-urlencoded' };
   const register = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.register}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: big, redirect_uris: ['http://127.0.0.1:43123/callback'] }),
   });
-  assert.equal(register.status, 413);
-  assert.equal((await app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: form, body: `grant_type=refresh_token&refresh_token=${big}` })).status, 413);
+  assert.deepEqual([register.status, ((await register.json()) as { error: string }).error], [413, 'invalid_request']);
+  const token = await app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: form, body: `grant_type=refresh_token&refresh_token=${big}` });
+  assert.deepEqual([token.status, ((await token.json()) as { error: string }).error], [413, 'invalid_request']);
 
   const attempt = (ip: string) =>
-    app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: { ...form, [CLIENT_IP_HEADER]: ip }, body: 'grant_type=refresh_token&refresh_token=nope&client_id=nope' });
-  for (let i = 0; i < RUNNER_OAUTH.tokenLimit.max; i++) assert.notEqual((await attempt('203.0.113.7')).status, 429, `intento ${i + 1}`);
+    app.request(`${TEST_ORIGIN}${OAUTH_PATH.token}`, { method: 'POST', headers: { ...form, [REAL_IP_HEADER]: ip }, body: 'grant_type=refresh_token&refresh_token=nope&client_id=nope' });
+  for (let i = 0; i < TOKEN_PER_IP_PER_HOUR; i++) assert.notEqual((await attempt('203.0.113.7')).status, 429, `intento ${i + 1}`);
   assert.equal((await attempt('203.0.113.7')).status, 429);
   assert.notEqual((await attempt('203.0.113.8')).status, 429, 'otra ip, otro cupo');
 });
@@ -438,5 +441,6 @@ test('el detalle de un consent pendiente no deja su id en el access log, y la pa
     process.stdout.write = write;
   }
   assert.ok(written.some((line) => line.includes(AGENT_RUNNER_WELL_KNOWN_PATH)), 'el access log está activo');
+  assert.ok(written.some((line) => line.includes(OAUTH_PATH.request.replace(':id', ''))), 'la ruta se loguea, tapada por core-api');
   assert.ok(!written.some((line) => line.includes(id)));
 });
