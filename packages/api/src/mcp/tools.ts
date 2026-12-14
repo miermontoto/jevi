@@ -51,7 +51,7 @@ import {
 import { currentKcal, goalOf, targetsReference, weekBundle } from '../services/metrics.js';
 import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
-import { agentAccess, runAllowed } from '../services/agent/access.js';
+import { agentAccess, runAccess, runAllowed } from '../services/agent/access.js';
 import { agentHost, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
 import { mealPhotos } from '../services/agent/photos.js';
 import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-proposal.js';
@@ -366,7 +366,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
         day.meals.flatMap((meal) => meal.items.map((item) => item.ref)),
       );
       // la puerta de ia de hevy también para campos: sin ella, un peso de hevy no sale
-      const weight = listEffectiveWeights(principal.userId, date, date, { hevy: agentAccess(principal.userId).hevy })[0];
+      const weight = listEffectiveWeights(principal.userId, date, date, { hevy: runAccess(runOf(principal)).hevy })[0];
       if (weight?.source === HEVY_WEIGHT_SOURCE) hevyDerived(principal);
       return {
         date,
@@ -455,7 +455,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     // sin la puerta de hevy, el historial sin hevy y además nutritionOnly; se guarda lo enviado con su hash
     handler: ({ principal }) => {
       const evaluation = evaluationOf(principal);
-      const hevy = agentAccess(principal.userId).hevy;
+      const hevy = runAccess(runOf(principal)).hevy;
       const { timeZone } = userOf(principal);
       const stored = getUserGoal(principal.userId);
       const goal = goalOf(stored);
@@ -476,7 +476,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     // sin la puerta de hevy, solo las que no vieron nada de hevy
     handler: ({ principal }) => {
       const evaluation = evaluationOf(principal);
-      const prior = listPriorEvaluations(principal.userId, evaluation.weekStart, WEEKLY.priorEvaluations, { hevy: agentAccess(principal.userId).hevy });
+      const prior = listPriorEvaluations(principal.userId, evaluation.weekStart, WEEKLY.priorEvaluations, { hevy: runAccess(runOf(principal)).hevy });
       if (prior.some((row) => row.hevyDerived)) hevyDerived(principal);
       return {
         evaluations: prior.map((row) => ({

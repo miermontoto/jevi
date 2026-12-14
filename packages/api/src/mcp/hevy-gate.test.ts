@@ -3,7 +3,8 @@
 // hevy, aunque tenga hevy conectado y todos los consentimientos. el responsable sí; standing y on_demand abren la
 // puerta a todos; un valor desconocido la cierra; y allow() la mira en cada list y cada call (no solo al reclamar). la
 // revisión semanal igual: sin la puerta, su bundle sale sin nada de hevy (nutritionOnly), las evaluaciones previas que
-// vieron hevy no salen, propose_routine_change no existe, y ni el run ni la evaluación quedan marcados
+// vieron hevy no salen, propose_routine_change no existe, y ni el run ni la evaluación quedan marcados. bajo on_demand,
+// lo mismo para una revisión del lunes que ya estaba en cola: on_demand solo aprueba la del botón
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import { testUser } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { FIXTURE_FOODS } from '../testing/nutrition-env.js';
 import { AGENT_KIND, AGENT_TOOL, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, SESSION_COOKIE } from '../constants.js';
+import { requestWeeklyEvaluation } from '../services/agent/weekly.js';
 import { agentTools } from './tools.js';
 
 const env = agentTestEnv('jevi-hevy-gate-');
@@ -193,6 +195,30 @@ test('standing y on_demand abren la puerta a todos; un valor desconocido la deja
     assert.ok(day.ok);
     assert.equal(day.data.weight?.kg === HEVY_KG, open, `HEVY_AI_APPROVAL=${approval}: el peso de hevy`);
   }
+});
+
+test('bajo on_demand, una revisión del lunes que ya estaba en cola no ve hevy; la del botón sí', async () => {
+  process.env.HEVY_AI_APPROVAL = 'standing';
+  const user = hevyUser('gate-on-demand-queued');
+  priorHevyEvaluation(user.userId);
+  const daemon = await confirmedDaemon(env.host, user.userId);
+  assert.ok(!('error' in requestWeeklyEvaluation(user.userId, WEEK, 'scheduled', Date.now())), 'en cola bajo standing');
+  process.env.HEVY_AI_APPROVAL = 'on_demand';
+  const { run, token, principal } = await claim(env.host, daemon);
+  const expected = AGENT_KIND.weekly.tools.filter((tool) => !HEVY_TOOLS.includes(tool));
+  assert.deepEqual([run.policy.toolset.platformTools, toolNames(env.host, token)], [expected, expected], 'ni el claim ni el list traen las de hevy');
+  const day = await callTool(env.host, token, AGENT_TOOL.getDayLog, { date: DAY });
+  assert.ok(day.ok && day.data.weight === null, 'ni el peso de hevy');
+  const sent = await callTool(env.host, token, AGENT_TOOL.getMetricsBundle);
+  assert.ok(sent.ok && sent.data.bundle.hevy_derived === false && sent.data.bundle.fields.training === null, 'el bundle sale sin hevy');
+  const prior = await callTool(env.host, token, AGENT_TOOL.getPriorEvaluations);
+  assert.ok(prior.ok && prior.data.evaluations.length === 0, 'ni la revisión anterior que vio hevy');
+  assert.ok(!(await everyOutput(token)).includes(HEVY_MARK));
+  assert.equal(getWeeklyEvaluation(user.userId, principal.run!.subjectId!)!.hevyDerived, false);
+
+  const pressed = hevyUser('gate-on-demand-button');
+  const button = await claimKind(env.host, pressed, 'weekly');
+  assert.ok(toolNames(env.host, button.token).includes(AGENT_TOOL.getRoutine), 'el botón es la aprobación de on_demand');
 });
 
 test('allow() mira la puerta en cada llamada: cerrarla, romper la conexión o quitar el responsable corta a mitad de run', async () => {

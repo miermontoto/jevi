@@ -13,7 +13,7 @@ import { recordAudit } from '../../queries/audit.js';
 import { getMealEstimate, markMealEstimateRequeued, setMealEstimateModel } from '../../queries/meal-estimates.js';
 import { getWeeklyEvaluation, markWeeklyEvaluationRequeued, moveWeeklyEvaluation, setWeeklyEvaluationModel } from '../../queries/weekly.js';
 import { AGENT_KIND, AGENT_KIND_PRIORITY, AGENT_MAX_MACHINES, AGENT_MIN_FEATURES, AGENT_RUN_ERRORS, WEEKLY } from '../../constants.js';
-import { agentAccess, agentToolsFor, photosAllowed, runAllowed } from './access.js';
+import { agentAccess, agentToolsFor, photosAllowed, runAccess, runAllowed } from './access.js';
 import { agentHost, type AgentExt, type AgentRun } from './host.js';
 import { expireEstimateOfRun } from './meal-estimates.js';
 import { mealPhotos } from './photos.js';
@@ -55,7 +55,7 @@ export const agentPolicy: HostPolicy<AgentRunKind, AgentExt> = {
   // platformTools y adjuntos con la foto de consentimientos y conexión de este claim; allow() y la bajada la repiten
   segment: (run) => {
     const kind = AGENT_KIND[run.kind];
-    const access = agentAccess(run.userId);
+    const access = runAccess(run);
     const subject = photoSubject(run);
     const photos = subject !== null && photosAllowed(access) ? mealPhotos().attachments(run.userId, subject) : [];
     return {
