@@ -74,6 +74,7 @@ test('sin consentimiento, cada ruta de comida y peso responde 403 consent; las d
   }
   assert.equal((await get(token, '/api/me')).status, 200);
   assert.equal((await get(token, '/api/hevy')).status, 200);
+  assert.equal((await get(token, '/api/hevy/workouts')).status, 403, 'los entrenos de hevy también son datos de salud');
 });
 
 test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, con recuentos y sin valores', async () => {

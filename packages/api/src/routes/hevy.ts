@@ -25,6 +25,7 @@ import { disconnectHevy, hevyStatus, linkHevyAccount, recentHevyWorkouts, startH
 import { WindowLimiter } from '../rate-limit.js';
 import { receiveHevyWorkout } from '../services/hevy/sync.js';
 import { HOST_COOKIE } from './cookies.js';
+import { requireHealthConsent } from './guards.js';
 import {
   API_ERRORS,
   HEVY_CODE_PATTERN,
@@ -77,7 +78,7 @@ const hevy = new Hono<AppEnv>();
 
 hevy.get('/', (c) => c.json<HevyStatusResponse>(hevyStatus(c.get('user').id)));
 
-hevy.get('/workouts', (c) => c.json<HevyWorkoutsResponse>({ workouts: recentHevyWorkouts(c.get('user').id) }));
+hevy.get('/workouts', requireHealthConsent, (c) => c.json<HevyWorkoutsResponse>({ workouts: recentHevyWorkouts(c.get('user').id) }));
 
 hevy.get('/oauth/start', (c) => {
   if (!START_SITES.has(c.req.header(SEC_FETCH_SITE) ?? '')) return c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
