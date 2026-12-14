@@ -4,10 +4,13 @@
 // las entradas son zod 4 (zod/v4 de zod 3.25) por su toJSONSchema, que publica el inputSchema de cada tool. lo que
 // no es de jevi (nombres de alimentos, títulos de hevy, lo que escribió el titular) sale recortado y sin caracteres de
 // control; las escrituras solo crean propuestas o respuestas que el titular ve. la primera tool que le da al agente un
-// dato de hevy marca su run (hevy_derived), y la purga de la desconexión lo borra
+// dato de hevy marca su run (hevy_derived) y, en una revisión semanal, su evaluación; la purga de la desconexión los
+// borra. las de la revisión semanal leen y escriben contra lo que se le envió al agente (get_metrics_bundle)
 import { z } from 'zod/v4';
 import { defineTool, imageContent, rawContent, TOOL_ACCESS, type JsonObject, type McpTool, type McpToolCall, type ToolAccess } from '@platform/mcp-server';
 import {
+  ANCHOR_DIMENSIONS,
+  ANCHOR_SCORE,
   backendProvider,
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
@@ -18,17 +21,34 @@ import {
   MEAL_INPUT_MAX_CHARS,
   MEAL_QUESTION_MAX_CHARS,
   normalizeGtin,
+  ROUTINE_CHANGE_LIMITS,
+  TARGETS_LIMITS,
+  WEEKLY_EVAL_LIMITS,
   type FoodDetail,
   type FoodHit,
   type FoodRef,
   type Nutrients,
+  type TargetIssue,
 } from '@jevi/contracts';
+import { checkTargets, nutritionOnly } from '@jevi/metrics';
 import { RUN_STATUS } from '@platform/runner-host';
 import { addAgentReply, markRunHevyDerived, recordAgentFoodRefs } from '../queries/agent.js';
 import { getMealEstimate, saveMealProposal } from '../queries/meal-estimates.js';
 import { listRecentMealItems } from '../queries/meals.js';
 import { getUser } from '../queries/users.js';
 import { listEffectiveWeights } from '../queries/weights.js';
+import {
+  getUserGoal,
+  getWeeklyEvaluation,
+  listPriorEvaluations,
+  listWeeklyProposals,
+  markWeeklyEvaluationHevyDerived,
+  recordWeeklyAttempt,
+  saveWeeklyEvaluationResult,
+  saveWeeklySent,
+  upsertWeeklyProposal,
+} from '../queries/weekly.js';
+import { goalOf, targetsReference, weekBundle } from '../services/metrics.js';
 import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
 import { agentAccess, runAllowed } from '../services/agent/access.js';
@@ -38,6 +58,7 @@ import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-pr
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
 import { exerciseHistory, routines } from '../services/agent/training.js';
 import { oneLine, plainText } from '../services/agent/untrusted.js';
+import { lintEvaluation, type LintIssue } from '../services/agent/weekly-lint.js';
 import { WindowLimiter } from '../rate-limit.js';
 import {
   AGENT_BARCODE_LIMIT,
@@ -51,6 +72,7 @@ import {
   HEVY_HISTORY,
   MAX_ITEM_GRAMS,
   MAX_MEAL_ITEMS,
+  WEEKLY,
   type AgentToolName,
 } from '../constants.js';
 import { ToolUserError } from './errors.js';
@@ -60,6 +82,7 @@ const JSON_SCHEMA_DIALECT = '$schema';
 const REF_MAX_CHARS = 40;
 const EAN_MAX_CHARS = 20;
 const HEVY_ID_MAX_CHARS = 64;
+const FIELD_ID_MAX_CHARS = 120;
 const DECIMALS = 10;
 const HEVY_WEIGHT_SOURCE = 'hevy';
 const LIVE: ReadonlySet<string> = new Set([RUN_STATUS.running, RUN_STATUS.lost]);
@@ -105,8 +128,27 @@ const stillAllowed = (principal: AgentPrincipal): boolean => {
   return current !== null && current !== undefined && LIVE.has(current.status) && current.segment === run.segment && runAllowed(current, agentAccess(principal.userId));
 };
 
-// el agente va a recibir un dato de hevy: su run queda marcado
-const hevyDerived = (principal: AgentPrincipal): void => markRunHevyDerived(principal.userId, runOf(principal).id);
+function evaluationOf(principal: AgentPrincipal) {
+  const run = runOf(principal);
+  const evaluation = run.subjectKind === 'week' && run.subjectId !== null ? getWeeklyEvaluation(principal.userId, run.subjectId) : null;
+  if (!evaluation || evaluation.runId !== run.id) throw new ToolUserError('this run has no week to review');
+  if (evaluation.status === 'failed') throw new ToolUserError('this review is closed');
+  return evaluation;
+}
+
+// lo que recibió el agente: las propuestas y la evaluación se miden contra eso
+function sentOf(principal: AgentPrincipal) {
+  const evaluation = evaluationOf(principal);
+  if (!evaluation.sent) throw new ToolUserError(`call ${AGENT_TOOL.getMetricsBundle} first: everything is checked against the bundle you received`);
+  return { evaluation, sent: evaluation.sent };
+}
+
+// el agente va a recibir un dato de hevy: su run queda marcado, y su evaluación si es una revisión semanal
+const hevyDerived = (principal: AgentPrincipal): void => {
+  const run = runOf(principal);
+  markRunHevyDerived(principal.userId, run.id);
+  if (run.subjectKind === 'week' && run.subjectId !== null) markWeeklyEvaluationHevyDerived(principal.userId, run.subjectId);
+};
 
 // lo que el run vio: la base de propose_meal
 const seen = (principal: AgentPrincipal, refs: readonly (FoodRef | null)[]): void =>
@@ -139,9 +181,36 @@ const WARNING_HINT = {
   meal_energy_high: 'the whole meal is unusually energy-dense',
 } as const;
 
+const LINT_HINT: Readonly<Record<LintIssue['code'], string>> = {
+  empty: 'write something',
+  unknown_id: 'not a field id of the bundle you received',
+  unknown_anchor: 'not an anchor of the bundle',
+  duplicate_score: 'one score per anchor',
+  missing_score: 'score every anchor of the bundle',
+  score_delta: 'more than one point from the anchor needs a delta_reason',
+  too_many_recommendations: `at most ${WEEKLY_EVAL_LIMITS.recommendations} recommendations`,
+  missing_metric: 'each recommendation needs a measurable success metric',
+  number: 'this number is not in the bundle: quote it as the bundle has it, or leave it out',
+};
+const lintText = (issues: readonly LintIssue[], left: number): string =>
+  `evaluation rejected (${left} attempts left): ${issues.map((issue) => `${issue.path}${issue.nth ? ` number #${issue.nth}` : ''}: ${issue.code} (${LINT_HINT[issue.code]})`).join('; ')}`;
+
+const TARGET_HINT: Readonly<Record<TargetIssue, string>> = {
+  no_reference: 'the bundle has no targets to compare with',
+  kcal_floor: 'below the energy floor of the bundle targets',
+  kcal_step: 'more than 150 kcal away from the current targets',
+  kcal_rate: 'faster than the maximum rate for the goal',
+  protein_range: 'protein outside 1.6–2.2 g per kg',
+  fat_min: 'fat below its minimum',
+  carbs_negative: 'protein and fat exceed the energy',
+};
+
 const empty = z.object({}).strict();
 const refInput = z.string().min(1).max(REF_MAX_CHARS);
 const gramsInput = z.number().positive().max(MAX_ITEM_GRAMS);
+const evidenceInput = z.array(z.string().min(1).max(FIELD_ID_MAX_CHARS)).min(1).max(WEEKLY_EVAL_LIMITS.evidence);
+const reasonInput = z.string().min(1).max(WEEKLY_EVAL_LIMITS.reason);
+const macroGrams = z.number().finite().min(0).max(TARGETS_LIMITS.maxGrams);
 
 export const agentTools: McpTool<AgentPrincipal>[] = [
   agentTool({
@@ -365,6 +434,161 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       if (input.id !== undefined && !found.length) throw new ToolUserError('unknown routine id');
       if (found.length) hevyDerived(principal);
       return { routines: found };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.getMetricsBundle,
+    description:
+      "The week's metrics bundle computed by jevi (week_bundle/1): every field has an id to cite as evidence, and anchors are code-computed scores from 1 to 5. Also the user's goal and their own calorie and macro targets if they set any.",
+    input: empty,
+    access: TOOL_ACCESS.read,
+    // sin la puerta de hevy, el historial sin hevy y además nutritionOnly; se guarda lo enviado con su hash
+    handler: ({ principal }) => {
+      const evaluation = evaluationOf(principal);
+      const hevy = agentAccess(principal.userId).hevy;
+      const { timeZone } = userOf(principal);
+      const stored = getUserGoal(principal.userId);
+      const goal = goalOf(stored);
+      const built = weekBundle(principal.userId, timeZone, evaluation.weekStart, goal, localDate(Date.now(), timeZone), { hevy });
+      const bundle = hevy ? built : nutritionOnly(built);
+      const userTargets = stored?.targets && (hevy || !stored.hevyDerived) ? stored.targets : null;
+      const derived = bundle.hevy_derived || (userTargets !== null && stored?.hevyDerived === true);
+      if (derived) hevyDerived(principal);
+      saveWeeklySent(principal.userId, evaluation.id, { bundle, goal, userTargets }, derived);
+      return { bundle, goal, userTargets };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.getPriorEvaluations,
+    description: "The user's earlier weekly reviews (newest first) with what was proposed and whether the user confirmed or dismissed it.",
+    input: empty,
+    access: TOOL_ACCESS.read,
+    // sin la puerta de hevy, solo las que no vieron nada de hevy
+    handler: ({ principal }) => {
+      const evaluation = evaluationOf(principal);
+      const prior = listPriorEvaluations(principal.userId, evaluation.weekStart, WEEKLY.priorEvaluations, { hevy: agentAccess(principal.userId).hevy });
+      if (prior.some((row) => row.hevyDerived)) hevyDerived(principal);
+      return {
+        evaluations: prior.map((row) => ({
+          weekStart: row.weekStart,
+          evaluation: row.evaluation,
+          proposals: listWeeklyProposals(principal.userId, row.id).map(({ kind, status, payload }) => ({ kind, status, payload })),
+        })),
+      };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.submitEvaluation,
+    description:
+      'Submit the weekly review. jevi checks it in code against the bundle you received: evidence ids must be bundle field ids, every anchor gets one score (more than one point from it only with a delta_reason), every number must be one the bundle contains, and each recommendation needs a success metric. A rejected call costs one attempt; a later valid call replaces the earlier one.',
+    input: z
+      .object({
+        summary: z.string().min(1).max(WEEKLY_EVAL_LIMITS.summary),
+        scores: z
+          .array(
+            z
+              .object({ dimension: z.enum(ANCHOR_DIMENSIONS), score: z.number().int().min(ANCHOR_SCORE.min).max(ANCHOR_SCORE.max), delta_reason: z.string().max(WEEKLY_EVAL_LIMITS.reason).optional() })
+              .strict(),
+          )
+          .max(ANCHOR_DIMENSIONS.length * 2),
+        findings: z
+          .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), evidence: evidenceInput }).strict())
+          .max(WEEKLY_EVAL_LIMITS.findings),
+        // el tope de recomendaciones lo pone el lint (y gasta un intento)
+        recommendations: z
+          .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), success_metric: z.string().max(WEEKLY_EVAL_LIMITS.metric), evidence: evidenceInput }).strict())
+          .max(WEEKLY_EVAL_LIMITS.findings),
+      })
+      .strict(),
+    access: TOOL_ACCESS.write,
+    handler: ({ principal, input }) => {
+      const run = runOf(principal);
+      const { evaluation, sent } = sentOf(principal);
+      if (evaluation.attempts >= WEEKLY.maxAttempts) throw new ToolUserError('no attempts left: this review can no longer be submitted');
+      const linted = lintEvaluation(input, sent);
+      if ('issues' in linted) throw new ToolUserError(lintText(linted.issues, WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)));
+      const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
+      const ai = { model: run.model ?? AGENT_KIND.weekly.model, provider: backendProvider(machine?.backendInfo) };
+      if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, ai)) throw new ToolUserError('this review is closed');
+      return { status: 'accepted' };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.proposeTargets,
+    description:
+      "Propose new daily calorie, protein and fat targets (carbs are the rest). jevi checks them against the bundle: the energy floor, at most 150 kcal from the current targets, the goal's maximum rate, protein 1.6–2.2 g/kg and the fat minimum. Nothing changes until the user confirms; a new call replaces the previous proposal.",
+    input: z
+      .object({ kcal: z.number().int().min(TARGETS_LIMITS.minKcal).max(TARGETS_LIMITS.maxKcal), protein_g: macroGrams, fat_g: macroGrams, reason: reasonInput })
+      .strict(),
+    access: TOOL_ACCESS.write,
+    handler: ({ principal, input }) => {
+      const { evaluation, sent } = sentOf(principal);
+      const current = sent.userTargets?.kcal ?? (sent.bundle.fields.nextTargets ?? sent.bundle.fields.targets)?.value.kcal ?? null;
+      const reference = targetsReference(sent.bundle, current);
+      const draft = { kcal: input.kcal, proteinG: input.protein_g, fatG: input.fat_g };
+      const { issues, carbsG } = reference ? checkTargets(draft, reference) : { issues: ['no_reference' as const], carbsG: 0 };
+      if (issues.length) throw new ToolUserError(`targets rejected: ${issues.map((issue) => `${issue} (${TARGET_HINT[issue]})`).join('; ')}`);
+      const reason = oneLine(input.reason, WEEKLY_EVAL_LIMITS.reason);
+      if (!reason) throw new ToolUserError('the reason is empty');
+      const saved = upsertWeeklyProposal(principal.userId, {
+        evaluationId: evaluation.id,
+        kind: 'targets',
+        subject: '',
+        payload: { ...draft, carbsG, reason },
+        hevyDerived: getWeeklyEvaluation(principal.userId, evaluation.id)?.hevyDerived ?? true,
+      });
+      if (!saved) throw new ToolUserError('the user already decided on this proposal');
+      return { status: 'proposed', carbsG };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.proposeRoutineChange,
+    description: `Propose a change to one exercise of one of the user's Hevy routines (ids as in ${AGENT_TOOL.getRoutine}): its working weight, rep range or number of sets. Only a proposal: nothing changes in Hevy. At most ${WEEKLY.routineChanges} exercises per review; a new call for the same exercise replaces the previous one.`,
+    input: z
+      .object({
+        routine: z.string().min(1).max(HEVY_ID_MAX_CHARS),
+        exercise: z.string().min(1).max(HEVY_ID_MAX_CHARS),
+        weight_kg: z.number().positive().max(ROUTINE_CHANGE_LIMITS.maxKg).optional(),
+        rep_min: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxReps).optional(),
+        rep_max: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxReps).optional(),
+        sets: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxSets).optional(),
+        reason: reasonInput,
+      })
+      .strict()
+      .refine((change) => [change.weight_kg, change.rep_min, change.rep_max, change.sets].some((value) => value !== undefined), 'change at least one of weight_kg, rep_min, rep_max or sets')
+      .refine((change) => change.rep_min === undefined || change.rep_max === undefined || change.rep_min <= change.rep_max, 'expected rep_min <= rep_max'),
+    access: TOOL_ACCESS.write,
+    handler: ({ principal, input }) => {
+      const { evaluation } = sentOf(principal);
+      const routine = routines(principal.userId, input.routine)[0];
+      if (!routine) throw new ToolUserError('unknown routine id');
+      hevyDerived(principal);
+      const exercise = routine.exercises.find((e) => e.templateId === input.exercise);
+      if (!exercise) throw new ToolUserError('that exercise is not in this routine');
+      const subject = `${routine.id}:${exercise.templateId}`;
+      const others = listWeeklyProposals(principal.userId, evaluation.id).filter((p) => p.kind === 'routine_change' && p.subject !== subject);
+      if (others.length >= WEEKLY.routineChanges) throw new ToolUserError(`at most ${WEEKLY.routineChanges} routine changes per review`);
+      const reason = oneLine(input.reason, WEEKLY_EVAL_LIMITS.reason);
+      if (!reason) throw new ToolUserError('the reason is empty');
+      const saved = upsertWeeklyProposal(principal.userId, {
+        evaluationId: evaluation.id,
+        kind: 'routine_change',
+        subject,
+        payload: {
+          routineId: routine.id,
+          routineTitle: routine.title,
+          exerciseId: exercise.templateId,
+          exerciseTitle: exercise.title,
+          weightKg: input.weight_kg === undefined ? null : tenth(input.weight_kg),
+          repMin: input.rep_min ?? null,
+          repMax: input.rep_max ?? null,
+          sets: input.sets ?? null,
+          reason,
+        },
+        hevyDerived: true,
+      });
+      if (!saved) throw new ToolUserError('the user already decided on this proposal');
+      return { status: 'proposed' };
     },
   }),
 ];

@@ -14,10 +14,28 @@ import type { Hono } from 'hono';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import * as schema from '../db/schema.js';
-import { agentFoodRef, agentReply, auditLog, dayLog, deletionLedger, meal, mealEstimate, mealItem, mealPhoto, offSeen, rhRun, userFood, weightEntry } from '../db/schema.js';
+import {
+  agentFoodRef,
+  agentReply,
+  auditLog,
+  dayLog,
+  deletionLedger,
+  meal,
+  mealEstimate,
+  mealItem,
+  mealPhoto,
+  offSeen,
+  rhRun,
+  userFood,
+  userGoal,
+  weeklyEvaluation,
+  weeklyProposal,
+  weightEntry,
+} from '../db/schema.js';
 import { config } from '../config.js';
 import { addAgentReply, recordAgentFoodRefs } from '../queries/agent.js';
 import { createMealEstimate } from '../queries/meal-estimates.js';
+import { createWeeklyEvaluation, saveUserTargets, upsertWeeklyProposal } from '../queries/weekly.js';
 import { getOffProduct } from '../queries/off.js';
 import { mealPhotos, prepareMealPhoto } from '../services/agent/photos.js';
 import { runnerHost } from '../services/agent/runner.js';
@@ -28,6 +46,7 @@ import { SESSION_COOKIE } from '../constants.js';
 import foods from './foods.js';
 import mealEstimates from './meal-estimates.js';
 import meals from './meals.js';
+import weekly from './weekly.js';
 import weights from './weights.js';
 import type { AppEnv } from '../app-env.js';
 
@@ -44,6 +63,7 @@ const HEALTH_ROUTERS: readonly [string, Hono<AppEnv>][] = [
   ['/api', meals],
   ['/api/weights', weights],
   ['/api/meal-estimates', mealEstimates],
+  ['/api/weekly', weekly],
 ];
 
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
@@ -65,6 +85,9 @@ const OWNED_TABLES = {
   agentRuns: rhRun,
   agentFoodRefs: agentFoodRef,
   agentReplies: agentReply,
+  goals: userGoal,
+  weeklyEvaluations: weeklyEvaluation,
+  weeklyProposals: weeklyProposal,
 } as const;
 const PHOTO_SHA = prepareMealPhoto(PHOTO.bytes).sha256;
 const blobs = () => createBlobStore({ root: config.mediaDir });
@@ -81,7 +104,8 @@ const gatedRoutes = HEALTH_ROUTERS.flatMap(([base, router]) =>
 );
 
 // todo lo que se puede registrar: comida con línea, estado del día, alimento propio, escaneo (off_seen), pesos
-// manual y de hevy el mismo día y lo que deja un agente (estimación con su foto, su run, alimento visto, respuesta)
+// manual y de hevy el mismo día, lo que deja un agente (estimación con su foto, su run, alimento visto, respuesta), el
+// objetivo con objetivos propios y una revisión semanal con su propuesta
 async function logEverything(userId: number, token: string) {
   assert.equal((await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'lunch', items: [{ ref: FIXTURE_FOODS.chicken, grams: 150, basis: 'grams' }] })).status, 201);
   assert.equal((await send(token, 'PUT', `/api/days/${DAY}/completeness`, { completeness: 'complete' })).status, 200);
@@ -94,6 +118,10 @@ async function logEverything(userId: number, token: string) {
   runnerHost.runs.create({ userId, kind: 'meal', ext: { subjectKind: 'meal_estimate', subjectId: estimate.id } });
   recordAgentFoodRefs(userId, AGENT_RUN_ID, [FIXTURE_FOODS.chicken]);
   addAgentReply(userId, AGENT_RUN_ID, 'listo');
+  assert.equal((await send(token, 'PUT', '/api/metrics/goal', { kind: 'cut', ratePctPerWeek: 0.5 })).status, 204);
+  saveUserTargets(userId, { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, source: 'manual', setAt: Date.now() }, false);
+  const review = createWeeklyEvaluation(userId, '2026-11-30', 'button')!;
+  upsertWeeklyProposal(userId, { evaluationId: review.id, kind: 'targets', subject: '', payload: { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, reason: 'r' }, hevyDerived: false });
 }
 
 const withdraw = (token: string) => send(token, 'POST', '/api/consents/withdraw', { kind: 'health_data' });
@@ -118,10 +146,40 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
   await logEverything(owner.userId, owner.token);
   await logEverything(other.userId, other.token);
   const before = rowsOf(other.userId);
-  assert.deepEqual(rowsOf(owner.userId), { mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 2, mealEstimates: 1, mealPhotos: 1, agentRuns: 1, agentFoodRefs: 1, agentReplies: 1 });
+  assert.deepEqual(rowsOf(owner.userId), {
+    mealItems: 1,
+    meals: 1,
+    dayLogs: 1,
+    userFoods: 1,
+    offSeen: 1,
+    weights: 2,
+    mealEstimates: 1,
+    mealPhotos: 1,
+    agentRuns: 1,
+    agentFoodRefs: 1,
+    agentReplies: 1,
+    goals: 1,
+    weeklyEvaluations: 1,
+    weeklyProposals: 1,
+  });
 
   assert.equal((await withdraw(owner.token)).status, 204);
-  assert.deepEqual(rowsOf(owner.userId), { mealItems: 0, meals: 0, dayLogs: 0, userFoods: 0, offSeen: 0, weights: 0, mealEstimates: 0, mealPhotos: 0, agentRuns: 0, agentFoodRefs: 0, agentReplies: 0 });
+  assert.deepEqual(rowsOf(owner.userId), {
+    mealItems: 0,
+    meals: 0,
+    dayLogs: 0,
+    userFoods: 0,
+    offSeen: 0,
+    weights: 0,
+    mealEstimates: 0,
+    mealPhotos: 0,
+    agentRuns: 0,
+    agentFoodRefs: 0,
+    agentReplies: 0,
+    goals: 0,
+    weeklyEvaluations: 0,
+    weeklyProposals: 0,
+  });
   assert.deepEqual(rowsOf(other.userId), before, 'lo de otro titular no se toca');
   assert.ok(getOffProduct(EAN), 'la caché compartida de off se queda');
   assert.ok(await blobs().has(PHOTO_SHA), 'el blob de la misma foto sigue: otro titular lo cita');
@@ -131,7 +189,26 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
   const audit = getDb().select().from(auditLog).where(and(eq(auditLog.userId, owner.userId), eq(auditLog.action, 'health.purge'))).all();
   assert.deepEqual(
     audit.map((row) => row.counts),
-    [{ hevy: 1, mealPhotos: 1, mealEstimates: 1, agentRuns: 1, agentFoodRefs: 1, agentReplies: 1, mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 1, bodyProfile: 0 }],
+    [
+      {
+        hevy: 1,
+        mealPhotos: 1,
+        mealEstimates: 1,
+        agentRuns: 1,
+        agentFoodRefs: 1,
+        agentReplies: 1,
+        weeklyProposals: 1,
+        weeklyEvaluations: 1,
+        goals: 1,
+        mealItems: 1,
+        meals: 1,
+        dayLogs: 1,
+        userFoods: 1,
+        offSeen: 1,
+        weights: 1,
+        bodyProfile: 0,
+      },
+    ],
   );
   const ledger = getDb().select({ scope: deletionLedger.scope }).from(deletionLedger).where(eq(deletionLedger.subject, `user:${owner.userId}`)).all();
   assert.deepEqual(ledger.map((row) => row.scope).sort(), ['health', 'hevy']);

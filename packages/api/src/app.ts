@@ -17,6 +17,7 @@ import meals from './routes/meals.js';
 import runner from './routes/runner.js';
 import weights from './routes/weights.js';
 import metrics from './routes/metrics.js';
+import weekly from './routes/weekly.js';
 import { setSessionCookie } from './routes/cookies.js';
 import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
 import { installAgentHost } from './services/agent/host.js';
@@ -83,6 +84,7 @@ app.route('/api/metrics', metrics);
 app.route('/api/weights', weights);
 app.route('/api/agent', agent);
 app.route('/api/meal-estimates', mealEstimates);
+app.route('/api/weekly', weekly);
 app.route('/api', meals);
 app.route('/api', account);
 

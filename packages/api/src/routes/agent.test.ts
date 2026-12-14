@@ -247,7 +247,7 @@ test('onResult no usa `host`: tras un reinicio (host undefined) decide igual des
   addAgentReply(user.userId, ping.id, 'listo');
   assert.deepEqual(await decide({ ...ping, segment: 2 }), { action: RESULT_ACTION.accept });
   const weekly = host.runs.create({ userId: user.userId, kind: 'weekly', ext: { subjectKind: 'week', subjectId: null, hevyDerived: false } });
-  assert.deepEqual(await decide({ ...weekly, segment: 1 }), { action: RESULT_ACTION.accept });
+  assert.deepEqual(await decide({ ...weekly, segment: 1 }), { action: RESULT_ACTION.fail, error: AGENT_RUN_ERRORS.subjectGone }, 'weekly sin evaluación');
   [ping, weekly].forEach((r) => host.runs.cancel(user.userId, r.id));
 });
 
