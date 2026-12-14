@@ -1,7 +1,7 @@
 // configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
 // (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
 // process.env suelto.
-import { HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+import { FOODS_DB_DEFAULT_PATH, HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
 
 // bytes de una clave aes-256-gcm de la secret box
 const SECRET_BOX_KEY_BYTES = 32;
@@ -44,6 +44,10 @@ function secretBoxKeys(raw: string): Record<string, Buffer> {
 }
 
 export const config = {
+  /** ruta de foods.sqlite (FOODS_DB_PATH, relativa al cwd); si no existe, la búsqueda sigue con los propios y off */
+  get foodsDbPath(): string {
+    return text('FOODS_DB_PATH') ?? FOODS_DB_DEFAULT_PATH;
+  },
   /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar */
   get publicOrigin(): string | null {
     return baseUrl('PUBLIC_BASE_URL') ?? null;

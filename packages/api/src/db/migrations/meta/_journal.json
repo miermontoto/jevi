@@ -15,6 +15,13 @@
       "when": 1796848447861,
       "tag": "0001_hevy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797262116559,
+      "tag": "0002_nutrition",
+      "breakpoints": true
     }
   ]
 }

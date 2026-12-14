@@ -2,8 +2,23 @@
 // (owner-scope.test.ts). timestamps en ms (timestamp_ms), como la tabla de sesiones de la plataforma.
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import { BMR_SEXES, CONSENT_KINDS, DELETION_SCOPES, HEVY_CONNECTION_STATUSES, LOCALES, UNITS, WEIGHT_SOURCES } from '@jevi/contracts';
-import { AUDIT_ACTIONS } from '../constants.js';
+import {
+  BMR_SEXES,
+  CONFIRMED_MEAL,
+  CONSENT_KINDS,
+  DAY_COMPLETENESS,
+  DELETION_SCOPES,
+  HEVY_CONNECTION_STATUSES,
+  ITEM_SOURCES,
+  LOCALES,
+  MEAL_ITEM_BASES,
+  MEAL_SLOTS,
+  MEAL_STATUSES,
+  UNITS,
+  WEIGHT_SOURCES,
+  type Nutrients,
+} from '@jevi/contracts';
+import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES } from '../constants.js';
 
 // procedencia: toda fila sacada de hevy lleva hevy_derived = 1. la desconexión y purge-hevy borran las marcadas, y
 // el test de purga recorre toda tabla con esa columna
@@ -199,6 +214,117 @@ export const weightEntry = sqliteTable(
   (t) => [uniqueIndex('uq_weight_entry').on(t.userId, t.localDate, t.source)],
 );
 
+// ---------- comida ----------
+// kcal y macros obligatorios, el resto null si la fuente no lo da: por 100 g en user_food, de la línea en meal_item
+const nutrientColumns = () => ({
+  kcal: real('kcal').notNull(),
+  protein: real('protein').notNull(),
+  carbs: real('carbs').notNull(),
+  fat: real('fat').notNull(),
+  fiber: real('fiber'),
+  sugars: real('sugars'),
+  satFat: real('sat_fat'),
+  salt: real('salt'),
+  alcohol: real('alcohol'),
+});
+
+// alimentos propios del titular (por 100 g), con su código de barras si lo tiene: un escaneo los encuentra antes que off
+export const userFood = sqliteTable(
+  'user_food',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    ean: text('ean'),
+    servingG: real('serving_g'),
+    ...nutrientColumns(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_user_food_user').on(t.userId), uniqueIndex('uq_user_food_ean').on(t.userId, t.ean).where(sql`ean is not null`)],
+);
+
+// un acto de registro (una o varias líneas) en un día local y un momento del día. eaten_at solo si se registró el
+// mismo día; el estado sirve al ciclo de los agentes (j5): el registro manual nace confirmado
+export const meal = sqliteTable(
+  'meal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    localDate: text('local_date').notNull(),
+    slot: text('slot', { enum: MEAL_SLOTS }).notNull(),
+    eatenAt: integer('eaten_at', { mode: 'timestamp_ms' }),
+    status: text('status', { enum: MEAL_STATUSES }).notNull().default(CONFIRMED_MEAL),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_meal_user_date').on(t.userId, t.localDate)],
+);
+
+// línea de una comida con la foto de sus nutrientes al registrarla: editar o borrar el alimento no la cambia
+export const mealItem = sqliteTable(
+  'meal_item',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    mealId: integer('meal_id')
+      .notNull()
+      .references(() => meal.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    foodRef: text('food_ref'),
+    source: text('source', { enum: ITEM_SOURCES }).notNull(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    grams: real('grams'),
+    basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
+    ...nutrientColumns(),
+  },
+  (t) => [index('idx_meal_item_meal').on(t.mealId), index('idx_meal_item_user_ref').on(t.userId, t.foodRef)],
+);
+
+// completitud declarada de un día (sin fila: parcial con algo registrado, sin registrar si no)
+export const dayLog = sqliteTable(
+  'day_log',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    localDate: text('local_date').notNull(),
+    completeness: text('completeness', { enum: DAY_COMPLETENESS }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.localDate] })],
+);
+
+// ---------- open food facts ----------
+// caché privada de productos (odbl: no se exporta ni se enseña cuándo se escaneó). guarda la forma normalizada, no
+// el json de off; not_found es la caché negativa
+export interface OffProductData {
+  name: string | null;
+  names: Partial<Record<string, string>>;
+  brand: string | null;
+  servingG: number | null;
+  per100: Nutrients | null;
+}
+
+export const offProduct = sqliteTable('off_product', {
+  ean: text('ean').primaryKey(),
+  status: text('status', { enum: OFF_PRODUCT_STATUSES }).notNull(),
+  data: text('data', { mode: 'json' }).$type<OffProductData>(),
+  fetchedAt: integer('fetched_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+// búsquedas que no cupieron en el cupo de off o fallaron: el trabajo de fondo las reintenta con espera creciente
+export const offPending = sqliteTable(
+  'off_pending',
+  {
+    ean: text('ean').primaryKey(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: integer('next_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_off_pending_next').on(t.nextAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;
+export type UserFoodRow = typeof userFood.$inferSelect;
+export type MealItemRow = typeof mealItem.$inferSelect;
+export type OffProductRow = typeof offProduct.$inferSelect;

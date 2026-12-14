@@ -88,10 +88,11 @@ const checked = sources(SRC).flatMap((file) => {
 });
 
 test('el schema tiene tablas de usuario (las de hevy incluidas) y hay queries que revisar', () => {
-  ['consents', 'authSession', 'hevyConnection', 'hevyWorkout', 'hevyRoutine', 'hevyTemplate', 'hevyStaleWeek', 'weightEntry'].forEach((table) =>
-    assert.ok(ownerKeys.has(table), `no se detecta ${table} como tabla con user_id`),
+  ['consents', 'authSession', 'hevyConnection', 'hevyWorkout', 'hevyRoutine', 'hevyTemplate', 'hevyStaleWeek', 'weightEntry', 'userFood', 'meal', 'mealItem', 'dayLog'].forEach(
+    (table) => assert.ok(ownerKeys.has(table), `no se detecta ${table} como tabla con user_id`),
   );
   assert.ok(!ownerKeys.has('deletionLedger'), 'deletion_ledger no es de un titular (sobrevive a su borrado)');
+  ['offProduct', 'offPending'].forEach((table) => assert.ok(!ownerKeys.has(table), `${table} es de todos: nunca dice quién escaneó`));
   assert.ok(checked.length > 0, 'no se detecta ninguna query sobre tablas de usuario');
 });
 

@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as schema from './schema.js';
 import { DB_DEFAULT_PATH } from '../constants.js';
+import { closeFoodsDb } from './foods.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 let handle: SqliteDbHandle<typeof schema> | null = null;
@@ -22,4 +23,5 @@ export function getDb() {
 export function closeDb(): void {
   handle?.close();
   handle = null;
+  closeFoodsDb();
 }

@@ -1,4 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
+import { NUTRITION_ERRORS } from '@jevi/contracts';
+
 export const VERSION = '26w50d';
 export const APP_NAME = 'jevi';
 
@@ -11,6 +13,8 @@ export const SESSION_SWEEP_INTERVAL_MS = 24 * 60 * 60_000;
 export const OIDC_STATE_TTL_S = 600;
 
 export const DB_DEFAULT_PATH = './data/jevi.db';
+// base de alimentos de referencia (pnpm foods:build): solo lectura; en la imagen va fuera del volumen de datos
+export const FOODS_DB_DEFAULT_PATH = './data/foods.sqlite';
 export const OIDC_ISSUER_DEFAULT = 'https://id.mier.info';
 export const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
 export const LOGIN_PATH = '/login';
@@ -84,6 +88,35 @@ export const HEVY_WEBHOOK_MAX_BYTES = 16 * 1024;
 export const HEVY_WEBHOOK_PATH = '/api/hevy/webhook';
 export const HEVY_WEBHOOK_DEDUPE_MS = 60 * 60_000;
 
+// open food facts: solo GET /api/v2/product/{gtin}.json en un fallo de caché, con un user-agent que identifica la app
+// sin datos personales. off admite 15 lecturas de producto por minuto y ip; jevi se queda en 12 entre todos, y cada
+// titular en 6 búsquedas por minuto que salgan a off (un escaneo no agota el cupo de los demás). sin hueco o con off
+// caído, la búsqueda queda pendiente y el trabajo de fondo la reintenta
+export const OFF_PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product/';
+export const OFF_FIELDS = 'code,product_name,product_name_es,product_name_en,generic_name,brands,serving_quantity,nutriments';
+export const OFF_BUDGET = { requests: 12, windowMs: 60_000 } as const;
+export const OFF_USER_LIMIT = { max: 6, windowMs: 60_000 } as const;
+export const OFF_REQUEST_TIMEOUT_MS = 8_000;
+export const OFF_FOUND_TTL_MS = 30 * 24 * 60 * 60_000;
+export const OFF_NOT_FOUND_TTL_MS = 7 * 24 * 60 * 60_000;
+export const OFF_PRODUCT_STATUSES = ['found', 'not_found'] as const;
+export type OffProductStatus = (typeof OFF_PRODUCT_STATUSES)[number];
+export const OFF_PENDING = { tickMs: 15_000, batch: 6, retryBaseMs: 60_000, maxAttempts: 6 } as const;
+// lo que la web espera antes de volver a preguntar por un pendiente
+export const OFF_PENDING_RETRY_MS = 5_000;
+// la home del user-agent si no hay PUBLIC_BASE_URL
+export const APP_HOMEPAGE = 'https://jevi.mier.info';
+
+// búsqueda de alimentos
+export const FOOD_SEARCH_LIMIT = { default: 25, max: 50 } as const;
+export const FOOD_QUERY_MAX_LENGTH = 100;
+export const FOOD_NAME_MAX_LENGTH = 120;
+export const MAX_MEAL_ITEMS = 30;
+export const MAX_ITEM_GRAMS = 5_000;
+// pesos que devuelve /api/weights sin rango explícito
+export const WEIGHTS_DEFAULT_DAYS = 90;
+export const WEIGHTS_MAX_DAYS = 3_660;
+
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
 export const DELETION_SUBJECT_USER_PREFIX = 'user:';
 export const DELETION_SUBJECT_ALL = 'all';
@@ -114,6 +147,18 @@ export const API_ERRORS = {
   invalid: 'invalid_request',
   notFound: 'not_found',
   badSignature: 'bad_signature',
+  ...NUTRITION_ERRORS,
 } as const;
 
-export const HTTP_STATUS = { ok: 200, noContent: 204, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404 } as const;
+export const HTTP_STATUS = {
+  ok: 200,
+  created: 201,
+  noContent: 204,
+  badRequest: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  notFound: 404,
+  conflict: 409,
+  unprocessable: 422,
+  tooManyRequests: 429,
+} as const;
