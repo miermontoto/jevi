@@ -5,7 +5,8 @@ import { after, test } from 'node:test';
 import { makeWorkout } from '../../testing/fake-hevy.js';
 import { hevyTestEnv } from '../../testing/hevy-env.js';
 import { HEVY_BUDGET } from '../../constants.js';
-import { createHevyApi, createRequestBudget, HevyBusyError, HevyConfigError, HevyHttpError, HevyInvalidGrantError, requestHevyTokens, type Clock } from './client.js';
+import { BudgetBusyError, createRequestBudget, type Clock } from '../../request-budget.js';
+import { createHevyApi, HevyConfigError, HevyHttpError, HevyInvalidGrantError, requestHevyTokens } from './client.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-client-');
 after(cleanup);
@@ -58,7 +59,7 @@ test('una pausa de ventana frena lo nuevo, y una llamada con espera máxima fall
   const { clock, waits } = manualClock();
   const budget = createRequestBudget(HEVY_BUDGET, clock);
   budget.pause(WINDOW);
-  await assert.rejects(budget.take(10_000), HevyBusyError);
+  await assert.rejects(budget.take(10_000), BudgetBusyError);
   await budget.take();
   assert.deepEqual(waits, [WINDOW]);
 });

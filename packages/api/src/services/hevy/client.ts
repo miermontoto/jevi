@@ -2,6 +2,7 @@
 // endpoint de tokens oauth y el adaptador que lleva los sobres dispares de cada endpoint ({workouts}, {events},
 // {data}, el entreno pelado…) a una forma común. la forma de cada objeto se valida donde se usa (sync)
 import { config } from '../../config.js';
+import { createRequestBudget, type RequestBudget } from '../../request-budget.js';
 import { HEVY_API_URL, HEVY_BUDGET, HEVY_MAX_PAGE_COUNT, HEVY_PAGE_SIZE, HEVY_REQUEST_TIMEOUT_MS, HEVY_TEMPLATE_PAGE_SIZE, HEVY_TOKEN_URL } from '../../constants.js';
 import type { components, paths } from './openapi.js';
 
@@ -50,47 +51,9 @@ export class HevyHttpError extends Error {
 export class HevyInvalidGrantError extends Error {}
 // una respuesta con una forma que jevi no conoce: no se aplica nada (fail closed)
 export class HevyShapeError extends Error {}
-// el presupuesto no deja hueco dentro de la espera admitida
-export class HevyBusyError extends Error {}
 // el endpoint de tokens rechazó algo que no es el grant (cliente o secreto, petición): es de la configuración de
 // jevi, no de la conexión del titular, así que no rompe ninguna; se relanza y queda en el log
 export class HevyConfigError extends Error {}
-
-export interface Clock {
-  now(): number;
-  sleep(ms: number): Promise<void>;
-}
-
-const realClock: Clock = { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
-
-export interface RequestBudget {
-  /** reserva un hueco y espera a su turno; con maxWaitMs lanza HevyBusyError en vez de esperar más */
-  take(maxWaitMs?: number): Promise<void>;
-  /** ninguna petición nueva hasta dentro de ms */
-  pause(ms: number): void;
-}
-
-// a lo sumo `requests` peticiones en cualquier ventana de `windowMs`: un anillo con la hora de las últimas
-// reservas (la k-ésima no sale antes de que la k-requests cumpla una ventana). un bucket con recarga continua
-// dejaría pasar su capacidad más lo recargado dentro de la ventana fija de hevy
-export function createRequestBudget({ requests, windowMs }: { requests: number; windowMs: number }, clock: Clock = realClock): RequestBudget {
-  const slots = new Float64Array(requests).fill(Number.NEGATIVE_INFINITY);
-  let next = 0;
-  let pausedUntil = 0;
-  return {
-    take(maxWaitMs = Number.POSITIVE_INFINITY) {
-      const now = clock.now();
-      const at = Math.max(now, slots[next]! + windowMs, pausedUntil);
-      if (at - now > maxWaitMs) return Promise.reject(new HevyBusyError(`presupuesto de hevy agotado durante ${at - now} ms`));
-      slots[next] = at;
-      next = (next + 1) % requests;
-      return at > now ? clock.sleep(at - now) : Promise.resolve();
-    },
-    pause(ms) {
-      pausedUntil = Math.max(pausedUntil, clock.now() + ms);
-    },
-  };
-}
 
 export const hevyBudget = createRequestBudget(HEVY_BUDGET);
 
