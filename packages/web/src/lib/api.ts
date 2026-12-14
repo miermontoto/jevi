@@ -1,5 +1,6 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { ApiError, createHttp } from '@platform/ui/http';
+import { CONSENT_ERROR } from '@jevi/contracts';
 import type {
   BarcodeResponse,
   ConsentRequest,
@@ -64,3 +65,10 @@ export function apiErrorCode(err: unknown): string | null {
     return null;
   }
 }
+
+// sin el consentimiento de salud, comida y peso responden 403 { error: 'consent' }: null, y la pantalla lo pide
+export const ifConsented = <T>(request: Promise<T>): Promise<T | null> =>
+  request.catch((err: unknown) => {
+    if (apiErrorCode(err) === CONSENT_ERROR) return null;
+    throw err;
+  });

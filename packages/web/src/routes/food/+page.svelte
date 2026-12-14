@@ -1,6 +1,6 @@
 <script lang="ts">
   // /food: el día con navegación por fechas, totales y estado (el titular lo declara completo o parcial), comidas por
-  // franja con sus líneas (cambiar gramos, quitar) y el alta de alimentos
+  // franja con sus líneas (cambiar gramos, quitar) y el alta de alimentos; sin consentimiento de salud, el que lo pide
   import { goto, invalidate } from '$app/navigation';
   import { addDays, MEAL_SLOTS, type DayCompleteness, type MealItemView } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
@@ -10,6 +10,7 @@
   import { grams as gramsLabel, kcal, parseAmount, SLOT_LABELS, SOURCE_LABELS, today } from '$lib/nutrition';
   import AddFood from '$lib/components/food/AddFood.svelte';
   import DayTotals from '$lib/components/food/DayTotals.svelte';
+  import HealthConsent from '$lib/components/HealthConsent.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -23,10 +24,10 @@
   let failed = $state(false);
 
   const day = $derived(data.day);
-  const isToday = $derived(day.date === today());
+  const isToday = $derived(day?.date === today());
   const slots = $derived(
     MEAL_SLOTS.map((slot) => {
-      const items = day.meals.filter((meal) => meal.slot === slot).flatMap((meal) => meal.items);
+      const items = (day?.meals ?? []).filter((meal) => meal.slot === slot).flatMap((meal) => meal.items);
       return { slot, items, kcal: items.reduce((sum, item) => sum + item.nutrients.kcal, 0) };
     }).filter((group) => group.items.length),
   );
@@ -47,7 +48,7 @@
     }
   }
 
-  const setCompleteness = (completeness: DayCompleteness) => run('estado del día', () => api.setCompleteness(day.date, completeness));
+  const setCompleteness = (date: string, completeness: DayCompleteness) => run('estado del día', () => api.setCompleteness(date, completeness));
 
   function saveGrams(item: MealItemView, event: SubmitEvent) {
     event.preventDefault();
@@ -69,74 +70,79 @@
 
 <h1>{m.tab_food()}</h1>
 
-<nav class="daynav">
-  <button type="button" class="button secondary" aria-label={m.day_prev()} onclick={() => show(addDays(day.date, -1))}>‹</button>
-  <strong>{dayFormat.format(Date.parse(`${day.date}T00:00:00Z`))}</strong>
-  <button type="button" class="button secondary" aria-label={m.day_next()} onclick={() => show(addDays(day.date, 1))}>›</button>
-  {#if !isToday}<button type="button" class="button secondary" onclick={() => show(today())}>{m.day_today()}</button>{/if}
-</nav>
+{#if day}
+  <nav class="daynav">
+    <button type="button" class="button secondary" aria-label={m.day_prev()} onclick={() => show(addDays(day.date, -1))}>‹</button>
+    <strong>{dayFormat.format(Date.parse(`${day.date}T00:00:00Z`))}</strong>
+    <button type="button" class="button secondary" aria-label={m.day_next()} onclick={() => show(addDays(day.date, 1))}>›</button>
+    {#if !isToday}<button type="button" class="button secondary" onclick={() => show(today())}>{m.day_today()}</button>{/if}
+  </nav>
 
-<section class="card">
-  <DayTotals {day} />
-  {#if !data.readonly && day.status !== 'unlogged'}
-    {#if day.status === 'complete'}
-      <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness('partial')}>{m.day_mark_partial()}</button>
-    {:else}
-      <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness('complete')}>{m.day_mark_complete()}</button>
-      <p class="muted small">{m.day_status_hint()}</p>
-    {/if}
-  {/if}
-</section>
-
-{#if data.readonly}
-  <p class="muted">{m.settings_readonly()}</p>
-{:else if adding}
-  <AddFood date={day.date} onDone={added} onCancel={() => (adding = false)} />
-{:else}
-  <button type="button" class="button" onclick={() => (adding = true)}>{m.food_add()}</button>
-{/if}
-
-{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-
-{#each slots as group (group.slot)}
   <section class="card">
-    <h2>{SLOT_LABELS[group.slot]()} · {kcal(group.kcal)}</h2>
-    <ul class="items">
-      {#each group.items as item (item.id)}
-        <li>
-          <div class="line">
-            <span>
-              {item.name}{#if item.brand}<span class="muted"> · {item.brand}</span>{/if}
-              <span class="badge neutral">{SOURCE_LABELS[item.source]()}</span>
-            </span>
-            <span class="amount">
-              {#if item.grams !== null}<span class="muted">{gramsLabel(item.grams)}</span>{/if}
-              {kcal(item.nutrients.kcal)}
-            </span>
-          </div>
-          {#if !data.readonly}
-            {#if editing?.id === item.id}
-              <form class="edit" onsubmit={(event) => saveGrams(item, event)}>
-                <input type="text" inputmode="decimal" aria-label={m.food_amount()} bind:value={editing.amount} />
-                <button class="button" type="submit" disabled={busy}>{m.action_save()}</button>
-                <button type="button" class="button secondary" onclick={() => (editing = null)}>{m.action_cancel()}</button>
-              </form>
-            {:else}
-              <div class="actions">
-                {#if item.grams !== null}
-                  <button type="button" class="link" onclick={() => (editing = { id: item.id, amount: String(item.grams) })}>{m.item_edit_amount()}</button>
-                {/if}
-                <button type="button" class="link" disabled={busy} onclick={() => run('borrado', () => api.removeItem(item.id))}>{m.action_remove()}</button>
-              </div>
-            {/if}
-          {/if}
-        </li>
-      {/each}
-    </ul>
+    <DayTotals {day} />
+    {#if !data.readonly && day.status !== 'unlogged'}
+      {#if day.status === 'complete'}
+        <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness(day.date, 'partial')}>{m.day_mark_partial()}</button>
+      {:else}
+        <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness(day.date, 'complete')}>{m.day_mark_complete()}</button>
+        <p class="muted small">{m.day_status_hint()}</p>
+      {/if}
+    {/if}
   </section>
+
+  {#if data.readonly}
+    <p class="muted">{m.settings_readonly()}</p>
+  {:else if adding}
+    <AddFood date={day.date} onDone={added} onCancel={() => (adding = false)} />
+  {:else}
+    <button type="button" class="button" onclick={() => (adding = true)}>{m.food_add()}</button>
+  {/if}
+
+  {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+
+  {#each slots as group (group.slot)}
+    <section class="card">
+      <h2>{SLOT_LABELS[group.slot]()} · {kcal(group.kcal)}</h2>
+      <ul class="items">
+        {#each group.items as item (item.id)}
+          <li>
+            <div class="line">
+              <span>
+                {item.name}{#if item.brand}<span class="muted"> · {item.brand}</span>{/if}
+                <span class="badge neutral">{SOURCE_LABELS[item.source]()}</span>
+              </span>
+              <span class="amount">
+                {#if item.grams !== null}<span class="muted">{gramsLabel(item.grams)}</span>{/if}
+                {kcal(item.nutrients.kcal)}
+              </span>
+            </div>
+            {#if !data.readonly}
+              {#if editing?.id === item.id}
+                <form class="edit" onsubmit={(event) => saveGrams(item, event)}>
+                  <input type="text" inputmode="decimal" aria-label={m.food_amount()} bind:value={editing.amount} />
+                  <button class="button" type="submit" disabled={busy}>{m.action_save()}</button>
+                  <button type="button" class="button secondary" onclick={() => (editing = null)}>{m.action_cancel()}</button>
+                </form>
+              {:else}
+                <div class="actions">
+                  {#if item.grams !== null}
+                    <button type="button" class="link" onclick={() => (editing = { id: item.id, amount: String(item.grams) })}>{m.item_edit_amount()}</button>
+                  {/if}
+                  <button type="button" class="link" disabled={busy} onclick={() => run('borrado', () => api.removeItem(item.id))}>{m.action_remove()}</button>
+                </div>
+              {/if}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {:else}
+    <p class="muted">{m.day_empty()}</p>
+  {/each}
 {:else}
-  <p class="muted">{m.day_empty()}</p>
-{/each}
+  <p>{m.health_consent_needed()}</p>
+  <HealthConsent readonly={data.readonly} />
+{/if}
 
 <style>
   .daynav {

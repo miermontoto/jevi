@@ -1,20 +1,21 @@
 <script lang="ts">
   // /settings/hevy: conexión oauth, estado de la sync y desconexión con purga; y el consentimiento de datos de salud
-  // (requisito para conectar y sincronizar), que se da y se retira aquí. el callback vuelve aquí con ?connected o ?error=<motivo>
+  // (requisito para conectar, sincronizar y registrar comida y peso), que se da y se retira aquí. el callback vuelve
+  // aquí con ?connected o ?error=<motivo>
   import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
-  import { CONSENT_VERSION, HEALTH_DATA_CONSENT, HEVY_CONNECTED_PARAM, HEVY_ERROR_PARAM, HEVY_RELINK_PARAM, type HevyConnectError } from '@jevi/contracts';
+  import { HEVY_CONNECTED_PARAM, HEVY_ERROR_PARAM, HEVY_RELINK_PARAM, type HevyConnectError } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, API_BASE } from '$lib/api';
   import { getLocale } from '$lib/i18n';
   import { HEVY_START_PATH } from '$lib/paths';
+  import HealthConsent from '$lib/components/HealthConsent.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
   let busy = $state(false);
   let failed = $state(false);
 
-  const PARAGRAPH_BREAK = '\n\n';
   const RELINK_ON = '1';
   const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
 
@@ -38,9 +39,6 @@
   const relinkUrl = `${startUrl}?${HEVY_RELINK_PARAM}=${RELINK_ON}`;
   const dateTime = new Intl.DateTimeFormat(getLocale(), DATE_FORMAT);
 
-  // lo que se consiente es exactamente lo que se muestra; su sha256 queda en el registro de consentimientos
-  const consentParagraphs = [m.legal_privacy_health_p1(), m.legal_privacy_health_p2(), m.hevy_consent_statement()];
-
   async function run(task: () => Promise<void>, what: string) {
     busy = true;
     failed = false;
@@ -53,17 +51,6 @@
     } finally {
       busy = false;
     }
-  }
-
-  const consent = () =>
-    run(async () => {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(consentParagraphs.join(PARAGRAPH_BREAK)));
-      const textSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-      await api.grantConsent({ kind: HEALTH_DATA_CONSENT, version: CONSENT_VERSION, textSha256 });
-    }, 'consentimiento');
-
-  function withdraw() {
-    if (confirm(m.hevy_consent_withdraw_confirm())) void run(() => api.withdrawConsent({ kind: HEALTH_DATA_CONSENT }), 'retirada del consentimiento');
   }
 
   function disconnect() {
@@ -106,21 +93,12 @@
   {:else}
     <p class="muted">{m.hevy_error_consent()}</p>
   {/if}
-</section>
-
-<!-- el consentimiento de salud (art. 9) se da y se retira aquí: retirarlo desconecta hevy y purga lo derivado -->
-<section class="card">
-  <h2>{m.hevy_consent_title()}</h2>
-  {#if status?.healthConsent}
-    <p>{m.hevy_consent_given()}</p>
-    <button type="button" class="button secondary" onclick={withdraw} disabled={busy || data.readonly}>{m.hevy_consent_withdraw()}</button>
-  {:else}
-    {#each consentParagraphs as paragraph, i (i)}<p>{paragraph}</p>{/each}
-    <button type="button" class="button" onclick={consent} disabled={busy || data.readonly}>{m.hevy_consent_button()}</button>
-  {/if}
-  {#if data.readonly}<p class="muted">{m.settings_readonly()}</p>{/if}
   {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 </section>
+
+<!-- el consentimiento de salud (art. 9) se da y se retira aquí: retirarlo desconecta hevy y purga lo derivado y lo
+     registrado de comida y peso -->
+<HealthConsent given={status?.healthConsent ?? false} readonly={data.readonly} />
 
 <p class="muted">{m.app_tagline()}</p>
 
