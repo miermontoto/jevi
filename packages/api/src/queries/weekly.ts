@@ -37,9 +37,9 @@ export interface SeenProposal {
   updatedAt: number;
 }
 
-// sigue propuesta y en la versión vista
-const seenWhere = (userId: number, seen: SeenProposal) =>
-  and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.id, seen.id), eq(weeklyProposal.status, 'proposed'), eq(weeklyProposal.updatedAt, new Date(seen.updatedAt)));
+// sigue propuesta y en la versión vista (el titular va aparte, a la vista en cada query)
+const seenVersion = (seen: SeenProposal) =>
+  and(eq(weeklyProposal.id, seen.id), eq(weeklyProposal.status, 'proposed'), eq(weeklyProposal.updatedAt, new Date(seen.updatedAt)));
 
 // los objetivos propios (null = volver a los calculados) y, con `proposal`, la que los trajo pasa a confirmada en la
 // misma transacción; false si ya no estaba propuesta o cambió desde que se vio
@@ -47,7 +47,7 @@ export const saveUserTargets = (userId: number, targets: UserTargets | null, hev
   getDb().transaction((tx) => {
     const updatedAt = new Date();
     if (proposal !== null) {
-      const moved = tx.update(weeklyProposal).set({ status: 'confirmed', updatedAt }).where(seenWhere(userId, proposal)).run().changes;
+      const moved = tx.update(weeklyProposal).set({ status: 'confirmed', updatedAt }).where(and(eq(weeklyProposal.userId, userId), seenVersion(proposal))).run().changes;
       if (!moved) return false;
     }
     tx.insert(userGoal)
@@ -251,4 +251,4 @@ export const getWeeklyProposal = (userId: number, id: number): WeeklyProposalRow
 
 // de propuesta a confirmada o descartada; false si ya estaba decidida o cambió desde que se vio
 export const decideWeeklyProposal = (userId: number, seen: SeenProposal, to: Exclude<WeeklyProposalStatus, 'proposed'>): boolean =>
-  getDb().update(weeklyProposal).set({ status: to, updatedAt: new Date() }).where(seenWhere(userId, seen)).run().changes > 0;
+  getDb().update(weeklyProposal).set({ status: to, updatedAt: new Date() }).where(and(eq(weeklyProposal.userId, userId), seenVersion(seen))).run().changes > 0;
