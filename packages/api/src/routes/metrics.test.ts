@@ -4,10 +4,13 @@
 // aislamiento entre titulares
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { and, eq } from 'drizzle-orm';
 import {
   addDays,
   CONSENT_ERROR,
+  CONSENT_VERSION,
   DEFAULT_TIMEZONE,
+  EMPTY_BODY_PROFILE,
   localDate,
   MANUAL_SOURCE,
   MANUAL_WEIGHT_SOURCE,
@@ -21,7 +24,7 @@ import {
 import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, nutritionOnly, syntheticHistory, type History } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { hevyRoutine, hevyTemplate, hevyWorkout, weightEntry } from '../db/schema.js';
+import { auditLog, hevyRoutine, hevyTemplate, hevyWorkout, weightEntry } from '../db/schema.js';
 import { createMeal, setDayCompleteness } from '../queries/meals.js';
 import { loadHistory, METRICS_HISTORY_DAYS } from '../services/metrics.js';
 import { testUser } from '../testing/hevy-env.js';
@@ -48,7 +51,9 @@ const getJson = async <T>(token: string, path: string): Promise<T> => {
   assert.equal(res.status, 200, path);
   return (await res.json()) as T;
 };
-const put = (token: string, path: string, body: unknown) => app.request(path, { method: 'PUT', headers: { ...cookie(token), ...WRITE }, body: JSON.stringify(body) });
+const send = (method: string) => (token: string, path: string, body: unknown) => app.request(path, { method, headers: { ...cookie(token), ...WRITE }, body: JSON.stringify(body) });
+const put = send('PUT');
+const post = send('POST');
 
 // el titular tiene historial hasta la semana pasada (cerrada: su bundle no depende de hoy)
 const today = () => localDate(Date.now(), DEFAULT_TIMEZONE);
@@ -227,4 +232,19 @@ test('cada titular ve solo lo suyo', async () => {
   assert.ok(week.fields.intake?.value.days.every((d) => d.kcal === null && d.protein === null), 'sin registrar no es cero');
   assert.equal((await get(other.token, `${BASE}/workout?id=${history.workouts[0]!.id}`)).status, 404);
   assert.deepEqual(await getJson(other.token, `${BASE}/profile`), { sex: null, birthYear: null, heightCm: null });
+});
+
+// sexo, nacimiento y altura son datos de salud como el peso: se van con el consentimiento, solo los del titular
+test('retirar el consentimiento de salud borra el perfil corporal, con su recuento en la auditoría', async () => {
+  const { userId, token } = testUser('metrics-withdraw');
+  assert.equal((await put(token, `${BASE}/profile`, PROFILE)).status, 204);
+  assert.equal((await post(token, '/api/consents/withdraw', { kind: 'health_data' })).status, 204);
+  assert.equal((await post(token, '/api/consents', { kind: 'health_data', version: CONSENT_VERSION, textSha256: 'c'.repeat(64) })).status, 204);
+  assert.deepEqual(await getJson(token, `${BASE}/profile`), EMPTY_BODY_PROFILE);
+  const audit = getDb().select({ counts: auditLog.counts }).from(auditLog).where(and(eq(auditLog.userId, userId), eq(auditLog.action, 'health.purge'))).all();
+  assert.deepEqual(
+    audit.map((row) => row.counts?.bodyProfile),
+    [1],
+  );
+  assert.deepEqual(await getJson(owner.token, `${BASE}/profile`), PROFILE, 'el de otro titular sigue');
 });

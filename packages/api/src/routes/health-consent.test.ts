@@ -94,7 +94,7 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
   const audit = getDb().select().from(auditLog).where(and(eq(auditLog.userId, owner.userId), eq(auditLog.action, 'health.purge'))).all();
   assert.deepEqual(
     audit.map((row) => row.counts),
-    [{ hevy: 1, mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 1 }],
+    [{ hevy: 1, mealItems: 1, meals: 1, dayLogs: 1, userFoods: 1, offSeen: 1, weights: 1, bodyProfile: 0 }],
   );
   const ledger = getDb().select({ scope: deletionLedger.scope }).from(deletionLedger).where(eq(deletionLedger.subject, `user:${owner.userId}`)).all();
   assert.deepEqual(ledger.map((row) => row.scope).sort(), ['health', 'hevy']);
