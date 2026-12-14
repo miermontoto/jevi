@@ -63,6 +63,9 @@ export interface SegmentGrams {
 }
 
 export const MEAL_TEXT_MAX_SEGMENTS = 30;
+// topes de trabajo: lo que pase se ignora (la api rechaza antes un texto más largo)
+export const MEAL_TEXT_MAX_CHARS = 2000;
+const MAX_SEGMENT_TOKENS = 32;
 // sin unidad, hasta aquí se cuentan piezas; más es un peso en gramos («arroz 200»)
 const MAX_COUNT = 20;
 const GRAM_DECIMALS = 10;
@@ -82,7 +85,9 @@ const UNIT_BY_WORD = new Map<string, MealTextUnit>(
 );
 
 const FRACTION_WORDS = 'medio|media|cuarto|half|a half|a quarter|\\d+/\\d+|[½¼¾⅓⅔⅛]';
-const SPLIT_RE = new RegExp(`[\\n;+]|(?<!\\d)[.,]|[.,](?!\\d)|\\s+(?:y|e|and|&)\\s+(?!(?:${FRACTION_WORDS})(?![\\p{L}]))`, 'iu');
+// sobre el texto con los espacios ya colapsados (SPACES_RE): un espacio literal no deja retroceder al regex
+const SPLIT_RE = new RegExp(`[\\n;+]|(?<!\\d)[.,]|[.,](?!\\d)| (?:y|e|and|&) (?!(?:${FRACTION_WORDS})(?![\\p{L}]))`, 'iu');
+const SPACES_RE = /[^\S\n]+/g;
 const TOKEN_RE = /\d+(?:[.,]\d+)?(?:\/\d+)?|[½¼¾⅓⅔⅛]|\p{L}+|[×*]/gu;
 const PARENS_RE = /\([^)]*\)?|\[[^\]]*\]?/g;
 const DIGITS_RE = /^\d+(?:[.,]\d+)?$/;
@@ -165,7 +170,7 @@ const isFiller = (token: Token | undefined) => !!token && (CONNECTORS.has(token.
 // delante («200 g de arroz»), detrás («arroz 200 g», «aguacate y medio») o las dos («1 yogur de 125 g»: la de detrás
 // pesa cada unidad); una pieza es contar y, sin unidad, un número suelto de más de MAX_COUNT son gramos
 function parseSegment(text: string): MealTextSegment {
-  const tokens = tokenize(text);
+  const tokens = tokenize(text).slice(0, MAX_SEGMENT_TOKENS);
   const times = multiplier(tokens);
   const lead = measure(tokens, 0);
   const from = lead ? lead.next + (CONNECTORS.has(tokens[lead.next]?.norm ?? '') ? 1 : 0) : 0;
@@ -190,15 +195,19 @@ function parseSegment(text: string): MealTextSegment {
   };
 }
 
-/** los segmentos de un texto de comida, en orden; como mucho MEAL_TEXT_MAX_SEGMENTS */
+/** los segmentos de un texto de comida, en orden, sin los que no nombran nada; como mucho MEAL_TEXT_MAX_SEGMENTS de
+ *  los primeros MEAL_TEXT_MAX_CHARS caracteres */
 export const parseMealText = (text: string): MealTextSegment[] =>
   text
+    .slice(0, MEAL_TEXT_MAX_CHARS)
     .replace(PARENS_RE, ' ')
+    .replace(SPACES_RE, ' ')
     .split(SPLIT_RE)
     .map((part) => part?.trim() ?? '')
     .filter(Boolean)
-    .slice(0, MEAL_TEXT_MAX_SEGMENTS)
-    .map(parseSegment);
+    .map(parseSegment)
+    .filter((segment) => segment.food || segment.amount !== null)
+    .slice(0, MEAL_TEXT_MAX_SEGMENTS);
 
 // cuántas unidades trae la etiqueta de una ración («1/2 aguacate» = 0,5; «2 cup» = 2); 1 si no empieza por número
 const labelAmount = (label: string): number => quantity(tokenize(label), 0)?.value || 1;

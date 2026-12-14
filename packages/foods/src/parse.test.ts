@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
-import { MEAL_TEXT_MAX_SEGMENTS, parseMealText, segmentGrams, type MealTextSegment, type PortionLike } from './parse.js';
+import { MEAL_TEXT_MAX_CHARS, MEAL_TEXT_MAX_SEGMENTS, parseMealText, segmentGrams, type MealTextSegment, type PortionLike } from './parse.js';
 
 const brief = (text: string) => parseMealText(text).map(({ food, amount, unit }) => [food, amount, unit]);
 const one = (text: string): Omit<MealTextSegment, 'text'> => {
@@ -94,4 +95,26 @@ test('cantidad detrás que pesa cada unidad, «y medio» detrás y docenas que n
   assert.deepEqual(one('pollo a la plancha'), { food: 'pollo a la plancha', amount: null, unit: null });
   assert.deepEqual(one('tortilla de 2 huevos'), { food: 'tortilla de 2 huevos', amount: null, unit: null });
   assert.deepEqual(segmentGrams({ amount: 12, unit: null }, NUTS, null), null);
+});
+
+// el regex de corte retrocedía en cada tramo largo de espacios sin conjunción: 200 KiB tardaban casi un minuto
+const BIG = 200 * 1024;
+const FAST_MS = 50;
+const timed = (text: string) => {
+  const start = performance.now();
+  const segments = parseMealText(text);
+  return { segments, ms: performance.now() - start };
+};
+
+test('un texto enorme o retorcido se corta y se parte en tiempo lineal', { timeout: 5_000 }, () => {
+  const spaces = timed(' '.repeat(BIG));
+  assert.deepEqual(spaces.segments, []);
+  assert.ok(spaces.ms < FAST_MS, `200 KiB de espacios en ${spaces.ms} ms`);
+  const chain = timed(`huevo ${'y '.repeat(BIG / 2)}pan`);
+  assert.deepEqual(chain.segments.map((segment) => segment.food), ['huevo'], 'los «y» sueltos no nombran nada y el resto pasa del tope');
+  assert.ok(chain.ms < FAST_MS, `una cadena de «y» en ${chain.ms} ms`);
+  const numbers = timed(`arroz ${'1 '.repeat(BIG / 2)}`);
+  assert.ok(numbers.ms < FAST_MS, `una cadena de números en ${numbers.ms} ms`);
+  assert.deepEqual(brief(`2 huevos${' \t'.repeat(MEAL_TEXT_MAX_CHARS / 4)}y pan`), [['huevos', 2, null], ['pan', null, null]], 'los espacios se colapsan antes de partir');
+  assert.deepEqual(brief(`${'x'.repeat(MEAL_TEXT_MAX_CHARS)} y pan`).length, 1, 'lo que pasa del tope se ignora');
 });
