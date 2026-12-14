@@ -1,5 +1,5 @@
 // escribe foods.sqlite de una pasada: alimentos normalizados, raciones (las revisadas primero), fts con alias y
-// nombres, y la procedencia de cada dataset para la página de licencias. a un .tmp y rename: quien lo tenga abierto
+// nombres, la clave exacta de cada alias y la procedencia de cada dataset para la página de licencias. a un .tmp y rename: quien lo tenga abierto
 // sigue con el anterior. falla si un alias o una ración apuntan a un alimento que no está
 import Database from 'better-sqlite3';
 import { mkdirSync, renameSync, rmSync } from 'node:fs';
@@ -41,12 +41,15 @@ export function writeFoodsDb(path: string, { foods, sources, curation, inputsSha
     );
     const portion = db.prepare('insert into food_portion (food_id, seq, label_en, label_es, grams) values (?, ?, ?, ?, ?)');
     const fts = db.prepare('insert into food_fts (rowid, alias, name) values (?, ?, ?)');
+    const alias = db.prepare('insert into food_alias (key, food_id) values (?, ?)');
+    const ids = new Map<string, number>();
     db.transaction(() => {
       meta.run(META_SCHEMA_VERSION, FOODS_SCHEMA_VERSION);
       meta.run(META_INPUTS_SHA256, inputsSha256);
       sources.forEach((s) => source.run(s.id, s.name, s.publisher, s.version, s.homepage, s.licence, s.licenceUrl, s.citation, JSON.stringify(s.files)));
       foods.forEach((row, i) => {
         const id = i + 1;
+        ids.set(row.ref, id);
         const aliases = curation.aliases.get(row.ref);
         food.run({
           id,
@@ -67,6 +70,7 @@ export function writeFoodsDb(path: string, { foods, sources, curation, inputsSha
         });
         fts.run(id, aliases ? [...aliases.es, ...aliases.en].join(FTS_SEPARATOR) : '', [row.nameEn, row.nameFr].filter(Boolean).join(FTS_SEPARATOR));
       });
+      curation.keys.forEach((ref, key) => alias.run(key, ids.get(ref)));
     })();
     db.exec("insert into food_fts (food_fts) values ('optimize')");
     db.exec('vacuum');

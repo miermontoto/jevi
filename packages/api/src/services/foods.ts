@@ -2,7 +2,7 @@
 // usda, de foods.sqlite) y al final los productos de off que el titular ya registró (la caché de off es de todos y
 // no se ofrece en una búsqueda de texto). un código de barras va a los propios con ese gtin y luego a off. sin
 // consulta, lo último que registró
-import { searchTerms, toFtsQuery } from '@jevi/foods/schema';
+import { aliasKey, searchTerms, toFtsQuery } from '@jevi/foods/schema';
 import {
   atwaterCheck,
   foodRef,
@@ -79,7 +79,7 @@ export function searchFoods(userId: number, query: string, locale: Locale, limit
   if (!terms.length || !fts) return listLastLoggedFoods(userId, limit).map(loggedHit);
   const hits = [
     ...searchUserFoods(userId, terms, limit).map(userHit),
-    ...searchReferenceFoods(fts, limit).map((food) => referenceHit(food, locale)),
+    ...searchReferenceFoods(fts, aliasKey(query), limit).map((food) => referenceHit(food, locale)),
     ...listLastLoggedFoods(userId, limit, { terms, source: 'off' }).map(loggedHit),
   ];
   return hits.filter((hit, i) => hits.findIndex((other) => other.ref === hit.ref) === i).slice(0, limit);
