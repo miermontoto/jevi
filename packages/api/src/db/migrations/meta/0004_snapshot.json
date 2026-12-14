@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5f739037-a7d3-476b-84f3-88b4cf7a0672",
+  "id": "f8d14b61-e465-42cf-9c77-14a4d905d567",
   "prevId": "fa478f03-59e8-48f5-b493-50d015e14546",
   "tables": {
     "agent_food_ref": {
@@ -2672,6 +2672,13 @@
         },
         "claimed_at": {
           "name": "claimed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deadline_at": {
+          "name": "deadline_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

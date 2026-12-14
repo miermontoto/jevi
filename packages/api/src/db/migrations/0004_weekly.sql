@@ -55,4 +55,5 @@ CREATE TABLE `weekly_proposal` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `uq_weekly_proposal` ON `weekly_proposal` (`evaluation_id`,`kind`,`subject`);--> statement-breakpoint
-CREATE INDEX `idx_weekly_proposal_user` ON `weekly_proposal` (`user_id`);
+CREATE INDEX `idx_weekly_proposal_user` ON `weekly_proposal` (`user_id`);--> statement-breakpoint
+ALTER TABLE `rh_run` ADD `deadline_at` integer;
