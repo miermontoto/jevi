@@ -7,7 +7,8 @@
     "build": "svelte-kit sync && vite build",
     "preview": "vite preview",
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide",
-    "check": "svelte-kit sync && pnpm i18n && svelte-check --tsconfig ./tsconfig.json --threshold warning"
+    "check": "svelte-kit sync && pnpm i18n && svelte-check --tsconfig ./tsconfig.json --threshold warning",
+    "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
     "@jevi/contracts": "workspace:*",
