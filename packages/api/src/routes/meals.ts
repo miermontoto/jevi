@@ -1,0 +1,55 @@
+// registro del día (/api/days/:fecha, /api/meals, /api/meal-items/:id): el día con sus comidas, totales y estado, la
+// completitud declarada, registrar una comida y corregir o borrar una línea
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { DAY_COMPLETENESS, DEFAULT_LOCALE, DEFAULT_TIMEZONE, type DayLogResponse, type MealItemView } from '@jevi/contracts';
+import { deleteMealItem, setDayCompleteness, updateMealItemGrams } from '../queries/meals.js';
+import { dayLogView, logMeal, mealItemView } from '../services/meals.js';
+import { localDateSchema, mealItemPatchSchema, mealSchema } from './nutrition-schemas.js';
+import { API_ERRORS, HTTP_STATUS } from '../constants.js';
+import type { AppEnv } from '../app-env.js';
+
+const ID_RE = /^[1-9]\d{0,9}$/;
+const completenessSchema = z.object({ completeness: z.enum(DAY_COMPLETENESS) }).strict();
+const LOG_ERRORS = { unknown_food: API_ERRORS.unknownFood, too_much_energy: API_ERRORS.tooMuchEnergy } as const;
+
+const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
+const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
+
+const meals = new Hono<AppEnv>();
+
+meals.get('/days/:date', (c) => {
+  const date = localDateSchema.safeParse(c.req.param('date'));
+  return date.success ? c.json<DayLogResponse>(dayLogView(c.get('user').id, date.data)) : invalid(c);
+});
+
+meals.put('/days/:date/completeness', async (c) => {
+  const date = localDateSchema.safeParse(c.req.param('date'));
+  const body = completenessSchema.safeParse(await c.req.json().catch(() => null));
+  if (!date.success || !body.success) return invalid(c);
+  setDayCompleteness(c.get('user').id, date.data, body.data.completeness);
+  return c.json<DayLogResponse>(dayLogView(c.get('user').id, date.data));
+});
+
+meals.post('/meals', async (c) => {
+  const body = mealSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return invalid(c);
+  const user = c.get('user');
+  const result = logMeal(user.id, body.data, { locale: user.locale ?? DEFAULT_LOCALE, timeZone: user.timezone ?? DEFAULT_TIMEZONE, now: Date.now() });
+  if ('error' in result) return c.json({ error: LOG_ERRORS[result.error] }, HTTP_STATUS.unprocessable);
+  return c.json<DayLogResponse>(dayLogView(user.id, body.data.localDate), HTTP_STATUS.created);
+});
+
+meals.patch('/meal-items/:id', async (c) => {
+  const body = mealItemPatchSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success || !ID_RE.test(c.req.param('id'))) return invalid(c);
+  const item = updateMealItemGrams(c.get('user').id, Number(c.req.param('id')), body.data.grams);
+  return item ? c.json<MealItemView>(mealItemView(item)) : notFound(c);
+});
+
+meals.delete('/meal-items/:id', (c) => {
+  if (!ID_RE.test(c.req.param('id'))) return invalid(c);
+  return deleteMealItem(c.get('user').id, Number(c.req.param('id'))) ? c.body(null, HTTP_STATUS.noContent) : notFound(c);
+});
+
+export default meals;

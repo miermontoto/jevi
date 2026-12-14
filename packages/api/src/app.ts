@@ -5,7 +5,10 @@ import { secureHeaders } from 'hono/secure-headers';
 import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
 import account from './routes/account.js';
 import auth from './routes/auth.js';
+import foods from './routes/foods.js';
 import hevy from './routes/hevy.js';
+import meals from './routes/meals.js';
+import weights from './routes/weights.js';
 import { setSessionCookie } from './routes/cookies.js';
 import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
 import { validateSession, type Session } from './services/auth.js';
@@ -46,6 +49,9 @@ app.use(
 
 app.route('/api/auth', auth);
 app.route('/api/hevy', hevy);
+app.route('/api/foods', foods);
+app.route('/api/weights', weights);
+app.route('/api', meals);
 app.route('/api', account);
 
 app.get('/api/version', (c) => c.json({ version: VERSION }));
