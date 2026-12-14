@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@jevi/contracts": "workspace:*",
+    "@platform/oauth-as": "workspace:*",
     "@platform/observability": "workspace:*",
     "@platform/ui": "workspace:*"
   },

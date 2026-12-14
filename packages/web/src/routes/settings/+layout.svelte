@@ -3,13 +3,14 @@
   import { page } from '$app/state';
   import SettingsTabs from '@platform/ui/SettingsTabs.svelte';
   import { m } from '$lib/paraglide/messages';
-  import { HEVY_SETTINGS_PATH, SESSIONS_PATH, SETTINGS_PATH } from '$lib/paths';
+  import { AGENT_SETTINGS_PATH, HEVY_SETTINGS_PATH, SESSIONS_PATH, SETTINGS_PATH } from '$lib/paths';
 
   let { children } = $props();
 
   const tabs = [
     { href: SETTINGS_PATH, label: m.settings_general() },
     { href: HEVY_SETTINGS_PATH, label: m.settings_hevy() },
+    { href: AGENT_SETTINGS_PATH, label: m.settings_agent() },
     { href: SESSIONS_PATH, label: m.settings_sessions() },
   ];
 </script>

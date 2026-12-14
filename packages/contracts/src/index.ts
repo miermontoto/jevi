@@ -1,4 +1,5 @@
 // vocabulario compartido entre la api y la web: enums de dominio y las formas que viajan por /api
+export * from './agent.js';
 export * from './dates.js';
 export * from './metrics.js';
 export * from './nutrition.js';
@@ -22,6 +23,9 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
 // rgpd art. 9: sin él no se conecta hevy, no se sincroniza y no se registra comida ni peso; retirarlo purga lo
 // derivado de hevy y todo lo registrado de comida y peso
 export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
+// aparte del de salud: sin él no corre ningún agente; retirarlo cancela los runs del titular, revoca sus tokens y
+// borra lo que generó la ia sin confirmar
+export const AI_PROCESSING_CONSENT = 'ai_processing' satisfies ConsentKind;
 // versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión). solo cuenta un
 // consentimiento de esta versión: cambiarla pide consentir otra vez
 export const CONSENT_VERSION = 'draft-2026-12-09';
@@ -38,8 +42,9 @@ export interface ConsentWithdrawRequest {
 }
 export const MIN_AGE_YEARS = 16;
 
-// alcance de un borrado que se re-aplica tras restaurar un backup
-export const DELETION_SCOPES = ['account', 'hevy', 'health'] as const;
+// alcance de un borrado que se re-aplica tras restaurar un backup (ai: lo que generaron los agentes, al retirar su
+// consentimiento)
+export const DELETION_SCOPES = ['account', 'hevy', 'health', 'ai'] as const;
 export type DeletionScope = (typeof DELETION_SCOPES)[number];
 
 // origen de un peso; precedencia manual > dispositivo > hevy (menor gana): un día con varios muestra el de más rango

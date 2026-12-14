@@ -2,7 +2,8 @@
 // alimentos propios del titular. lo que identifica un alimento va en la query o el cuerpo, nunca en el path: el
 // access log registra el path y no la query
 import { Hono, type Context } from 'hono';
-import { DEFAULT_LOCALE, type BarcodeResponse, type FoodDetail, type FoodSearchResponse, type UserFood, type UserFoodsResponse } from '@jevi/contracts';
+import { DEFAULT_LOCALE, HEALTH_DATA_CONSENT, type BarcodeResponse, type FoodDetail, type FoodSearchResponse, type UserFood, type UserFoodsResponse } from '@jevi/contracts';
+import { hasActiveConsent } from '../queries/consents.js';
 import { DuplicateEanError, createUserFood, deleteUserFood, listUserFoods, updateUserFood } from '../queries/user-foods.js';
 import { getFood, lookupBarcode, searchFoods, userFoodView } from '../services/foods.js';
 import { foodRefSchema, gtinSchema, idSchema, searchLimitSchema, userFoodSchema } from './nutrition-schemas.js';
@@ -32,10 +33,13 @@ foods.get('/item', (c) => {
   return food ? c.json<FoodDetail>(food) : notFound(c);
 });
 
+// el consentimiento se mira otra vez tras la espera de off: retirado entretanto, off_seen no se escribe
 foods.get('/barcode', async (c) => {
   const ean = gtinSchema.safeParse(c.req.query('ean'));
   if (!ean.success) return invalid(c);
-  const result = await lookupBarcode(c.get('user').id, ean.data, localeOf(c));
+  const userId = c.get('user').id;
+  const result = await lookupBarcode(userId, ean.data, localeOf(c), { allowed: () => hasActiveConsent(userId, HEALTH_DATA_CONSENT), retry: true });
+  if (result === 'revoked') return c.json({ error: API_ERRORS.consent }, HTTP_STATUS.forbidden);
   return result === 'rate_limited' ? c.json({ error: API_ERRORS.rateLimited }, HTTP_STATUS.tooManyRequests) : c.json<BarcodeResponse>(result);
 });
 

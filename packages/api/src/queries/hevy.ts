@@ -3,7 +3,7 @@
 import { and, desc, eq, exists, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { CONSENT_VERSION, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { consents, deletionLedger, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, weightEntry, type HevyConnection } from '../db/schema.js';
+import { consents, deletionLedger, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, hevyWorkout, rhRun, weightEntry, type HevyConnection } from '../db/schema.js';
 import { DELETION_SUBJECT_ALL, DELETION_SUBJECT_USER_PREFIX } from '../constants.js';
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
@@ -337,8 +337,17 @@ export const listHevyWorkouts = (userId: number, limit: number) =>
     .limit(limit)
     .all();
 
-// toda fila sacada de hevy del titular, conexión y tokens incluidos, y su apunte en el ledger de borrados (de
-// momento solo registro: nada lo re-aplica aún tras restaurar un backup, eso llega en J7a). devuelve las filas borradas
+export const listHevyRoutines = (userId: number) =>
+  getDb()
+    .select({ id: hevyRoutine.id, title: hevyRoutine.title, payloadJson: hevyRoutine.payloadJson })
+    .from(hevyRoutine)
+    .where(eq(hevyRoutine.userId, userId))
+    .orderBy(hevyRoutine.title)
+    .all();
+
+// toda fila sacada de hevy del titular, conexión y tokens incluidos (y los runs de agentes que vieron un dato de hevy,
+// con su feed en cascada), y su apunte en el ledger de borrados (de momento solo registro: nada lo re-aplica aún tras
+// restaurar un backup, eso llega en J7a). devuelve las filas borradas
 export const purgeHevyData = (userId: number): number =>
   getDb().transaction((tx) => {
     const removed = [
@@ -347,6 +356,7 @@ export const purgeHevyData = (userId: number): number =>
       tx.delete(hevyTemplate).where(eq(hevyTemplate.userId, userId)).run(),
       tx.delete(hevyStaleWeek).where(eq(hevyStaleWeek.userId, userId)).run(),
       tx.delete(weightEntry).where(and(eq(weightEntry.userId, userId), eq(weightEntry.hevyDerived, true))).run(),
+      tx.delete(rhRun).where(and(eq(rhRun.userId, userId), eq(rhRun.hevyDerived, true))).run(),
       tx.delete(hevyConnection).where(eq(hevyConnection.userId, userId)).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
     tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at: new Date() }).run();
@@ -362,6 +372,7 @@ export const purgeAllHevyData = (): number =>
       tx.delete(hevyTemplate).run(),
       tx.delete(hevyStaleWeek).run(),
       tx.delete(weightEntry).where(eq(weightEntry.hevyDerived, true)).run(),
+      tx.delete(rhRun).where(eq(rhRun.hevyDerived, true)).run(),
       tx.delete(hevyConnection).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
     tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at: new Date() }).run();

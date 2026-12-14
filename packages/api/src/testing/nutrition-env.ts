@@ -60,7 +60,7 @@ export function nutritionTestEnv(prefix: string) {
     curation: parseCuration(ALIASES, PORTIONS),
     inputsSha256: 'fixture',
   });
-  Object.assign(process.env, { DATABASE_PATH: join(dir, 'jevi.db'), FOODS_DB_PATH: foodsPath, PUBLIC_BASE_URL: TEST_ORIGIN });
+  Object.assign(process.env, { DATABASE_PATH: join(dir, 'jevi.db'), FOODS_DB_PATH: foodsPath, MEDIA_DIR: join(dir, 'media'), PUBLIC_BASE_URL: TEST_ORIGIN });
   const off = installFakeOff();
   return {
     off,

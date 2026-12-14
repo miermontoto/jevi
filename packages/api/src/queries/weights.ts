@@ -5,12 +5,20 @@ import { MANUAL_WEIGHT_SOURCE, WEIGHT_PRECEDENCE, type WeightEntryView } from '@
 import { getDb } from '../db/connection.js';
 import { weightEntry } from '../db/schema.js';
 
-// el peso que cuenta de cada día entre `from` y `to` (incluidos), por fecha
-export function listEffectiveWeights(userId: number, from: string, to: string): WeightEntryView[] {
+// el peso que cuenta de cada día entre `from` y `to` (incluidos), por fecha. sin `hevy`, los de hevy se descartan
+// antes de elegir (la puerta de ia de hevy): un día con solo el de hevy no sale
+export function listEffectiveWeights(userId: number, from: string, to: string, { hevy = true }: { hevy?: boolean } = {}): WeightEntryView[] {
   const rows = getDb()
     .select({ date: weightEntry.localDate, kg: weightEntry.kg, fatPct: weightEntry.fatPct, source: weightEntry.source })
     .from(weightEntry)
-    .where(and(eq(weightEntry.userId, userId), gte(weightEntry.localDate, from), lte(weightEntry.localDate, to)))
+    .where(
+      and(
+        eq(weightEntry.userId, userId),
+        gte(weightEntry.localDate, from),
+        lte(weightEntry.localDate, to),
+        hevy ? undefined : eq(weightEntry.hevyDerived, false),
+      ),
+    )
     .orderBy(asc(weightEntry.localDate))
     .all();
   const byDate = new Map<string, WeightEntryView>();

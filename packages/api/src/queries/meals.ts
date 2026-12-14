@@ -110,6 +110,23 @@ export const deleteMealItem = (userId: number, id: number): boolean =>
     return true;
   });
 
+export interface RecentMealItem {
+  localDate: string;
+  slot: MealSlot;
+  item: MealItemRow;
+}
+
+// las últimas líneas con alimento de comidas confirmadas, de la más reciente a la más antigua
+export const listRecentMealItems = (userId: number, limit: number): RecentMealItem[] =>
+  getDb()
+    .select({ localDate: meal.localDate, slot: meal.slot, item: mealItem })
+    .from(mealItem)
+    .innerJoin(meal, eq(meal.id, mealItem.mealId))
+    .where(and(eq(mealItem.userId, userId), eq(meal.userId, userId), eq(meal.status, CONFIRMED_MEAL), isNotNull(mealItem.foodRef)))
+    .orderBy(desc(mealItem.id))
+    .limit(limit)
+    .all();
+
 // la última línea registrada de cada alimento distinto (con gramos: de ella sale su valor por 100 g). `terms`
 // (plegados) filtra por nombre o marca; `source` por origen
 export function listLastLoggedFoods(userId: number, limit: number, { terms = [], source }: { terms?: readonly string[]; source?: ItemSource } = {}): MealItemRow[] {

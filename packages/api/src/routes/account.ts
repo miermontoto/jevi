@@ -74,11 +74,11 @@ account.post('/consents', async (c) => {
 });
 
 // retirar el de datos de salud desconecta hevy y purga lo derivado y lo registrado de comida y peso en la misma
-// transacción
+// transacción; el de ia purga lo que dejaron los agentes. los dos cancelan los runs vivos del titular
 account.post('/consents/withdraw', async (c) => {
   const parsed = withdrawSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
-  withdrawUserConsent(c.get('user').id, parsed.data.kind);
+  await withdrawUserConsent(c.get('user').id, parsed.data.kind);
   return c.body(null, HTTP_STATUS.noContent);
 });
 

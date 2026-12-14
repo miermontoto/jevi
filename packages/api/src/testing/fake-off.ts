@@ -15,6 +15,7 @@ export function installFakeOff() {
   const products = new Map<string, Record<string, unknown>>();
   const calls: OffCall[] = [];
   const failures: number[] = [];
+  const pauses: (() => unknown)[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -22,6 +23,7 @@ export function installFakeOff() {
     const ean = PRODUCT_RE.exec(url.pathname)?.[1];
     if (url.host !== HOST || !ean) throw new Error(`red bloqueada en los tests: ${url.origin}`);
     calls.push({ ean, userAgent: request.headers.get('user-agent'), fields: url.searchParams.get('fields') });
+    await pauses.shift()?.();
     const status = failures.shift();
     if (status) return new Response(null, { status });
     const product = products.get(ean);
@@ -37,6 +39,10 @@ export function installFakeOff() {
     /** producto con nutrición por 100 g al estilo de off */
     put(ean: string, product: Record<string, unknown>): void {
       products.set(ean, product);
+    },
+    /** mientras off responde la siguiente petición, `during` (lo que pase en esa espera: una purga) */
+    during(during: () => unknown): void {
+      pauses.push(during);
     },
     /** las siguientes `count` peticiones responden `status` */
     failNext(status: number, count = 1): void {

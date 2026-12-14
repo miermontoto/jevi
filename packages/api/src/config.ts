@@ -1,12 +1,27 @@
 // configuración de la instancia desde el entorno, perezosa: cada valor se lee y valida al usarlo, nunca al importar
 // (index.ts importa todo antes de que loadAppEnv cargue el .env). una variable nueva entra aquí, no como
 // process.env suelto.
-import { BACKUP, FOODS_DB_DEFAULT_PATH, HEVY_CALLBACK_PATH, OIDC_CALLBACK_PATH, OIDC_ISSUER_DEFAULT } from './constants.js';
+import {
+  BACKUP,
+  FOODS_DB_DEFAULT_PATH,
+  MEDIA_DIR_DEFAULT,
+  HEVY_AI_APPROVAL_DEFAULT,
+  HEVY_AI_APPROVALS,
+  HEVY_CALLBACK_PATH,
+  OIDC_CALLBACK_PATH,
+  OIDC_ISSUER_DEFAULT,
+  type HevyAiApproval,
+} from './constants.js';
 
 // bytes de una clave aes-256-gcm de la secret box
 const SECRET_BOX_KEY_BYTES = 32;
 const KID_SEPARATOR = ':';
 const LIST_SEPARATOR = ',';
+const FLAG_ON = '1';
+// los entornos donde el host de runners falso puede existir: fuera de ellos, pedirlo es un error de despliegue
+const FAKE_HOST_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
+// en producción el emisor oauth, los recursos y /mcp salen de PUBLIC_BASE_URL, nunca de la cabecera Host
+const PRODUCTION_ENV = 'production';
 
 // el valor sin espacios a los lados; undefined si falta o queda vacío
 const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
@@ -56,9 +71,11 @@ export const config = {
   get foodsDbPath(): string {
     return text('FOODS_DB_PATH') ?? FOODS_DB_DEFAULT_PATH;
   },
-  /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar */
+  /** origen público canónico (PUBLIC_BASE_URL) sin barra final; null sin configurar (en producción, lanza) */
   get publicOrigin(): string | null {
-    return baseUrl('PUBLIC_BASE_URL') ?? null;
+    const origin = baseUrl('PUBLIC_BASE_URL') ?? null;
+    if (!origin && process.env.NODE_ENV === PRODUCTION_ENV) throw new Error('PUBLIC_BASE_URL es obligatorio con NODE_ENV production');
+    return origin;
   },
   /** cliente oidc de mier id; null sin client id, secret o redirect (explícito o derivado de PUBLIC_BASE_URL) */
   get oidc(): OidcConfig | null {
@@ -92,5 +109,25 @@ export const config = {
     const currentKid = text('SECRET_BOX_CURRENT_KID') ?? '';
     if (!(currentKid in keys)) throw new Error(`SECRET_BOX_CURRENT_KID inválido: "${currentKid}" no está en SECRET_BOX_KEYS`);
     return { keys, currentKid };
+  },
+  /** puerta de ia de hevy (HEVY_AI_APPROVAL); un valor desconocido cuenta como none: falla cerrada */
+  get hevyAiApproval(): HevyAiApproval {
+    const value = text('HEVY_AI_APPROVAL');
+    return HEVY_AI_APPROVALS.find((approval) => approval === value) ?? HEVY_AI_APPROVAL_DEFAULT;
+  },
+  /** cuentas del responsable (HEVY_AI_OWNER_SUBS, subs de mier id separados por comas): bajo none, las únicas cuyos datos de hevy llegan a un agente */
+  get hevyAiOwnerSubs(): ReadonlySet<string> {
+    return new Set((text('HEVY_AI_OWNER_SUBS') ?? '').split(LIST_SEPARATOR).map((sub) => sub.trim()).filter(Boolean));
+  },
+  /** el host de runners falso en memoria (AGENT_FAKE_HOST=1): solo con NODE_ENV development o test; en otro entorno lanza */
+  get agentFakeHost(): boolean {
+    if (text('AGENT_FAKE_HOST') !== FLAG_ON) return false;
+    const env = process.env.NODE_ENV ?? '';
+    if (!FAKE_HOST_ENVS.has(env)) throw new Error(`AGENT_FAKE_HOST=1 solo vale con NODE_ENV development o test (es "${env}")`);
+    return true;
+  },
+  /** el almacén de fotos de comida (MEDIA_DIR, relativo al cwd): blobs por contenido, ya sin metadatos */
+  get mediaDir(): string {
+    return text('MEDIA_DIR') ?? MEDIA_DIR_DEFAULT;
   },
 };

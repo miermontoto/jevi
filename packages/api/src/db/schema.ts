@@ -2,6 +2,8 @@
 // (owner-scope.test.ts). timestamps en ms (timestamp_ms), como la tabla de sesiones de la plataforma.
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import { defineOAuthTables } from '@platform/oauth-as';
+import { defineRunnerHostTables } from '@platform/runner-host';
 import {
   BMR_SEXES,
   CONFIRMED_MEAL,
@@ -11,14 +13,18 @@ import {
   HEVY_CONNECTION_STATUSES,
   ITEM_SOURCES,
   LOCALES,
+  MEAL_ESTIMATE_STATUSES,
+  MEAL_INPUT_KINDS,
   MEAL_ITEM_BASES,
   MEAL_SLOTS,
   MEAL_STATUSES,
   UNITS,
   WEIGHT_SOURCES,
+  type MealProposal,
   type Nutrients,
 } from '@jevi/contracts';
 import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
+import { RH_EXTEND } from './rh-extend.js';
 
 // procedencia: toda fila sacada de hevy lleva hevy_derived = 1. la desconexión y purge-hevy borran las marcadas, y
 // el test de purga recorre toda tabla con esa columna
@@ -335,9 +341,110 @@ export const offSeen = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.ean] })],
 );
 
+// ---------- agentes ----------
+// una comida que el titular pidió estimar a su agente (texto, dictado o foto). la propuesta del agente vive aquí y no
+// cuenta hasta que el titular la confirma: entonces se registra como cualquier comida (meal_id) y el día la suma
+export const mealEstimate = sqliteTable(
+  'meal_estimate',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    localDate: text('local_date').notNull(),
+    slot: text('slot', { enum: MEAL_SLOTS }).notNull(),
+    input: text('input', { enum: MEAL_INPUT_KINDS }).notNull(),
+    // lo que escribió o dictó el titular, recortado y sin caracteres de control
+    inputText: text('input_text'),
+    status: text('status', { enum: MEAL_ESTIMATE_STATUSES }).notNull().default('estimating'),
+    // el run del agente (rh_run.id). sin fk, como en agent_food_ref y agent_reply: el host falso de desarrollo guarda
+    // sus runs en memoria
+    runId: integer('run_id'),
+    // ya se re-encoló una vez por acabar sin propuesta
+    requeued: integer('requeued', { mode: 'boolean' }).notNull().default(false),
+    proposal: text('proposal', { mode: 'json' }).$type<MealProposal>(),
+    aiModel: text('ai_model'),
+    aiProvider: text('ai_provider'),
+    // la comida que salió al confirmar
+    mealId: integer('meal_id').references(() => meal.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('idx_meal_estimate_user_date').on(t.userId, t.localDate), index('idx_meal_estimate_user_run').on(t.userId, t.runId)],
+);
+
+// alimentos que un run vio por sus tools (búsqueda, ficha, código de barras, contexto): propose_meal solo acepta
+// estos. persistido, no en memoria del host: sobrevive a un reinicio con el run en vuelo
+export const agentFoodRef = sqliteTable(
+  'agent_food_ref',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runId: integer('run_id').notNull(),
+    foodRef: text('food_ref').notNull(),
+    seenAt: integer('seen_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.runId, t.foodRef] })],
+);
+
+// texto plano que un agente deja al titular con la tool reply (el ping del asistente de vinculación): una por run
+export const agentReply = sqliteTable(
+  'agent_reply',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runId: integer('run_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_agent_reply_user_run').on(t.userId, t.runId)],
+);
+
+// la foto de una estimación ya sin metadatos (@platform/media): la fila la cita por su sha256 en el almacén de blobs
+// por contenido, que borra el blob que ya no cita ninguna fila
+export const mealPhoto = sqliteTable(
+  'meal_photo',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    estimateId: integer('estimate_id')
+      .notNull()
+      .references(() => mealEstimate.id, { onDelete: 'cascade' }),
+    // su ordinal entre los adjuntos del run (V0Attachment.n)
+    n: integer('n').notNull(),
+    sha256: text('sha256').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_meal_photo_estimate_n').on(t.estimateId, t.n), index('idx_meal_photo_user').on(t.userId), index('idx_meal_photo_sha').on(t.sha256)],
+);
+
+// aviso de cada máquina vinculada (rh_runner.id), visible con su revocación hasta que el titular lo descarta
+export const runnerNotice = sqliteTable(
+  'runner_notice',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    runnerId: integer('runner_id').notNull(),
+    label: text('label'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    dismissedAt: integer('dismissed_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
+);
+
+// ---------- runners ----------
+// el servidor de autorización del daemon (dcr, consent, tokens; los per-run del mcp incluidos) y las tablas rh_* del kit
+// con las columnas de jevi (rh-extend.ts). sueltas para drizzle-kit y los trinquetes; los objetos, para los paquetes
+export const oauthTables = defineOAuthTables(() => users.id);
+export const { clients: oauthClient, codes: oauthCode, accessTokens: oauthAccessToken, refreshTokens: oauthRefreshToken } = oauthTables;
+export const rhTables = defineRunnerHostTables({ userId: () => users.id, extend: RH_EXTEND });
+export const { runs: rhRun, runners: rhRunner, questions: rhQuestion, segments: rhSegment, events: rhEvent, messages: rhMessage } = rhTables;
+
 export type User = typeof users.$inferSelect;
 export type Consent = typeof consents.$inferSelect;
 export type HevyConnection = typeof hevyConnection.$inferSelect;
 export type UserFoodRow = typeof userFood.$inferSelect;
 export type MealItemRow = typeof mealItem.$inferSelect;
 export type OffProductRow = typeof offProduct.$inferSelect;
+export type MealEstimateRow = typeof mealEstimate.$inferSelect;
+export type RunnerNoticeRow = typeof runnerNotice.$inferSelect;
+export type MealPhotoRow = typeof mealPhoto.$inferSelect;

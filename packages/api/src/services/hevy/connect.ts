@@ -27,6 +27,7 @@ import {
   touchHevyActivity,
 } from '../../queries/hevy.js';
 import { HEALTH_DATA_CONSENT, type HevyStatusResponse, type HevyWorkoutSummary } from '@jevi/contracts';
+import { cancelAgentRuns } from '../agent/revoke.js';
 import { createHevyApi, HevyHttpError, HevyShapeError, requestHevyTokens } from './client.js';
 import { enqueueHevySync } from './sync.js';
 import { hevyAvailable, sealHevyTokens } from './tokens.js';
@@ -83,13 +84,18 @@ export async function linkHevyAccount(userId: number, code: string, relink: bool
   if (!profile?.id || (tokens.user_id && tokens.user_id !== profile.id)) throw new HevyShapeError('perfil de hevy sin id o distinto del del token');
 
   const owner = findHevyConnectionByHevyUser(profile.id);
+  // los runs vivos se cancelan antes de la purga, que borra los que vieron datos de hevy: así se revocan sus tokens
   if (owner && owner.userId !== userId) {
     if (!relink) return 'linked_elsewhere';
+    cancelAgentRuns(owner.userId);
     purgeHevyData(owner.userId);
     recordAudit(owner.userId, 'hevy.disconnect');
   }
   const mine = getHevyConnection(userId);
-  if (mine && mine.hevyUserId !== profile.id) purgeHevyData(userId);
+  if (mine && mine.hevyUserId !== profile.id) {
+    cancelAgentRuns(userId);
+    purgeHevyData(userId);
+  }
 
   saveHevyLink(userId, { hevyUserId: profile.id, username: profile.username ?? tokens.username ?? null, scopes: HEVY_SCOPES, ...sealHevyTokens(userId, tokens) });
   recordAudit(userId, 'hevy.connect');
@@ -100,6 +106,8 @@ export async function linkHevyAccount(userId: number, code: string, relink: bool
 /** desconecta y purga toda fila de hevy del titular; false si no tenía conexión */
 export function disconnectHevy(userId: number): boolean {
   const connected = getHevyConnection(userId) !== null;
+  // los runs vivos del titular pudieron ver datos de hevy: se cancelan con sus tokens antes de que la purga los borre
+  cancelAgentRuns(userId);
   purgeHevyData(userId);
   if (connected) recordAudit(userId, 'hevy.disconnect');
   return connected;

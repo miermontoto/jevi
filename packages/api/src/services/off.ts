@@ -133,9 +133,9 @@ export type OffLookup = OffProductRow | 'pending' | 'rate_limited';
 /**
  * la caché si el titular ya vio el producto y sigue fresca; si no, off. un ean nuevo para el titular gasta su tope y
  * un hueco del cupo global aunque esté en caché, y lo caducado solo vuelve a quien ya lo vio: ni el coste ni la
- * respuesta delatan si otro titular lo escaneó
+ * respuesta delatan si otro titular lo escaneó. con retry, una que no tuvo hueco queda pendiente de fondo
  */
-export async function lookupOffProduct(userId: number, ean: string): Promise<OffLookup> {
+export async function lookupOffProduct(userId: number, ean: string, retry: boolean): Promise<OffLookup> {
   const now = Date.now();
   const cached = getOffProduct(ean);
   const fresh = cached && isFresh(cached, now) ? cached : null;
@@ -143,8 +143,9 @@ export async function lookupOffProduct(userId: number, ean: string): Promise<Off
   if (visible && fresh) return fresh;
   // diferencia aceptada: un acierto de caché responde antes que una petición a off
   if (!userLimiter.take(String(userId))) return visible ?? 'rate_limited';
+  // sin retry (lo pidió un agente), nada queda reintentándose de fondo con el cupo de todos
   const pending = (retryAt: number): OffLookup => {
-    if (!fresh) enqueueOffLookup(ean, new Date(retryAt));
+    if (!fresh && retry) enqueueOffLookup(ean, new Date(retryAt));
     return visible ?? 'pending';
   };
   if (!(await hasRoom())) return pending(now);

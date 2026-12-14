@@ -32,8 +32,14 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
     'el webhook firmado y el enlace oauth llegan con la cuenta de hevy, que es única (UNIQUE(hevy_user_id)) y resuelve al titular',
   'queries/hevy.ts:listDueHevyConnections → hevyConnection': 'el sondeo recorre las conexiones de todos los titulares; cada sync va luego por su titular',
   'queries/hevy.ts:listDueHevyConnections → consents': 'el sondeo descarta a quien no tiene el consentimiento de salud vigente: correlacionado con la conexión de cada titular',
+  'queries/agent.ts:listUsersWithActiveRuns → rhRun': 'al arrancar: quién tiene runs vivos, para cancelar los de cada titular sin su consentimiento',
+  'queries/agent.ts:pruneAgentRunRows → agentFoodRef': 'retención (90 días, la de los runs): lo que vio un run viejo, de todos los titulares',
+  'queries/agent.ts:pruneAgentRunRows → agentReply': 'retención (90 días, la de los runs): la respuesta de un run viejo, de todos los titulares',
+  'queries/meal-photos.ts:isMealPhotoCited → mealPhoto': 'el blob es por contenido y lo comparten titulares: solo se borra si no lo cita ninguna fila',
+  'queries/meal-photos.ts:deleteExpiredMealPhotos → mealPhoto': 'retención de fotos (30 días desde que cerró la estimación), de todos los titulares',
+  'queries/meal-photos.ts:deleteExpiredMealPhotos → mealEstimate': 'la subconsulta de la retención: las estimaciones cerradas de antes del corte',
   ...Object.fromEntries(
-    ['hevyConnection', 'hevyRoutine', 'hevyStaleWeek', 'hevyTemplate', 'hevyWorkout', 'weightEntry'].map((table) => [
+    ['hevyConnection', 'hevyRoutine', 'hevyStaleWeek', 'hevyTemplate', 'hevyWorkout', 'weightEntry', 'rhRun'].map((table) => [
       `queries/hevy.ts:purgeAllHevyData → ${table}`,
       'purge-hevy --all (operador): hevy retiró el acceso de la app y se borra lo de hevy de todos los titulares',
     ]),
