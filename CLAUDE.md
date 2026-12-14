@@ -10,6 +10,7 @@ Single process: Hono on :3000 serves `/api/*` and the SvelteKit SPA (adapter-sta
 - `packages/web` — SvelteKit 5 SPA, paraglide i18n (en base, es), PWA (generated sw, `200.html` precached).
 - `packages/contracts` — enums, types and pure helpers shared by api and web.
 - `packages/metrics` — pure engine: no IO, clock, randomness or `@platform` (`purity.test.ts`).
+- `packages/foods` — builds the read-only `foods.sqlite` (CIQUAL 2025 + USDA Foundation/SR Legacy, per 100 g, FTS5) from `sources.json` (URLs, versions, licences, sha256 pins) plus the reviewed `aliases.csv`/`portions.csv`. The api imports only `@jevi/foods/schema` (search SQL, `toFtsQuery`).
 
 ## Commands
 
@@ -21,6 +22,7 @@ pnpm check                        # oxlint + tsc (api, contracts, metrics) + par
 pnpm test                         # node:test via `tsx --test` in every package (no vitest)
 pnpm build                        # web → packages/api/static → api (dist + migrations)
 pnpm db:generate --name=<change>  # drizzle migration from db/schema.ts; review the SQL before committing
+pnpm foods:build [--out <path>] [--cache <dir>]  # foods.sqlite (default packages/api/data/); downloads ~80 MB into packages/foods/.cache once
 pnpm version:bump                 # VERSION in packages/api/src/constants.ts (the pre-commit hook does it)
 pnpm --filter @jevi/api hevy:types  # regenerate services/hevy/openapi.d.ts + openapi.meta.json from Hevy's published spec
 docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every Hevy-derived row of every user (ledgered)
@@ -35,6 +37,9 @@ docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every
 - **i18n**: no user-facing string outside `packages/web/messages/{en,es}.json` and `messages/legal/`; both locales keep the same keys; Spanish with full diacritics. Legal pages are DRAFTS until reviewed (`DraftNotice`).
 - **Hevy provenance**: every row from Hevy lives in a table with `hevy_derived` (connection, workouts, routines, templates, stale weeks, `weight_entry` rows with source `hevy`); `purgeHevyData` must delete all of them, and a new Hevy table goes there too (`routes/hevy.test.ts` checks every `hevy_derived` column). Hevy writes go through queries that re-check the link (`hevy_user_id`) inside their transaction, so a sync in flight can't resurrect a disconnected account.
 - **Hevy calls**: only through `services/hevy/client.ts` (global 800/5-min budget; only a background 429 from api.hevyapp.com pauses it; runtime zod on every shape: the spec marks all fields optional). Never trust `page_count`: listings go through `walk` in `sync.ts` (per-list and per-run page caps, an empty page ends it). Tests never touch the network: `testing/fake-hevy.ts` replaces `fetch` and throws on any other host.
+- **Foods DB**: `FOODS_DB_PATH` (default `./data/foods.sqlite`; image: `/app/foods/foods.sqlite`, outside the data volume) opened as its own `readonly` connection (`db/foods.ts`), not ATTACHed: better-sqlite3 is built without URI filenames, so `?mode=ro` can't be used. Missing or wrong schema → search without CIQUAL/USDA, never a failed boot. Bump `FOODS_SCHEMA_VERSION` when its DDL changes. Changing a source = new URL/version/sha256 in `sources.json`; a dangling ref in the CSVs fails the build.
+- **Open Food Facts**: only `services/off.ts` calls it (v2 product by GTIN, UA `jevi/<VERSION> (<PUBLIC_BASE_URL>)`, never personal data; global 12/min budget, 6/min per user; fetch in `ROOT_CONTEXT` so the EAN stays out of spans). `off_product` caches found/not_found (30/7 days) with no user or scan data; busy/down → `off_pending`, drained by `jobs/off.ts`. Text search only offers OFF products the user already logged. Food identifiers go in query strings, never paths (the access log records paths). Tests use `testing/fake-off.ts`.
+- **Weights**: one row per (user, day, source); the effective one follows `WEIGHT_PRECEDENCE` (manual > device > hevy). Manual rows have `hevy_derived = 0`, so a Hevy disconnect keeps them.
 - **Health consent**: connecting, polling, syncing and the webhook all require an active `health_data` consent of the current `CONSENT_VERSION` (bumping it pauses sync until users re-consent). Withdrawing it purges Hevy data in the same transaction (`services/consents.ts`).
 - OAuth connect state is in-memory and single-use (`services/hevy/connect.ts`): a restart only drops pending connects. Per-user limits use `src/rate-limit.ts` (platform's limiter isn't exported).
 - **Body limit**: `createPlatformApp` caps every `/api/*` body at 1 MiB (413) before the session gate. A route that needs more, or a pre-auth one with a tighter cap (the Hevy webhook), goes in `bodyLimit.exempt` and sets its own `bodyLimit` on the route, after auth: never raise the global one.
@@ -50,6 +55,7 @@ docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every
 - Prod runs on this host (container on 127.0.0.1/172.17.0.1:3008). With it up, dev needs another `PORT` in `.env.local`. Smoke-test a build from a copy under the scratchpad (no `.env`, free port) and stop it by exact PID; never `pkill`/broad `pgrep`.
 - `data/` holds health data: excluded from git, Docker context and Syncthing (`(?d)jevi/data`). Secrets live in `/home/mier/secrets/jevi.env`, backups in `/home/mier/backups/jevi`.
 - Hevy env: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` (also the webhook HMAC key), `SECRET_BOX_KEYS` + `SECRET_BOX_CURRENT_KID` (sealed tokens), `PUBLIC_BASE_URL` (callback `…/api/hevy/oauth/callback`, or `HEVY_REDIRECT_URI`). Missing any → Hevy is off (status `available: false`, webhook 404). Hevy has no token revocation endpoint: disconnect deletes the sealed tokens. `HEVY_WORKOUT_URL` (Open in Hevy) is unverified.
+- fdc.nal.usda.gov's load balancer sometimes serves a stale, incomplete zip at the same URL: `sources.ts` retries a sha256 mismatch before failing. The Docker build keeps downloads in the BuildKit cache `jevi-foods-sources`.
 - `hevy:types` sanitizes the spec before openapi-typescript (one schema has `required: true`); the weekly drift job only logs.
 - `scripts/deploy-on-stop.sh` is not registered as a hook; it refuses to build with a dirty, unpinned or unpublished platform submodule.
 
