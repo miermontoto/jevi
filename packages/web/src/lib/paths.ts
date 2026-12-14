@@ -6,6 +6,7 @@ export const REVIEWS_PATH = '/reviews';
 export const SETTINGS_PATH = '/settings';
 export const SESSIONS_PATH = '/settings/sessions';
 export const HEVY_SETTINGS_PATH = '/settings/hevy';
+export const AGENT_SETTINGS_PATH = '/settings/agent';
 export const LOGIN_PATH = '/login';
 export const PRIVACY_PATH = '/privacy';
 export const TERMS_PATH = '/terms';
@@ -16,6 +17,8 @@ export const SW_PATH = '/sw.js';
 // día de /food (yyyy-mm-dd) y la dependencia que recarga el día y el peso tras un cambio
 export const DATE_PARAM = 'date';
 export const DAY_DEPENDENCY = 'jevi:day';
+// el estado de los agentes (máquinas y avisos de vinculación) que carga el layout raíz
+export const AGENT_DEPENDENCY = 'jevi:agent';
 
 // visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta)
 export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH]);

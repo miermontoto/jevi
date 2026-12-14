@@ -2,6 +2,7 @@
 import { ApiError, createHttp } from '@platform/ui/http';
 import { CONSENT_ERROR } from '@jevi/contracts';
 import type {
+  AgentStatusResponse,
   BarcodeResponse,
   ConsentRequest,
   ConsentWithdrawRequest,
@@ -13,10 +14,15 @@ import type {
   HevyStatusResponse,
   HevyWorkoutsResponse,
   MealCreateRequest,
+  MealEstimateConfirm,
+  MealEstimateRequest,
+  MealEstimatesResponse,
+  MealEstimateView,
   MealItemView,
   MeResponse,
   PrefsPatch,
   SessionsResponse,
+  SimulatedBackend,
   UserFood,
   UserFoodInput,
   WeightRequest,
@@ -54,6 +60,16 @@ export const api = {
   weights: () => get<WeightsResponse>('/api/weights'),
   setWeight: (date: string, weight: WeightRequest) => put<void>(`/api/weights/${date}`, weight),
   removeWeight: (date: string) => del<void>(`/api/weights/${date}`),
+  agent: () => get<AgentStatusResponse>('/api/agent'),
+  confirmMachine: (id: number) => post<AgentStatusResponse>(`/api/agent/machines/${id}/confirm`),
+  unpairMachine: (id: number) => del<AgentStatusResponse>(`/api/agent/machines/${id}`),
+  dismissPairingNotice: (id: number) => post<AgentStatusResponse>(`/api/agent/notices/${id}/dismiss`),
+  pingAgent: () => post<AgentStatusResponse>('/api/agent/ping'),
+  simulatePairing: (backend: SimulatedBackend) => post<AgentStatusResponse>('/api/agent/simulate', { backend }),
+  mealEstimates: (date: string) => get<MealEstimatesResponse>(`/api/meal-estimates?${query({ date })}`),
+  requestMealEstimate: (request: MealEstimateRequest) => post<MealEstimateView>('/api/meal-estimates', request),
+  confirmMealEstimate: (id: number, body: MealEstimateConfirm) => post<DayLogResponse>(`/api/meal-estimates/${id}/confirm`, body),
+  discardMealEstimate: (id: number) => post<void>(`/api/meal-estimates/${id}/discard`),
 };
 
 // el código { error } de una respuesta fallida de la api; null si no lo trae (red caída, cuerpo no json)

@@ -1,6 +1,7 @@
 <script lang="ts">
   // /food: el día con navegación por fechas, totales y estado (el titular lo declara completo o parcial), comidas por
-  // franja con sus líneas (cambiar gramos, quitar) y el alta de alimentos; sin consentimiento de salud, el que lo pide
+  // franja con sus líneas (cambiar gramos, quitar), el alta de alimentos y, con un runner, la estimación con ia; sin
+  // consentimiento de salud, el que lo pide
   import { goto, invalidate } from '$app/navigation';
   import { addDays, MEAL_SLOTS, type DayCompleteness, type MealItemView } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
@@ -10,6 +11,7 @@
   import { grams as gramsLabel, kcal, parseAmount, SLOT_LABELS, SOURCE_LABELS, today } from '$lib/nutrition';
   import AddFood from '$lib/components/food/AddFood.svelte';
   import DayTotals from '$lib/components/food/DayTotals.svelte';
+  import MealEstimates from '$lib/components/food/MealEstimates.svelte';
   import HealthConsent from '$lib/components/HealthConsent.svelte';
   import type { PageProps } from './$types';
 
@@ -24,6 +26,8 @@
   let failed = $state(false);
 
   const day = $derived(data.day);
+  // el agente puede estimar ya: consentimiento de ia y un ordenador confirmado
+  const agentReady = $derived(!!data.agent?.aiConsent && !!data.agent.machines.some((machine) => machine.confirmed));
   const isToday = $derived(day?.date === today());
   const slots = $derived(
     MEAL_SLOTS.map((slot) => {
@@ -99,6 +103,10 @@
   {/if}
 
   {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+
+  {#if data.agent?.available && !data.readonly}
+    <MealEstimates date={day.date} estimates={data.estimates ?? []} ready={agentReady} />
+  {/if}
 
   {#each slots as group (group.slot)}
     <section class="card">
