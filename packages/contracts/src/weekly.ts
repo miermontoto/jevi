@@ -77,7 +77,7 @@ export interface UserTargets extends TargetsValues {
   setAt: number;
 }
 
-// null = nunca elegido (mantener); targets null = los calculados
+// null = nunca elegido (mantener; fijar objetivos propios lo guarda así); targets null = los calculados
 export interface GoalResponse {
   goal: Goal | null;
   targets: UserTargets | null;

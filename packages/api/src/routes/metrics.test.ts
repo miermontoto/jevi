@@ -1,7 +1,7 @@
 // /api/metrics contra la api entera: el historial sintético guardado como lo dejaría hevy (payloads, plantillas,
 // rutinas con rep_range, pesos de hevy y manuales, comidas y completitud) vuelve por la ruta con el mismo bundle y el
-// mismo hash que el motor sobre ese historial; consentimiento en cada ruta, payloads raros, sin hevy, validación y
-// aislamiento entre titulares
+// mismo hash que el motor sobre ese historial; consentimiento en cada ruta, payloads raros, sin hevy, validación,
+// aislamiento entre titulares, y el objetivo guardado con los objetivos propios y sus reglas
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
@@ -18,6 +18,8 @@ import {
   type BodyProfile,
   type DayBundle,
   type Goal,
+  type GoalResponse,
+  type TargetsErrorResponse,
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
@@ -54,6 +56,7 @@ const getJson = async <T>(token: string, path: string): Promise<T> => {
 const send = (method: string) => (token: string, path: string, body: unknown) => app.request(path, { method, headers: { ...cookie(token), ...WRITE }, body: JSON.stringify(body) });
 const put = send('PUT');
 const post = send('POST');
+const del = (token: string, path: string) => app.request(path, { method: 'DELETE', headers: { ...cookie(token), ...WRITE } });
 
 // el titular tiene historial hasta la semana pasada (cerrada: su bundle no depende de hoy)
 const today = () => localDate(Date.now(), DEFAULT_TIMEZONE);
@@ -247,4 +250,50 @@ test('retirar el consentimiento de salud borra el perfil corporal, con su recuen
     [1],
   );
   assert.deepEqual(await getJson(owner.token, `${BASE}/profile`), PROFILE, 'el de otro titular sigue');
+});
+
+test('el objetivo vive en el servidor: el bundle lo usa por defecto y la query lo sustituye', async () => {
+  const { userId, token } = testUser('metrics-goal');
+  store(userId, history);
+  assert.equal((await put(token, `${BASE}/profile`, PROFILE)).status, 204);
+  assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: null, targets: null });
+  for (const body of [{ kind: 'cut', ratePctPerWeek: 2 }, { kind: 'shred', ratePctPerWeek: 0.5 }, { kind: 'cut' }, { ...GOAL, extra: 1 }, null])
+    assert.equal((await put(token, `${BASE}/goal`, body)).status, 400, JSON.stringify(body));
+  assert.equal((await put(token, `${BASE}/goal`, GOAL)).status, 204);
+  assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: GOAL, targets: null });
+  assert.deepEqual(await getJson<WeekBundle>(token, `${BASE}/week?start=${LAST_WEEK}`), buildWeekBundle(history, { asOf: today(), goal: GOAL }, LAST_WEEK));
+  assert.equal((await getJson<WeekBundle>(token, `${BASE}/week?start=${LAST_WEEK}&goal=maintain`)).fields.targets?.value.goal, 'maintain');
+});
+
+test('objetivos propios: las reglas del motor frente a la semana en curso, 422 con los motivos y vuelta a los calculados', async () => {
+  const { userId, token } = testUser('metrics-targets');
+  store(userId, history);
+  const current = await getJson<WeekBundle>(token, `${BASE}/week`);
+  const base = (current.fields.nextTargets ?? current.fields.targets)!.value;
+  const valid = { kcal: Math.round(base.kcal), proteinG: Math.round(base.weightKg * 1.8), fatG: Math.ceil(Math.max(base.weightKg * 0.6, (base.kcal * 0.2) / 9)) + 5 };
+  const saved = await put(token, `${BASE}/targets`, valid);
+  assert.equal(saved.status, 200);
+  const view = (await saved.json()) as GoalResponse;
+  assert.deepEqual({ ...view.targets, setAt: 0 }, { ...valid, carbsG: Math.round(((valid.kcal - 4 * valid.proteinG - 9 * valid.fatG) / 4) * 10) / 10, source: 'manual', setAt: 0 });
+  assert.deepEqual(view.goal, { kind: 'maintain', ratePctPerWeek: 0 }, 'sin objetivo elegido, mantener');
+
+  const rejected: [Record<string, number>, string][] = [
+    [{ ...valid, kcal: Math.floor(base.floorKcal) - 50 }, 'kcal_floor'],
+    [{ ...valid, proteinG: Math.round(base.weightKg) }, 'protein_range'],
+    [{ ...valid, fatG: 10 }, 'fat_min'],
+    [{ ...valid, kcal: Math.round(base.tdeeKcal + base.weightKg * 10) }, 'kcal_rate'],
+  ];
+  for (const [body, issue] of rejected) {
+    const res = await put(token, `${BASE}/targets`, body);
+    assert.equal(res.status, 422, issue);
+    const error = (await res.json()) as TargetsErrorResponse;
+    assert.ok(error.error === 'targets' && error.issues.includes(issue as never), `${issue}: ${error.issues.join(',')}`);
+  }
+  for (const body of [{ ...valid, kcal: 100 }, { ...valid, kcal: 2000.5 }, { ...valid, carbsG: 200 }, { kcal: 2000 }])
+    assert.equal((await put(token, `${BASE}/targets`, body)).status, 400, JSON.stringify(body));
+  const empty = testUser('metrics-targets-empty');
+  assert.deepEqual(await (await put(empty.token, `${BASE}/targets`, valid)).json(), { error: 'targets', issues: ['no_reference'] }, 'sin peso no hay con qué compararlos');
+
+  assert.equal((await del(token, `${BASE}/targets`)).status, 204);
+  assert.deepEqual(await getJson(token, `${BASE}/goal`), { goal: { kind: 'maintain', ratePctPerWeek: 0 }, targets: null });
 });

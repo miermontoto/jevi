@@ -1,13 +1,46 @@
 // el historial del titular para el motor (@jevi/metrics), leído de lo guardado: entrenos de hevy (su payload con zod
 // tolerante: un ejercicio o una serie que no se entiende se salta, nunca tumba la petición), plantillas, rangos de
 // las rutinas, el peso que cuenta cada día y la ingesta con su completitud. con `hevy: false` no entra nada de hevy
-// (para la puerta de ia de hevy). ningún valor de salud va a logs ni spans
+// (para la puerta de ia de hevy). y el objetivo del titular con sus objetivos propios, que se fijan a mano o al
+// confirmar una propuesta de la revisión semanal por el mismo camino. ningún valor de salud va a logs ni spans
 import { z } from 'zod';
-import { EMPTY_BODY_PROFILE, EXERCISE_TYPES, localDate, SET_TYPES, type ExerciseType, type SetType, type WeightSource } from '@jevi/contracts';
-import type { DayInput, ExerciseInput, History, RepRangeInput, SetInput, TemplateInput, WeightInput, WorkoutInput } from '@jevi/metrics';
+import {
+  addDays,
+  DEFAULT_GOAL,
+  EMPTY_BODY_PROFILE,
+  EXERCISE_TYPES,
+  localDate,
+  SET_TYPES,
+  weekStartOf,
+  type ExerciseType,
+  type Goal,
+  type GoalResponse,
+  type SetType,
+  type TargetIssue,
+  type TargetsDraft,
+  type TargetsSource,
+  type UserTargets,
+  type WeekBundle,
+  type WeightSource,
+} from '@jevi/contracts';
+import {
+  buildWeekBundle,
+  checkTargets,
+  type DayInput,
+  type ExerciseInput,
+  type History,
+  type RepRangeInput,
+  type SetInput,
+  type TargetsReference,
+  type TemplateInput,
+  type WeightInput,
+  type WorkoutInput,
+} from '@jevi/metrics';
 import { listDayIntakes, listDayLogs, listMetricsRoutines, listMetricsTemplates, listMetricsWorkouts } from '../queries/metrics.js';
 import { getBodyProfile } from '../queries/users.js';
 import { listEffectiveWeights } from '../queries/weights.js';
+import { getUserGoal, saveUserTargets } from '../queries/weekly.js';
+import type { UserGoalRow } from '../db/schema.js';
 
 // dos años: de sobra para el kalman y los récords, y acota cada petición
 export const METRICS_HISTORY_DAYS = 728;
@@ -17,6 +50,9 @@ const DEFAULT_SET: SetType = 'normal';
 const MS_PER_MINUTE = 60_000;
 // la zona del titular puede ir hasta un día por detrás del utc del inicio
 const TZ_MARGIN_MS = 86_400_000;
+const WEEK_LAST_DAY = 6;
+const DECIMALS = 10;
+const tenth = (n: number): number => Math.round(n * DECIMALS) / DECIMALS;
 
 const num = z
   .number()
@@ -114,4 +150,48 @@ export function loadHistory(userId: number, timezone: string, from: string, to: 
     weights,
     days: daysOf(userId, from, to),
   };
+}
+
+/** la semana iso de `weekStart` vista hoy (o al acabar, si ya acabó), con el historial que pide el motor */
+export function weekBundle(userId: number, timezone: string, weekStart: string, goal: Goal, today: string, { hevy = true } = {}): WeekBundle {
+  const weekEnd = addDays(weekStart, WEEK_LAST_DAY);
+  const history = loadHistory(userId, timezone, addDays(weekStart, -METRICS_HISTORY_DAYS), today < weekEnd ? today : weekEnd, { hevy });
+  return buildWeekBundle(history, { asOf: today, goal }, weekStart);
+}
+
+/** el objetivo guardado; mantener si nunca eligió */
+export const goalOf = (row: UserGoalRow | null): Goal => (row ? { kind: row.kind, ratePctPerWeek: row.ratePct } : DEFAULT_GOAL);
+
+export const goalView = (userId: number): GoalResponse => {
+  const row = getUserGoal(userId);
+  return { goal: row && goalOf(row), targets: row?.targets ?? null };
+};
+
+/** lo que acota unos objetivos en una semana: el peso y el suelo de sus objetivos más recientes y su tdee; null sin objetivos */
+export function targetsReference(bundle: WeekBundle, previousKcal: number | null): TargetsReference | null {
+  const base = bundle.fields.nextTargets ?? bundle.fields.targets;
+  return base && { weightKg: base.value.weightKg, floorKcal: base.value.floorKcal, tdeeKcal: bundle.fields.tdee?.value.kcal ?? null, previousKcal };
+}
+
+export interface TargetsOrigin {
+  source: TargetsSource;
+  // de una propuesta sobre un bundle con datos de hevy: la desconexión los vacía
+  hevyDerived: boolean;
+  // la propuesta que se confirma con ellos
+  proposalId: number | null;
+}
+
+export type SetTargetsResult = { targets: UserTargets } | { issues: TargetIssue[] } | { closed: true };
+
+/** los objetivos propios, a mano o al confirmar una propuesta: el mismo camino y las mismas reglas (suelo, ritmo, proteína,
+ *  grasa e hidratos) frente a la semana en curso; el tope de paso solo lo aplica propose_targets. closed: la propuesta
+ *  ya estaba decidida */
+export function setUserTargets(userId: number, timezone: string, draft: TargetsDraft, origin: TargetsOrigin, now: number): SetTargetsResult {
+  const today = localDate(now, timezone);
+  const reference = targetsReference(weekBundle(userId, timezone, weekStartOf(today), goalOf(getUserGoal(userId)), today), null);
+  if (!reference) return { issues: ['no_reference'] };
+  const { issues, carbsG } = checkTargets(draft, reference);
+  if (issues.length) return { issues };
+  const targets: UserTargets = { kcal: Math.round(draft.kcal), proteinG: tenth(draft.proteinG), fatG: tenth(draft.fatG), carbsG, source: origin.source, setAt: now };
+  return saveUserTargets(userId, targets, origin.hevyDerived, origin.proposalId) ? { targets } : { closed: true };
 }
