@@ -9,7 +9,7 @@ import { createLogger } from '@platform/observability';
 import {
   CONSENT_KINDS,
   CONSENT_TEXT_KINDS,
-  CONSENT_VERSION,
+  CONSENT_VERSIONS,
   LOCALES,
   SHA256_HEX_LENGTH,
   TERMS_CONSENT,
@@ -57,18 +57,18 @@ const prefsSchema = z
   .strict()
   .refine((prefs) => Object.keys(prefs).length > 0);
 
-// el titular consiente la versión vigente del texto que se le sirvió en su idioma (su sha256 vuelve como prueba); los
-// términos, con la casilla de la edad mínima
+// el titular consiente la versión vigente (la de su clase, leída en cada petición) del texto que se le sirvió en su
+// idioma (su sha256 vuelve como prueba); los términos, con la casilla de la edad mínima
 const consentSchema = z
   .object({
     kind: z.enum(CONSENT_TEXT_KINDS),
-    version: z.literal(CONSENT_VERSION),
+    version: z.string(),
     locale: z.enum(LOCALES),
     textSha256: z.string().regex(new RegExp(`^[0-9a-f]{${SHA256_HEX_LENGTH}}$`)),
     ageConfirmed: z.literal(true).optional(),
   })
   .strict()
-  .refine((consent) => consent.kind !== TERMS_CONSENT || consent.ageConfirmed === true);
+  .refine((consent) => consent.version === CONSENT_VERSIONS[consent.kind] && (consent.kind !== TERMS_CONSENT || consent.ageConfirmed === true));
 const consentTextSchema = z.object({ kind: z.enum(CONSENT_TEXT_KINDS), locale: z.enum(LOCALES) }).strict();
 const withdrawSchema = z.object({ kind: z.enum(CONSENT_KINDS) }).strict();
 const deleteSchema = z.object({ phrase: z.string().max(DELETE_PHRASE_MAX) }).strict();
@@ -78,7 +78,7 @@ const account = new Hono<AppEnv>();
 // los términos vigentes aceptados, nunca aceptados o aceptados en otra versión (la web pide aceptarlos)
 function termsStatus(userId: number): TermsStatus {
   const version = activeConsentVersion(userId, TERMS_CONSENT);
-  return version === CONSENT_VERSION ? 'accepted' : version === null ? 'new' : 'changed';
+  return version === CONSENT_VERSIONS[TERMS_CONSENT] ? 'accepted' : version === null ? 'new' : 'changed';
 }
 
 account.get('/me', (c) => c.json<MeResponse>({ user: c.get('user'), readonly: c.get('readonly'), termsStatus: termsStatus(c.get('user').id) }));

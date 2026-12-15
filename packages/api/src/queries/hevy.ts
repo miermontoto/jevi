@@ -1,7 +1,7 @@
 // filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
 // sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
 import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
-import { CONSENT_VERSION, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
+import { CONSENT_VERSIONS, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import {
   consents,
@@ -148,7 +148,7 @@ export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWi
               and(
                 eq(consents.userId, hevyConnection.userId),
                 eq(consents.kind, HEALTH_DATA_CONSENT),
-                eq(consents.version, CONSENT_VERSION),
+                eq(consents.version, CONSENT_VERSIONS[HEALTH_DATA_CONSENT]),
                 isNull(consents.withdrawnAt),
               ),
             ),

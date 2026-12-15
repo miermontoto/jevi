@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { after, test } from 'node:test';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { ACCOUNT_ERRORS, CONSENT_VERSION, type ConsentTextResponse, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
+import { ACCOUNT_ERRORS, CONSENT_VERSIONS, type ConsentTextResponse, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { authSession, consents, deletionLedger, hevyConnection, routineProposal } from '../db/schema.js';
@@ -260,7 +260,7 @@ test('consentir exige la versión vigente y el sha256 del texto servido; despué
     app.request('/api/consents', { method: 'POST', headers: { cookie: session(token), ...SAME_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const text = async (kind: string, locale: string) => (await app.request(`/api/consents/text?kind=${kind}&locale=${locale}`, { headers: { cookie: session(token) } })).json() as Promise<ConsentTextResponse>;
   const served = await text('health_data', 'es');
-  assert.equal(served.version, CONSENT_VERSION);
+  assert.equal(served.version, CONSENT_VERSIONS.health_data);
   assert.equal(served.textSha256, createHash('sha256').update(served.paragraphs.join('\n\n')).digest('hex'), 'el sha256 es el de los párrafos servidos');
   assert.ok(served.paragraphs.at(-1)!.startsWith('Consiento explícitamente'), 'en el idioma pedido');
   assert.notEqual((await text('health_data', 'en')).textSha256, served.textSha256);

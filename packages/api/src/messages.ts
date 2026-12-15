@@ -3,7 +3,7 @@
 // se mostró) y la frase que confirma el borrado de la cuenta. son los mismos json de packages/web/messages,
 // empaquetados en el build de la api
 import { createHash } from 'node:crypto';
-import { CONSENT_VERSION, type ConsentTextKind, type ConsentTextResponse, type Locale } from '@jevi/contracts';
+import { CONSENT_VERSIONS, type ConsentTextKind, type ConsentTextResponse, type Locale } from '@jevi/contracts';
 import en from '../../web/messages/en.json' with { type: 'json' };
 import es from '../../web/messages/es.json' with { type: 'json' };
 import legalEn from '../../web/messages/legal/en.json' with { type: 'json' };
@@ -28,7 +28,7 @@ export const CONSENT_TEXT_KEYS: Readonly<Record<ConsentTextKind, readonly string
 /** el texto que se consiente de `kind` en `locale`, con el sha256 de sus párrafos unidos por una línea en blanco */
 export function consentText(kind: ConsentTextKind, locale: Locale): ConsentTextResponse {
   const paragraphs = CONSENT_TEXT_KEYS[kind].map((key) => CATALOGS[locale][key]!);
-  return { kind, version: CONSENT_VERSION, locale, paragraphs, textSha256: createHash('sha256').update(paragraphs.join(PARAGRAPH_BREAK)).digest('hex') };
+  return { kind, version: CONSENT_VERSIONS[kind], locale, paragraphs, textSha256: createHash('sha256').update(paragraphs.join(PARAGRAPH_BREAK)).digest('hex') };
 }
 
 const normalize = (text: string): string => text.normalize('NFKC').trim().replace(SPACES_RE, ' ').toLocaleLowerCase();

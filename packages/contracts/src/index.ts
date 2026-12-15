@@ -33,9 +33,14 @@ export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
 // aparte del de salud: sin él no corre ningún agente; retirarlo cancela los runs del titular, revoca sus tokens y
 // borra lo que generó la ia sin confirmar
 export const AI_PROCESSING_CONSENT = 'ai_processing' satisfies ConsentKind;
-// versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión). solo cuenta un
-// consentimiento de esta versión: cambiarla pide consentir otra vez
-export const CONSENT_VERSION = 'draft-2026-12-09';
+const FIRST_CONSENT_VERSION = 'draft-2026-12-09';
+// versión vigente del texto de cada clase (los legales siguen en borrador hasta su revisión). solo cuenta un
+// consentimiento de la versión de su clase: subir una pide consentir otra vez esa clase, no las demás
+export const CONSENT_VERSIONS: Readonly<Record<ConsentKind, string>> = {
+  terms: FIRST_CONSENT_VERSION,
+  health_data: FIRST_CONSENT_VERSION,
+  ai_processing: FIRST_CONSENT_VERSION,
+};
 export const SHA256_HEX_LENGTH = 64;
 // las clases con un texto que se consiente (el servidor lo sirve y calcula su sha256)
 export const CONSENT_TEXT_KINDS = [TERMS_CONSENT, HEALTH_DATA_CONSENT, AI_PROCESSING_CONSENT] as const;
