@@ -1,8 +1,8 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  // en la raíz de dist las dos: connection.ts busca las migraciones en dist/db/migrations
-  entry: { index: 'src/index.ts', 'purge-hevy': 'src/cli/purge-hevy.ts' },
+  // en la raíz de dist todas: connection.ts busca las migraciones en dist/db/migrations
+  entry: { index: 'src/index.ts', 'purge-hevy': 'src/cli/purge-hevy.ts', 'restore-routine': 'src/cli/restore-routine.ts' },
   format: ['esm'],
   dts: false,
   clean: true,

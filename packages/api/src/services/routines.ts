@@ -23,7 +23,9 @@ import {
   createAgentRoutineProposal,
   dismissRoutineProposalRow,
   finishRoutineProposal,
+  getRoutineProposalForOperator,
   recordRoutineBefore,
+  saveRestoredRoutine,
   getRoutineProposal,
   listRoutineProposals,
   saveCodeRoutineProposals,
@@ -39,7 +41,7 @@ import { BudgetBusyError } from '../request-budget.js';
 import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi, type HevyRoutinePut } from './hevy/client.js';
-import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
+import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, routinePutShape, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
 import { routineWritesBlocked } from './hevy/spec-drift.js';
 import { hevyAccessToken, hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
@@ -303,4 +305,46 @@ export async function confirmAgentRoutineChange(userId: number, proposal: Weekly
   if (row.status !== 'proposed') return { ok: true };
   const applied = await applyRoutineProposal(userId, { id: row.id, updatedAt: row.updatedAt.getTime() });
   return 'error' in applied ? applied : { ok: true };
+}
+
+// lo que responde restore-routine: restaurada; sin propuesta, o sin PUT que deshacer; la rutina se movió desde el
+// re-GET de ese PUT (o no lo hubo), o ya no existe; sin enlace activo; sin hueco o hevy caído; o un fallo de la escritura
+export type RoutineRestore = 'restored' | 'not_found' | 'nothing_to_restore' | 'changed' | 'gone' | 'disconnected' | 'rate_limited' | 'unavailable' | RoutineFailure;
+
+const parsedRoutine = (json: string | null) => {
+  const parsed = json === null ? null : writableRoutineSchema.safeParse(JSON.parse(json));
+  return parsed?.success ? parsed.data : null;
+};
+
+/** operador: vuelve a escribir en hevy la rutina de justo antes del PUT de una propuesta (hevy_before_json) con el mismo
+ *  GET → PUT → re-GET que aplicar. si se movió desde lo que dejó ese PUT, `changed` salvo con `force`. la propuesta no
+ *  cambia; HEVY_ROUTINE_WRITE no aplica (es para deshacer) */
+export async function restoreRoutineProposal(id: number, { force = false } = {}): Promise<RoutineRestore> {
+  const row = getRoutineProposalForOperator(id);
+  if (!row) return 'not_found';
+  if (row.hevyBeforeJson === null) return 'nothing_to_restore';
+  const before = parsedRoutine(row.hevyBeforeJson);
+  if (!before) return 'shape';
+  const conn = getHevyConnection(row.userId);
+  if (conn?.status !== 'active') return 'disconnected';
+  // updated_at de la rutina tras la escritura de jevi (su re-GET): null si no lo hubo
+  const written = parsedRoutine(row.hevyResponseJson);
+  try {
+    const options = await reserveRoutineWrite(HEVY_INTERACTIVE_WAIT_MS);
+    await hevyAccessToken(row.userId, conn.hevyUserId);
+    const done = await writeRoutine(hevyApiFor(row.userId, conn.hevyUserId, options), {
+      userId: row.userId,
+      routineId: row.routineId,
+      fresh: (routine) => force || routine.updated_at === written?.updated_at,
+      build: () => ({ body: routinePutShape(before) }),
+    });
+    if (done.routine) saveRestoredRoutine(row.userId, conn.hevyUserId, done.routine);
+    if (done.status === 'applied') return 'restored';
+    if (done.status === 'superseded') return done.routine ? 'changed' : 'gone';
+    return done.failure ?? 'unverified';
+  } catch (err) {
+    log.warn(`rutina sin restaurar (titular ${row.userId}): ${codeOf(err)}`);
+    const error = errorOf(err);
+    return error === API_ERRORS.rateLimited ? 'rate_limited' : error === API_ERRORS.hevyDisconnected ? 'disconnected' : 'unavailable';
+  }
 }

@@ -168,3 +168,13 @@ export const dismissRoutineProposalRow = (userId: number, seen: SeenProposal): b
     .set({ status: 'dismissed', updatedAt: sql`max(${routineProposal.updatedAt} + 1, ${Date.now()})` })
     .where(and(eq(routineProposal.userId, userId), seenVersion(seen)))
     .run().changes > 0;
+
+/** operador (restore-routine): una propuesta por su id, de cualquier titular */
+export const getRoutineProposalForOperator = (id: number): RoutineProposalRow | undefined => getDb().select().from(routineProposal).where(eq(routineProposal.id, id)).get();
+
+// la copia de la sync tras restaurar una rutina (la propuesta no cambia)
+export const saveRestoredRoutine = (userId: number, hevyUserId: string, routine: RoutineCopy): void =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    saveRoutineCopy(userId, routine, new Date(), tx);
+  });

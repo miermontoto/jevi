@@ -130,24 +130,34 @@ export function routineChangeIssues(routine: WritableRoutine, exerciseId: string
 export function routinePutBody(routine: WritableRoutine, exerciseId: string, change: RoutineChange): { body: HevyRoutinePut } | { failure: RoutineFailure } {
   const issues = routineChangeIssues(routine, exerciseId, change);
   if (issues.length) return { failure: issues.includes('missing') ? 'shape' : 'unsupported' };
-  const changedSet = (set: RoutineSet): Record<string, unknown> => ({
-    ...omit(set, 'set'),
-    ...(isWorkingSet(set) && weightChange(change) ? { weight_kg: change.weightKg } : {}),
-    ...(isWorkingSet(set) && rangeChange(change) ? { rep_range: { ...set.rep_range, start: change.repMin ?? set.rep_range!.start, end: change.repMax ?? set.rep_range!.end } } : {}),
-  });
-  const exercises = byIndex(routine.exercises).map((exercise) =>
-    exercise.exercise_template_id === exerciseId
-      ? { ...omit(exercise, 'exercise'), ...(change.restSeconds === null ? {} : { rest_seconds: change.restSeconds }), sets: byIndex(exercise.sets).map(changedSet) }
-      : { ...omit(exercise, 'exercise'), sets: byIndex(exercise.sets).map((set) => omit(set, 'set')) },
-  );
-  return { body: { routine: { ...omit(routine, 'routine'), exercises } } as HevyRoutinePut };
+  return {
+    body: routinePutShape(routine, {
+      exerciseId,
+      exercise: change.restSeconds === null ? {} : { rest_seconds: change.restSeconds },
+      set: (set) => ({
+        ...(isWorkingSet(set) && weightChange(change) ? { weight_kg: change.weightKg } : {}),
+        ...(isWorkingSet(set) && rangeChange(change) ? { rep_range: { ...set.rep_range, start: change.repMin ?? set.rep_range!.start, end: change.repMax ?? set.rep_range!.end } } : {}),
+      }),
+    }),
+  };
 }
 
-/** el GET llevado a la forma del PUT, sin cambios: sin los campos de solo lectura y en el orden de index */
-export const routinePutShape = (routine: WritableRoutine): HevyRoutinePut =>
-  ({
-    routine: { ...omit(routine, 'routine'), exercises: byIndex(routine.exercises).map((exercise) => ({ ...omit(exercise, 'exercise'), sets: byIndex(exercise.sets).map((set) => omit(set, 'set')) })) },
-  }) as HevyRoutinePut;
+// lo que cambia en un ejercicio (sus campos y los de cada serie) al llevarlo al PUT
+interface ExerciseEdit {
+  exerciseId: string;
+  exercise: Record<string, unknown>;
+  set: (set: RoutineSet) => Record<string, unknown>;
+}
+
+/** el GET llevado a la forma del PUT: sin los campos de solo lectura y en el orden de index, con `edit` aplicado a su
+ *  ejercicio (sin él, la rutina tal cual: lo que restore-routine vuelve a escribir) */
+export const routinePutShape = (routine: WritableRoutine, edit?: ExerciseEdit): HevyRoutinePut => {
+  const exercises = byIndex(routine.exercises).map((exercise) => {
+    const target = edit?.exerciseId === exercise.exercise_template_id ? edit : null;
+    return { ...omit(exercise, 'exercise'), ...target?.exercise, sets: byIndex(exercise.sets).map((set) => ({ ...omit(set, 'set'), ...target?.set(set) })) };
+  });
+  return { routine: { ...omit(routine, 'routine'), exercises } } as HevyRoutinePut;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 // las rutas (solo claves e índices, nunca valores) donde difieren: números con tolerancia, ausente = null, listas de
