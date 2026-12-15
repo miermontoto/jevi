@@ -10,9 +10,9 @@ import { createBlobStore } from '@platform/media';
 import { ACCOUNT_ERRORS, ACCOUNT_EXPORT_FORMAT } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
-import { getDb } from '../db/connection.js';
+import { getDb, getSqlite } from '../db/connection.js';
 import { authSession, deletionLedger, oauthClient, weightEntry } from '../db/schema.js';
-import { EXPORT_OMIT, EXPORT_TABLES, type ExportTable } from '../queries/export.js';
+import { EXPORT_KEYS, EXPORT_OMIT, EXPORT_TABLES, exportPageQuery, type ExportTable } from '../queries/export.js';
 import { prepareMealPhoto } from '../services/agent/photos.js';
 import { OFF_PRODUCT, SEALED_TOKENS, SEED_EAN, seedAccount } from '../testing/account-env.js';
 import { PHOTO } from '../testing/agent-env.js';
@@ -54,6 +54,24 @@ async function seeded(sub: string) {
   const user = testUser(sub);
   return { ...user, ...(await seedAccount(user.userId, user.token)) };
 }
+
+// el plan de sqlite de cada página, la primera y una del medio: la tabla se busca por un índice que empieza por su
+// titular (o por su run, o su clave es el titular), nunca un SCAN ni un orden aparte (USE TEMP B-TREE), y ninguna
+// clave es nula (los row values saltarían esas filas)
+const OWNED_SEARCH_RE = /\((user_id|run_id|rowid)=\?/;
+const SORT_RE = /TEMP B-TREE/;
+test('cada página de la exportación es un rango de un índice: no recorre la tabla entera ni ordena aparte', () => {
+  for (const name of Object.keys(EXPORT_TABLES) as ExportTable[]) {
+    (EXPORT_KEYS[name] ?? []).forEach((column) => assert.ok(column.notNull, `${name}.${column.name}: una clave nula saltaría filas`));
+    const middle = Array.from({ length: (EXPORT_KEYS[name]?.length ?? 0) + 1 }, () => 0);
+    for (const cursor of [null, middle]) {
+      const { sql, params } = exportPageQuery(1, name, cursor, EXPORT_PAGE_ROWS).toSQL();
+      const plan = (getSqlite().prepare(`explain query plan ${sql}`).all(...params) as { detail: string }[]).map((row) => row.detail);
+      const search = plan.find((detail) => detail.startsWith(`SEARCH ${getTableName(EXPORT_TABLES[name])} `)) ?? '';
+      assert.ok(OWNED_SEARCH_RE.test(search) && !plan.some((detail) => SORT_RE.test(detail)), `${name}: ${plan.join(' | ')}`);
+    }
+  }
+});
 
 test('toda tabla del titular sale en la exportación o está excluida con su porqué; el resto de tablas no es de nadie', () => {
   const owned = [...userTables().keys()];

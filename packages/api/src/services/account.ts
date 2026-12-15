@@ -23,7 +23,6 @@ import { runnerOAuth } from './agent/runner.js';
 import { APP_NAME, EXPORT_PAGE_ROWS, VERSION } from '../constants.js';
 
 const SEPARATOR = ',';
-const NO_ROWS = 0;
 
 /** el documento export/1 del titular, por trozos: cabecera, cada tabla por su nombre sql con sus filas por páginas, y
  *  el cierre */
@@ -32,8 +31,8 @@ export function* exportAccount(userId: number, now = new Date()): Generator<stri
   yield `${JSON.stringify(header).slice(0, -1)},"tables":{`;
   for (const [i, name] of (Object.keys(EXPORT_TABLES) as ExportTable[]).entries()) {
     yield `${i ? SEPARATOR : ''}${JSON.stringify(getTableName(EXPORT_TABLES[name]))}:[`;
-    let after: number | null = NO_ROWS;
-    for (let first = true; after !== null; first = false) {
+    let after: readonly unknown[] | null = null;
+    for (let first = true; first || after !== null; first = false) {
       const page = exportPage(userId, name, after, EXPORT_PAGE_ROWS);
       if (page.rows.length) yield `${first ? '' : SEPARATOR}${page.rows.map((row) => JSON.stringify(row)).join(SEPARATOR)}`;
       after = page.rows.length === EXPORT_PAGE_ROWS ? page.last : null;

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ef7eab5d-3efd-4ad9-9726-29e73e053d6f",
+  "id": "e797bf35-690d-4ade-95a3-3caa4f05981e",
   "prevId": "7de4b347-ae08-4514-bb84-8506f817f207",
   "tables": {
     "agent_food_ref": {
@@ -1464,6 +1464,13 @@
             "food_ref"
           ],
           "isUnique": false
+        },
+        "idx_meal_item_user": {
+          "name": "idx_meal_item_user",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -2384,6 +2391,13 @@
           "name": "idx_recipe_item_recipe",
           "columns": [
             "recipe_id"
+          ],
+          "isUnique": false
+        },
+        "idx_recipe_item_user": {
+          "name": "idx_recipe_item_user",
+          "columns": [
+            "user_id"
           ],
           "isUnique": false
         }
@@ -3894,6 +3908,13 @@
           "name": "idx_saved_meal_item_meal",
           "columns": [
             "saved_meal_id"
+          ],
+          "isUnique": false
+        },
+        "idx_saved_meal_item_user": {
+          "name": "idx_saved_meal_item_user",
+          "columns": [
+            "user_id"
           ],
           "isUnique": false
         }

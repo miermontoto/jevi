@@ -314,7 +314,8 @@ export const mealItem = sqliteTable(
     basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_meal_item_meal').on(t.mealId), index('idx_meal_item_user_ref').on(t.userId, t.foodRef)],
+  // food_ref puede ser nulo: la exportación pagina por idx_meal_item_user (titular y rowid)
+  (t) => [index('idx_meal_item_meal').on(t.mealId), index('idx_meal_item_user_ref').on(t.userId, t.foodRef), index('idx_meal_item_user').on(t.userId)],
 );
 
 // completitud declarada de un día (sin fila: parcial con algo registrado, sin registrar si no)
@@ -362,7 +363,8 @@ export const recipeItem = sqliteTable(
     grams: real('grams').notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_recipe_item_recipe').on(t.recipeId)],
+  // por titular: la exportación pagina por él (con el rowid que cierra el índice)
+  (t) => [index('idx_recipe_item_recipe').on(t.recipeId), index('idx_recipe_item_user').on(t.userId)],
 );
 
 // comida guardada para volver a registrarla de un toque: copia de las líneas de un día y momento (con su foto)
@@ -395,7 +397,7 @@ export const savedMealItem = sqliteTable(
     basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_saved_meal_item_meal').on(t.savedMealId)],
+  (t) => [index('idx_saved_meal_item_meal').on(t.savedMealId), index('idx_saved_meal_item_user').on(t.userId)],
 );
 
 // ---------- open food facts ----------
