@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { QUESTION_TTL_MS, RUN_STATUS } from '@platform/runner-host';
+import { QUESTION_STATUS, QUESTION_TTL_MS, RUN_STATUS } from '@platform/runner-host';
 import { AGENT_RUN_EVENT_KIND, V0_RESULT_STATUS, type RunV0 } from '@platform/runner-protocol';
 import { addDays, AI_PROCESSING_CONSENT, DEFAULT_TIMEZONE, localDate, weekStartOf, type AgentRunFeed, type WeeklyStatusResponse, type WorkoutEvaluationsResponse } from '@jevi/contracts';
 import { syntheticHistory } from '@jevi/metrics';
@@ -212,7 +212,7 @@ test('las opciones: el kit rechaza ids y etiquetas que no se ven; de una fila de
   assert.equal((await answer(user.token, questionId, '\u202Eab')).status, 204);
 });
 
-test('una pregunta con una url no se enseña ni deja el run esperando; informar de una cancela su run', async () => {
+test('una pregunta con una url no se enseña, se cierra y no deja el run esperando; informar de una cancela su run', async () => {
   const user = await questionUser('questions-url');
   assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);
   const phishing = await claimRun(user.daemon);
@@ -221,6 +221,7 @@ test('una pregunta con una url no se enseña ni deja el run esperando; informar 
   assert.ok(asked.ok);
   await finish(user.daemon, phishing.run);
   assert.equal(runRow(phishing.run.id).status, RUN_STATUS.queued, 'como si no hubiera preguntado: el re-encolado de siempre');
+  assert.equal(runnerHost.questions.get(user.userId, asked.data.questionId)?.status, QUESTION_STATUS.canceled, 'y cerrada, no pendiente hasta caducar');
   assert.equal((await workoutsOf(user.token))[0]!.question, null);
   assert.equal((await answer(user.token, asked.data.questionId, 'x')).status, 409);
 

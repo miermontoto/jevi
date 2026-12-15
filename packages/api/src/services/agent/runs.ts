@@ -2,10 +2,10 @@
 // titular conteste (questions-lite del kit) con la respuesta que lo reanuda en el segmento siguiente (runs.reply), y su
 // feed en vivo. todo por titular y con los consentimientos y la puerta de hevy de su clase. la pregunta es texto del
 // agente (y lo que leyó puede venir de off, que edita cualquiera): llega como texto plano sin caracteres de control, con
-// su etiqueta de ia, y una con una url no se enseña (ni deja el run esperando); informar de ella cancela el run. la
-// respuesta se valida contra su clase y sus opciones. el feed solo lleva las tools de jevi de la clase del run por
-// nombre: ni argumentos (el body del evento los resume), ni resultados, ni la prosa del agente, que puede citar valores
-// de salud
+// su etiqueta de ia, y una con una url no se enseña (ni deja el run esperando: se cierra al acabar el turno); informar
+// de ella cancela el run. la respuesta se valida contra su clase y sus opciones. el feed solo lleva las tools de jevi de
+// la clase del run por nombre: ni argumentos (el body del evento los resume), ni resultados, ni la prosa del agente, que
+// puede citar valores de salud
 import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
 import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, questionOptions, type QuestionRow, type RunStatus } from '@platform/runner-host';
 import {
@@ -69,6 +69,12 @@ const pendingRows = (run: AgentRun): QuestionRow[] => agentHost()?.questions.lis
 
 /** el run deja una pregunta que el titular verá: onResult solo lo deja esperando por una así */
 export const awaitsAnswer = (run: AgentRun, now: number): boolean => pendingRows(run).some((row) => shownQuestion(row, now) !== null);
+
+/** cierra las pendientes del run que el titular nunca verá (la de un enlace): el kit no lo deja esperando por ellas */
+export const closeHiddenQuestions = (run: AgentRun, now: number): void =>
+  pendingRows(run)
+    .filter((row) => shownQuestion(row, now) === null)
+    .forEach((row) => agentHost()?.questions.close(run.userId, row.id));
 
 /** la pregunta pendiente del run, solo mientras espera al titular y no caducó */
 export function pendingQuestion(userId: number, runId: number | null, now = Date.now()): AgentQuestionView | null {

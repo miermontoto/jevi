@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { RUN_STATUS } from '@platform/runner-host';
+import { QUESTION_STATUS, RUN_STATUS } from '@platform/runner-host';
 import type { FakeDaemon } from '@platform/runner-host/testing';
 import { AGENT_RUN_EVENT_KIND, V0_RESULT_STATUS } from '@platform/runner-protocol';
 import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type AgentRunFeed, type WorkoutBundle, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
@@ -263,4 +263,19 @@ test('con el host falso el agente pregunta: el run espera, el titular contesta y
   const read = await callTool(host, second.token, AGENT_TOOL.getAnswer, { questionId });
   assert.ok(read.ok && read.data.status === 'answered' && read.data.answer === 'time' && read.data.optionId === 'time', JSON.stringify(read));
   assert.equal(host.questions.get(user.userId, questionId)?.answerOptionId, 'time', 'la opción elegida queda en answer_option_id');
+});
+
+test('una pregunta con un enlace se cierra al acabar el turno: con la evaluación hecha, el run acaba done y no esperando', async () => {
+  const user = await workoutUser('workout-ask-link');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const { run, token } = await claim(host, user.daemon!);
+  const asked = await callTool(host, token, AGENT_TOOL.askUser, { kind: 'yes_no', text: '¿Lo revisas en evil.example/login?' });
+  assert.ok(asked.ok, JSON.stringify(asked));
+  const sent = await callTool(host, token, AGENT_TOOL.getWorkoutBundle);
+  assert.ok(sent.ok);
+  assert.deepEqual(await callTool(host, token, AGENT_TOOL.submitWorkoutEvaluation, evaluationFrom(sent.data.bundle as WorkoutBundle)), { ok: true, data: { status: 'accepted' } });
+  await done(user.daemon!, run);
+  assert.equal(host.runs.get(user.userId, view.runId!)?.status, RUN_STATUS.done);
+  assert.equal(host.questions.get(user.userId, asked.data.questionId)?.status, QUESTION_STATUS.canceled);
+  assert.deepEqual([(await statusOf(user.token)).evaluations[0]!.status, (await statusOf(user.token)).evaluations[0]!.question], ['done', null]);
 });
