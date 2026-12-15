@@ -74,6 +74,8 @@
     gap: var(--sp-4);
   }
   .document {
+    display: grid;
+    gap: var(--sp-2);
     max-height: 40dvh;
     overflow-y: auto;
     padding: var(--sp-3);
