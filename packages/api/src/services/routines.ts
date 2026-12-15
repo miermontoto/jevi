@@ -18,7 +18,7 @@ import {
   type RoutineProposalView,
 } from '@jevi/contracts';
 import { routineProgressions } from '@jevi/metrics';
-import { getHevyConnection, getHevyRoutine, HevyUnlinkedError, listHevyRoutines } from '../queries/hevy.js';
+import { getHevyConnection, getHevyRoutine, HevyUnlinkedError, listHevyRoutines, probeRoutineOwners } from '../queries/hevy.js';
 import {
   createAgentRoutineProposal,
   dismissRoutineProposalRow,
@@ -38,7 +38,7 @@ import type { SeenProposal } from '../queries/weekly.js';
 import type { RoutineProposalRow, WeeklyProposalRow } from '../db/schema.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError } from '../request-budget.js';
-import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
+import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PROBE_TITLE_MARK, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi, type HevyRoutinePut } from './hevy/client.js';
 import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, routinePutShape, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
@@ -346,5 +346,57 @@ export async function restoreRoutineProposal(id: number, { force = false } = {})
     log.warn(`rutina sin restaurar (titular ${row.userId}): ${codeOf(err)}`);
     const error = errorOf(err);
     return error === API_ERRORS.rateLimited ? 'rate_limited' : error === API_ERRORS.hevyDisconnected ? 'disconnected' : 'unavailable';
+  }
+}
+
+/** la forma de una rutina, solo claves: las de la rutina, si trae sus notas y, por ejercicio, cuántas series y qué
+ *  claves tienen él y sus series */
+export interface RoutineKeys {
+  routine: string[];
+  notes: boolean;
+  exercises: { sets: number; keys: string[]; setKeys: string[] }[];
+}
+// lo que responde probe-routine: leída (o escrita, con el re-GET y su deriva); sin enlace que la tenga; ya no existe;
+// una forma que jevi no reconoce; sin la marca en el título; hevy rechazó el PUT; sin hueco; hevy caído o sin enlace
+export type RoutineProbe =
+  | { result: 'read'; before: RoutineKeys }
+  | { result: 'written'; before: RoutineKeys; after: RoutineKeys | null; drift: string[] | null }
+  | { result: 'not_found' | 'gone' | 'shape' | 'unmarked' | 'rejected' | 'rate_limited' | 'disconnected' | 'unavailable' };
+
+const sortedKeys = (o: object): string[] => Object.keys(o).sort();
+const routineKeys = (routine: WritableRoutine): RoutineKeys => ({
+  routine: sortedKeys(routine),
+  notes: ROUTINE_NOTES_KEY in routine,
+  exercises: routine.exercises.map((exercise) => ({ sets: exercise.sets.length, keys: sortedKeys(exercise), setKeys: [...new Set(exercise.sets.flatMap(sortedKeys))].sort() })),
+});
+
+/** operador: la forma de una rutina en hevy, para decidir HEVY_PUT_KEEPS_ROUTINE_NOTES con datos. por defecto solo la
+ *  lee; con `put`, una escritura idéntica (routinePutShape del GET, sin la guarda de las notas) y su re-GET, solo si su
+ *  título lleva HEVY_PROBE_TITLE_MARK. HEVY_ROUTINE_WRITE no aplica */
+export async function probeRoutine(routineId: string, { put = false } = {}): Promise<RoutineProbe> {
+  const owners = probeRoutineOwners(routineId);
+  if (owners.length !== 1) return { result: 'not_found' };
+  const { userId, hevyUserId } = owners[0]!;
+  try {
+    const options = put ? await reserveRoutineWrite(HEVY_INTERACTIVE_WAIT_MS) : { maxWaitMs: HEVY_INTERACTIVE_WAIT_MS };
+    await hevyAccessToken(userId, hevyUserId);
+    const api = hevyApiFor(userId, hevyUserId, options);
+    const current = await api.routine(routineId);
+    if (current === null) return { result: 'gone' };
+    const parsed = writableRoutineSchema.safeParse(current);
+    if (!parsed.success) return { result: 'shape' };
+    const before = routineKeys(parsed.data);
+    if (!put) return { result: 'read', before };
+    if (!parsed.data.title?.includes(HEVY_PROBE_TITLE_MARK)) return { result: 'unmarked' };
+    const body = routinePutShape(parsed.data);
+    if (!(await api.updateRoutine(routineId, body))) return { result: 'gone' };
+    const after = await api.routine(routineId);
+    const landed = after === null ? null : writableRoutineSchema.safeParse(after);
+    return landed?.success ? { result: 'written', before, after: routineKeys(landed.data), drift: routineDrift(body, landed.data) } : { result: 'written', before, after: null, drift: null };
+  } catch (err) {
+    log.warn(`sonda de rutina fallida (titular ${userId}): ${codeOf(err)}`);
+    if (err instanceof HevyHttpError && err.status === HTTP_STATUS.badRequest) return { result: 'rejected' };
+    const error = errorOf(err);
+    return { result: error === API_ERRORS.rateLimited ? 'rate_limited' : error === API_ERRORS.hevyDisconnected ? 'disconnected' : 'unavailable' };
   }
 }

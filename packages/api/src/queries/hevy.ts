@@ -124,6 +124,14 @@ export interface HevyPollTiming {
 // sondeo: activas, con el consentimiento de datos de salud vigente, y con algo pendiente (el backfill prioritario,
 // un tramo del perezoso o de eventos) o cuyo último sync venció (activeMs si hubo actividad en activeWindowMs, si
 // no idleMs)
+/** operador (probe-routine): los enlaces activos que tienen esa rutina en su copia; si ninguno, todos los activos */
+export function probeRoutineOwners(routineId: string): { userId: number; hevyUserId: string }[] {
+  const active = getDb().select({ userId: hevyConnection.userId, hevyUserId: hevyConnection.hevyUserId }).from(hevyConnection).where(eq(hevyConnection.status, 'active')).all();
+  const holders = new Set(getDb().select({ userId: hevyRoutine.userId }).from(hevyRoutine).where(eq(hevyRoutine.id, routineId)).all().map((row) => row.userId));
+  const owners = active.filter((conn) => holders.has(conn.userId));
+  return owners.length ? owners : active;
+}
+
 export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWindowMs }: HevyPollTiming): number[] =>
   getDb()
     .select({ userId: hevyConnection.userId })
