@@ -5,8 +5,17 @@
 // solo lleva las tools de jevi de la clase del run por nombre: ni argumentos (el body del evento los resume), ni
 // resultados, ni la prosa del agente, que puede citar valores de salud
 import { z } from 'zod';
-import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, type QuestionRow } from '@platform/runner-host';
-import { AGENT_ANSWER_MAX_CHARS, AGENT_ERRORS, AGENT_QUESTION_KINDS, YES_NO_ANSWERS, type AgentQuestionKind, type AgentQuestionView, type AgentRunFeed } from '@jevi/contracts';
+import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, type QuestionRow, type RunStatus } from '@platform/runner-host';
+import {
+  AGENT_ANSWER_MAX_CHARS,
+  AGENT_ERRORS,
+  AGENT_QUESTION_KINDS,
+  RUN_FEED_LIVE_STATUSES,
+  YES_NO_ANSWERS,
+  type AgentQuestionKind,
+  type AgentQuestionView,
+  type AgentRunFeed,
+} from '@jevi/contracts';
 import { listRunToolEvents } from '../../queries/agent.js';
 import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_TOOL, API_ERRORS } from '../../constants.js';
 import { runAccess, runBlocked } from './access.js';
@@ -14,7 +23,7 @@ import { agentHost, type AgentRun } from './host.js';
 import { oneLine, plainText } from './untrusted.js';
 
 // trabajando: en cola, en marcha o sin latido; waiting espera al titular (la web deja de sondear)
-const WORKING: ReadonlySet<string> = new Set([RUN_STATUS.queued, RUN_STATUS.running, RUN_STATUS.lost]);
+const WORKING: ReadonlySet<string> = new Set(RUN_FEED_LIVE_STATUSES satisfies readonly RunStatus[]);
 // el nombre de una tool de jevi en el feed (claude code: mcp__<servidor>__<tool>)
 const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
 const optionsSchema = z.array(z.object({ id: z.string(), label: z.string() }));

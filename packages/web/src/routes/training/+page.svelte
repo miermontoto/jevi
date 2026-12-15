@@ -2,14 +2,19 @@
   // /training: las métricas de la semana calculadas en código sobre los entrenos de hevy (resumen y descarga, series
   // por músculo contra los umbrales de rp, la próxima sesión por doble progresión, récords y e1rm), los cambios de
   // rutina que propone la doble progresión (se aplican en hevy a petición) y los entrenos sincronizados, solo lectura
-  // (las series se registran en hevy) con su enlace
+  // (las series se registran en hevy) con su enlace y su evaluación con ia. mientras alguna se evalúa sin esperar al
+  // titular, su estado se sondea solo
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
   import { HEVY_SETTINGS_PATH } from '$lib/paths';
   import { decimal } from '$lib/nutrition';
   import { METRICS_DEPENDENCY, MUSCLE_LABELS, percent, PR_LABELS, progressionText, signed, ZONE_LABELS } from '$lib/metrics';
   import { invalidate } from '$app/navigation';
+  import { api } from '$lib/api';
+  import { AGENT_POLL_MS } from '$lib/agent';
   import RoutineProposal from '$lib/components/metrics/RoutineProposal.svelte';
+  import WorkoutReview from '$lib/components/metrics/WorkoutReview.svelte';
+  import WorkoutReviews from '$lib/components/metrics/WorkoutReviews.svelte';
   import WeekNav from '$lib/components/metrics/WeekNav.svelte';
   import Sparkline from '$lib/components/metrics/Sparkline.svelte';
   import type { PageProps } from './$types';
@@ -30,6 +35,24 @@
   const quality = $derived(fields?.quality?.value ?? null);
   // la barra llega al mrv (o a las series, si lo pasan)
   const fill = (sets: number, mrv: number) => `${Math.min(100, (sets / Math.max(mrv, sets, 1)) * 100)}%`;
+
+  // lo de la carga hasta que una acción o el sondeo lo sustituyen
+  let reviews = $derived(data.reviews);
+  const reviewOf = $derived(new Map((reviews?.evaluations ?? []).map((evaluation) => [evaluation.workoutId, evaluation])));
+
+  $effect(() => {
+    if (!reviews?.evaluations.some((evaluation) => evaluation.status === 'evaluating' && !evaluation.question)) return;
+    const timer = setInterval(() => void refreshReviews(), AGENT_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
+  async function refreshReviews() {
+    try {
+      reviews = await api.workoutEvaluations();
+    } catch (err) {
+      console.error('[training] sondeo de evaluaciones fallido:', err);
+    }
+  }
 </script>
 
 <svelte:head><title>{m.tab_training()} · {m.app_name()}</title></svelte:head>
@@ -142,6 +165,7 @@
   {:else}
     <h2 class="section">{m.training_workouts_title()}</h2>
     <p class="muted">{m.training_readonly()}</p>
+    {#if reviews}<WorkoutReviews {reviews} readonly={data.readonly} onchange={refreshReviews} />{/if}
     <ul class="workouts">
       {#each data.workouts as workout (workout.id)}
         <li class="card">
@@ -153,6 +177,9 @@
             {dateTime.format(workout.startTime)} · {m.training_minutes({ minutes: Math.round((workout.endTime - workout.startTime) / MS_PER_MINUTE) })}
           </p>
           {#if workout.exercises.length}<p>{exercises.format(workout.exercises)}</p>{/if}
+          {#if reviews}
+            <WorkoutReview workoutId={workout.id} evaluation={reviewOf.get(workout.id) ?? null} blocked={reviews.blocked} readonly={data.readonly} onchange={refreshReviews} />
+          {/if}
         </li>
       {/each}
     </ul>

@@ -3,23 +3,25 @@
   // botón de una semana cerrada, la evaluación con su etiqueta de ia y el control de informar, y sus propuestas
   // (objetivos, cambios de rutina) que se aplican (solo los de la última semana cerrada) o descartan; un cambio de rutina
   // aceptado se escribe en hevy y desde entonces se ve (y se reintenta) en su tarjeta. mientras su ordenador trabaja
-  // (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo
+  // (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo y su feed en vivo enseña
+  // qué va haciendo; si pregunta algo, el formulario espera al titular sin sondear
   import { invalidate } from '$app/navigation';
   import { NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type WeeklyProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel } from '$lib/agent';
   import { grams, kcal } from '$lib/nutrition';
-  import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
+  import { currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
   import { routineChangeLines, writingRoutines } from '$lib/routines';
+  import AgentQuestion from '$lib/components/AgentQuestion.svelte';
+  import RunFeed from '$lib/components/RunFeed.svelte';
+  import EvaluationReport from './EvaluationReport.svelte';
   import RoutineProposal from './RoutineProposal.svelte';
 
   let { initial, week, readonly }: { initial: WeeklyStatusResponse; week: string; readonly: boolean } = $props();
 
-  const SCORE_MAX = 5;
   const CLOSED_ERROR = 'closed';
-  const SEPARATOR = ' · ';
   const STATUS_LABELS = { confirmed: m.weekly_status_confirmed, dismissed: m.weekly_status_dismissed } as const;
   // escribir un cambio de rutina en hevy al aceptarlo
   const ROUTINE_ERROR_TEXT: Readonly<Record<string, () => string>> = {
@@ -41,7 +43,7 @@
   const canRequest = $derived(!readonly && closedWeek && status.blocked === null && (!evaluation || evaluation.status === 'failed'));
 
   $effect(() => {
-    if (evaluation?.status !== 'evaluating' && !evaluation?.live) return;
+    if ((evaluation?.status !== 'evaluating' || evaluation.question) && !evaluation?.live) return;
     const timer = setInterval(() => void refresh(), AGENT_POLL_MS);
     return () => clearInterval(timer);
   });
@@ -107,8 +109,11 @@
 
   {#if !closedWeek}
     <p class="muted small">{m.weekly_open()} <a href={`?${WEEK_PARAM}=${shiftWeek(week, -1)}`}>{m.weekly_last_week()}</a></p>
+  {:else if evaluation?.status === 'evaluating' && evaluation.question}
+    <AgentQuestion question={evaluation.question} {readonly} onanswer={refresh} />
   {:else if evaluation?.status === 'evaluating'}
     <p role="status">{m.weekly_waiting()}</p>
+    {#if evaluation.live && evaluation.runId !== null}<RunFeed runId={evaluation.runId} onend={refresh} />{/if}
   {:else if evaluation?.status === 'failed'}
     <p class="notice">{m.weekly_failed()}</p>
   {/if}
@@ -121,37 +126,7 @@
   {#if evaluation?.status === 'done' && evaluation.evaluation}
     {@const review = evaluation.evaluation}
     <article class="review">
-      <p class="summary">{review.summary}</p>
-      {#if review.scores.length}
-        <h3>{m.reviews_scores_title()}</h3>
-        <ul>
-          {#each review.scores as score (score.dimension)}
-            <li>
-              <div class="split">
-                <span>{ANCHOR_LABELS[score.dimension]()}</span>
-                <span class="score" aria-label={m.reviews_score({ score: score.score })}>
-                  {#each Array.from({ length: SCORE_MAX }, (_, i) => i < score.score) as on, i (i)}<span class="dot" class:on></span>{/each}
-                </span>
-              </div>
-              {#if score.score !== score.anchor}<p class="muted small">{m.weekly_score_moved({ anchor: score.anchor })}{#if score.deltaReason}{SEPARATOR}{score.deltaReason}{/if}</p>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if review.findings.length}
-        <h3>{m.weekly_findings()}</h3>
-        <ul class="bullets">
-          {#each review.findings as finding, i (i)}<li>{finding.text}</li>{/each}
-        </ul>
-      {/if}
-      {#if review.recommendations.length}
-        <h3>{m.weekly_recommendations()}</h3>
-        <ul class="bullets">
-          {#each review.recommendations as rec, i (i)}
-            <li>{rec.text} <span class="muted small">{m.weekly_success_metric({ metric: rec.successMetric })}</span></li>
-          {/each}
-        </ul>
-      {/if}
+      <EvaluationReport {review} />
 
       {#each evaluation.proposals as proposal (proposal.id)}
         {#if proposal.kind === 'routine_change' && proposal.writeback}
@@ -221,36 +196,12 @@
     border: 1px solid var(--rule);
     border-radius: var(--radius);
   }
-  .summary {
-    white-space: pre-line;
-  }
-  h3 {
-    margin: var(--sp-2) 0 0;
-    font-size: 0.9rem;
-  }
   h4 {
     margin: 0;
     font-size: 0.9rem;
   }
-  ul {
-    display: grid;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .bullets {
-    padding-left: var(--sp-4);
-    list-style: disc;
-  }
   .badge {
     justify-self: start;
-  }
-  .split {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--sp-4);
   }
   .row {
     display: flex;
@@ -264,18 +215,5 @@
   }
   .small {
     font-size: 0.85rem;
-  }
-  .score {
-    display: inline-flex;
-    gap: var(--sp-1);
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--muted) 24%, transparent);
-  }
-  .dot.on {
-    background: var(--accent);
   }
 </style>

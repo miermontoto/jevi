@@ -4,6 +4,7 @@ import { CONSENT_ERROR, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFi
 import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
+  AgentRunFeed,
   AgentStatusResponse,
   BarcodeResponse,
   ConsentRequest,
@@ -44,6 +45,8 @@ import type {
   WeeklyStatusResponse,
   WeightRequest,
   WeightsResponse,
+  WorkoutEvaluationsResponse,
+  WorkoutEvaluationView,
 } from '@jevi/contracts';
 
 export { ApiError };
@@ -105,6 +108,13 @@ export const api = {
   // la versión vista: si cambió (el agente la sustituyó), 409
   confirmWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`, decision),
   dismissWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`, decision),
+  workoutEvaluations: () => get<WorkoutEvaluationsResponse>('/api/workouts/evaluations'),
+  // el id de hevy va en el cuerpo, nunca en la ruta
+  requestWorkoutEvaluation: (workoutId: string) => post<WorkoutEvaluationView>('/api/workouts/evaluations', { workoutId }),
+  setWorkoutStanding: (enabled: boolean) => put<void>('/api/workouts/standing', { enabled }),
+  reportWorkoutEvaluation: (id: number) => post<void>(`/api/workouts/evaluations/${id}/report`),
+  answerAgentQuestion: (id: number, answer: string) => post<void>(`/api/agent/questions/${id}/answer`, { answer }),
+  agentRunFeed: (runId: number) => get<AgentRunFeed>(`/api/agent/runs/${runId}/feed`),
   routineProposals: () => get<RoutineProposalsResponse>('/api/routines/proposals'),
   // aplicar la escribe en hevy; la versión vista: si cambió, 409
   applyRoutineProposal: (id: number, decision: RoutineProposalDecision) => post<RoutineProposalView>(`/api/routines/proposals/${id}/apply`, decision),
