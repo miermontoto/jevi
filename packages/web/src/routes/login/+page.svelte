@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { LOGIN_ERRORS, safeOwnPath, type LoginError } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { ACCOUNT_DELETED_PARAM, OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
+  import { ACCOUNT_DELETED_PARAM, LICENCES_PATH, OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
 
   const ERROR_TEXT: Record<LoginError, () => string> = {
     oidc: m.login_error_oidc,
@@ -28,6 +28,7 @@
   <nav class="legal">
     <a href={TERMS_PATH}>{m.legal_terms_link()}</a>
     <a href={PRIVACY_PATH}>{m.legal_privacy_link()}</a>
+    <a href={LICENCES_PATH}>{m.legal_licences_link()}</a>
   </nav>
 </main>
 
