@@ -42,6 +42,8 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/hevy.ts:probeRoutineOwners → hevyRoutine': 'probe-routine (operador): la copia de la rutina dice de qué titular es',
   'queries/routines.ts:getRoutineProposalForOperator → routineProposal': 'restore-routine (operador): la propuesta por su id; lo que escribe va luego por su titular y su enlace',
   'queries/weekly.ts:listAgentOptIns → agentOptIn': 'el tick de los lunes recorre a quien pidió la revisión semanal; cada petición va luego por su titular',
+  'queries/ledger.ts:readLedgerFile → users':
+    'replay-ledger compara los titulares (id y sub) de otra base de solo lectura con los del destino para probar que es de la misma instalación; nunca los devuelve a nadie',
   'queries/export.ts:exportPageQuery → ?table':
     'la exportación recorre EXPORT_TABLES y filtra cada una por su columna de titular (users.id o user_id); account.test.ts lo comprueba con dos titulares',
   ...Object.fromEntries(
