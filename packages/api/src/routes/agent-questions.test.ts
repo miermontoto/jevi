@@ -28,6 +28,7 @@ import { storeHistory } from '../testing/metrics-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { mcpRpc, pairDaemon, type TestDaemon } from '../testing/runner-daemon.js';
 import { AGENT_KIND, AGENT_MCP, AGENT_TOOL, SESSION_COOKIE } from '../constants.js';
+import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
 
 const env = nutritionTestEnv('jevi-agent-questions-');
 after(() => {
@@ -171,6 +172,21 @@ test('una pregunta de texto libre llega limpia y el prompt nunca la lleva; una q
   assert.equal(runRow(run.run.id).status, RUN_STATUS.canceled, 'sin pregunta que esperar, el barrido lo cancela');
   assert.equal(getWeeklyEvaluation(expiring.userId, evaluationId)?.status, 'failed', 'y la evaluación falla a la vista');
   assert.equal((await answer(expiring.token, pending.data.questionId, 'yes')).status, 409, 'caducada: ya no se contesta');
+});
+
+test('una respuesta que es el marcador de re-encolado no cambia el prompt: manda leer la respuesta', async () => {
+  const user = await questionUser('questions-marker');
+  assert.equal((await send(user.token, 'POST', '/api/weekly', { weekStart: LAST_WEEK })).status, 202);
+  const first = await claimRun(user.daemon);
+  const asked = await call(first.token, AGENT_TOOL.askUser, { kind: 'text', text: '¿Algo que deba saber?' });
+  await finish(user.daemon, first.run);
+  assert.equal((await answer(user.token, asked.data.questionId, AGENT_REQUEUE_INPUT)).status, 204);
+  const second = await claimRun(user.daemon);
+  assert.ok(second.run.prompt.includes(`${AGENT_TOOL.getAnswer} (questionId ${asked.data.questionId})`));
+  assert.ok(!second.run.prompt.includes('ended without its result'));
+  await finish(user.daemon, second.run);
+  const third = await claimRun(user.daemon);
+  assert.ok(third.run.prompt.includes('ended without its result'), 'el re-encolado de jevi sí');
 });
 
 test('las opciones: la etiqueta limpia o el id limpio, nunca el id tal cual; una sin ninguno no se enseña ni se contesta', async () => {
