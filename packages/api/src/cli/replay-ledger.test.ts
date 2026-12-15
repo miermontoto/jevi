@@ -154,14 +154,26 @@ test('replay-ledger se niega con una fuente de otra instalación y, con un apunt
   assert.ok(createUser({ sub: 'replay-reserved', email: null, name: null }).id > LOST_USERS, 'pero los ids quedaron reservados');
   closeDb();
 
-  // un destino de antes de app_meta toma la instalación de sus fuentes si todo su ledger está en ellas
-  const unstamped = await copyOf(live, 'unstamped.db', (db) => db.prepare('delete from app_meta').run());
+  // un destino de antes de app_meta toma la instalación de sus fuentes si todo su ledger está en ellas y sus titulares
+  // son los de ellas (al menos uno en común: un ledger vacío no prueba nada)
+  const unstamped = await copyOf(pre, 'unstamped.db', (db) => db.prepare('delete from app_meta').run());
   const stray = await copyOf(unstamped, 'stray.db', (db) => db.prepare('insert into deletion_ledger (subject, scope, at) values (?, ?, ?)').run('user:1', 'ai', 1));
   process.env.DATABASE_PATH = stray;
   assert.match(run('--from', pre, '--apply').stderr, /stray\.db no tiene id de instalación y su ledger tiene borrados que las fuentes no/);
+  const stranger = await copyOf(unstamped, 'stranger.db', (db) => {
+    db.prepare('delete from deletion_ledger').run();
+    db.prepare(`update users set oidc_sub = 'otra-' || oidc_sub`).run();
+  });
+  process.env.DATABASE_PATH = stranger;
+  const foreignTarget = run('--from', pre);
+  assert.equal(foreignTarget.status, 1);
+  assert.match(foreignTarget.stdout, /stranger\.db \(instalación sin id, 0 apuntes, 0 de \d+ titulares en las fuentes\)/);
+  assert.match(foreignTarget.stderr, /stranger\.db no tiene id de instalación y sus titulares no son los de las fuentes \(0 en común, [1-9]\d* desconocidos\)/);
+  assert.equal(instanceOf(stranger), null, 'no adopta nada');
   process.env.DATABASE_PATH = unstamped;
   const adopted = run('--from', pre, '--apply');
   assert.equal(adopted.status, 0, adopted.stderr);
+  assert.match(adopted.stdout, /, ([1-9]\d*) de \1 titulares en las fuentes\)/);
   assert.match(adopted.stdout, /toma la instalación [0-9a-f]{32}/);
   assert.equal(instanceOf(unstamped), instanceOf(pre));
   process.env.DATABASE_PATH = live;

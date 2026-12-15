@@ -7,7 +7,7 @@
 // inválido para el replay entero sin aplicar ninguno y el barrido de fotos borra los blobs que ya no cita nadie
 import { AI_PROCESSING_CONSENT, DELETION_SCOPES, HEALTH_DATA_CONSENT, type DeletionScope } from '@jevi/contracts';
 import { purgeAllHevyData } from '../queries/hevy.js';
-import { hasLedgerEntry, insertLedgerEntry, reserveUserIds, setInstanceId, type LedgerEntry, type LedgerFile } from '../queries/ledger.js';
+import { hasLedgerEntry, insertLedgerEntry, reserveUserIds, setInstanceId, type LedgerEntry, type LedgerFile, type LedgerUser } from '../queries/ledger.js';
 import { getUser } from '../queries/users.js';
 import { deleteAccount } from './account.js';
 import { mealPhotos } from './agent/photos.js';
@@ -17,6 +17,7 @@ import { DELETION_SUBJECT_ALL, DELETION_SUBJECT_USER_PREFIX } from '../constants
 
 const NO_USERS = 0;
 const ALL_SCOPE: DeletionScope = 'hevy';
+const ACCOUNT_SCOPE: DeletionScope = 'account';
 const USER_SUBJECT_RE = new RegExp(`^${DELETION_SUBJECT_USER_PREFIX}[1-9]\\d*$`);
 const REPLAY: Readonly<Record<DeletionScope, (userId: number, at: Date) => unknown>> = {
   account: deleteAccount,
@@ -26,6 +27,7 @@ const REPLAY: Readonly<Record<DeletionScope, (userId: number, at: Date) => unkno
 };
 
 const entryKey = ({ subject, scope, at }: LedgerEntry): string => JSON.stringify([subject, scope, at.getTime()]);
+const userKey = ({ id, sub }: LedgerUser): string => JSON.stringify([id, sub]);
 // un titular (user:N, N > 0) con un alcance conocido, o todos con el de hevy (purge-hevy --all), en un instante válido
 const isValidEntry = ({ subject, scope, at }: LedgerEntry): boolean =>
   !Number.isNaN(at.getTime()) &&
@@ -34,6 +36,8 @@ const isValidEntry = ({ subject, scope, at }: LedgerEntry): boolean =>
 export interface ReplayPlan {
   // por qué no se re-aplica (una fuente de otra instalación o sin id); null si se puede
   refusal: string | null;
+  // titulares del destino que también están en las fuentes (mismo id y sub)
+  overlap: number;
   // el id de instalación que toma un destino de antes de app_meta
   adopt: string | null;
   pending: LedgerEntry[];
@@ -49,18 +53,25 @@ export interface ReplayResult {
   recordedOnly: number;
 }
 
-// las fuentes deben ser de la instalación del destino; uno de antes de app_meta lo es si todo su ledger está en ellas
-function lineage(target: LedgerFile, sources: readonly LedgerFile[]): Pick<ReplayPlan, 'refusal' | 'adopt'> {
+// las fuentes deben ser de la instalación del destino; uno de antes de app_meta lo es si todo su ledger está en ellas,
+// comparte al menos un titular con ellas (un ledger vacío no prueba nada) y cada titular suyo está en ellas o se borró
+// en ellas (un apunte account)
+function lineage(target: LedgerFile, sources: readonly LedgerFile[]): Pick<ReplayPlan, 'refusal' | 'adopt' | 'overlap'> {
+  const sourceUsers = new Set(sources.flatMap((source) => source.users.map(userKey)));
+  const overlap = target.users.filter((user) => sourceUsers.has(userKey(user))).length;
+  const refuse = (refusal: string) => ({ refusal, adopt: null, overlap });
   const unstamped = sources.find((source) => source.instanceId === null);
-  if (unstamped) return { refusal: `${unstamped.path} no tiene id de instalación (es de antes de app_meta)`, adopt: null };
+  if (unstamped) return refuse(`${unstamped.path} no tiene id de instalación (es de antes de app_meta)`);
   const expected = target.instanceId ?? sources[0]!.instanceId!;
   const foreign = sources.find((source) => source.instanceId !== expected);
-  if (foreign) return { refusal: `${foreign.path} es de otra instalación (${foreign.instanceId}, no ${expected})`, adopt: null };
-  if (target.instanceId !== null) return { refusal: null, adopt: null };
+  if (foreign) return refuse(`${foreign.path} es de otra instalación (${foreign.instanceId}, no ${expected})`);
+  if (target.instanceId !== null) return { refusal: null, adopt: null, overlap };
   const known = new Set(sources.flatMap((source) => source.entries.map(entryKey)));
-  return target.entries.every((entry) => known.has(entryKey(entry)))
-    ? { refusal: null, adopt: expected }
-    : { refusal: `${target.path} no tiene id de instalación y su ledger tiene borrados que las fuentes no: no es una copia suya`, adopt: null };
+  if (!target.entries.every((entry) => known.has(entryKey(entry)))) return refuse(`${target.path} no tiene id de instalación y su ledger tiene borrados que las fuentes no: no es una copia suya`);
+  const deleted = new Set(sources.flatMap((source) => source.entries.filter((entry) => entry.scope === ACCOUNT_SCOPE).map((entry) => entry.subject)));
+  const strangers = target.users.filter((user) => !sourceUsers.has(userKey(user)) && !deleted.has(`${DELETION_SUBJECT_USER_PREFIX}${user.id}`)).length;
+  if (!overlap || strangers) return refuse(`${target.path} no tiene id de instalación y sus titulares no son los de las fuentes (${overlap} en común, ${strangers} desconocidos): no es una copia suya`);
+  return { refusal: null, adopt: expected, overlap };
 }
 
 /** qué re-aplicaría `sources` sobre `target`, sin escribir nada */

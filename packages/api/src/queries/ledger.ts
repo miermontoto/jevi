@@ -7,7 +7,7 @@ import { and, asc, eq, getTableName, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import type { DeletionScope } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { appMeta, deletionLedger } from '../db/schema.js';
+import { appMeta, deletionLedger, users } from '../db/schema.js';
 import { INSTANCE_ID_KEY } from '../constants.js';
 
 const USERS_SEQUENCE = 'users';
@@ -19,16 +19,23 @@ export interface LedgerEntry {
   at: Date;
 }
 
+// un titular por su id y su sub de oidc: el mismo en dos bases solo si las dos son de la misma instalación
+export interface LedgerUser {
+  id: number;
+  sub: string;
+}
+
 export interface LedgerFile {
   path: string;
   // null: una base de antes de app_meta
   instanceId: string | null;
   entries: LedgerEntry[];
+  users: LedgerUser[];
   lastUserId: number;
 }
 
-/** el ledger de la base en `path` (en orden), su id de instalación y el último id de users que repartió; nunca la
- *  escribe ni la migra */
+/** el ledger de la base en `path` (en orden), su id de instalación, sus titulares y el último id de users que repartió;
+ *  nunca la escribe ni la migra */
 export function readLedgerFile(path: string): LedgerFile {
   const sqlite = new Database(path, { readonly: true, fileMustExist: true });
   try {
@@ -42,6 +49,7 @@ export function readLedgerFile(path: string): LedgerFile {
         .from(deletionLedger)
         .orderBy(asc(deletionLedger.at), asc(deletionLedger.id))
         .all(),
+      users: db.select({ id: users.id, sub: users.oidcSub }).from(users).all(),
       lastUserId: db.get<{ seq: number } | undefined>(sql`select seq from sqlite_sequence where name = ${USERS_SEQUENCE}`)?.seq ?? NO_USERS,
     };
   } finally {

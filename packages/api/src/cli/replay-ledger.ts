@@ -31,7 +31,7 @@ const targetPath = resolve(process.cwd(), process.env.DATABASE_PATH || DB_DEFAUL
 const target = readLedgerFile(targetPath);
 const files = sources.map(readLedgerFile);
 const plan = planReplay(target, files);
-console.log(`${TAG} destino ${targetPath} (instalación ${target.instanceId ?? 'sin id'}, ${target.entries.length} apuntes)`);
+console.log(`${TAG} destino ${targetPath} (instalación ${target.instanceId ?? 'sin id'}, ${target.entries.length} apuntes, ${plan.overlap} de ${target.users.length} titulares en las fuentes)`);
 files.forEach((file) => console.log(`${TAG} fuente ${file.path} (instalación ${file.instanceId ?? 'sin id'}, ${file.entries.length} apuntes)`));
 if (plan.refusal) {
   console.error(`${TAG} ${plan.refusal}; no se cambia nada`);
