@@ -16,7 +16,7 @@
     { id: 'health-data', title: m.legal_privacy_health_title, paragraphs: [() => m.legal_privacy_health_p1(), () => m.legal_privacy_health_p2()] },
     { id: 'hevy', title: m.legal_privacy_hevy_title, paragraphs: [() => m.legal_privacy_hevy_p1(), () => m.legal_privacy_hevy_p2()] },
     { id: 'food-data', title: m.legal_privacy_food_title, paragraphs: [() => m.legal_privacy_food_p1(), () => m.legal_privacy_food_p2()] },
-    { id: 'ai', title: m.legal_privacy_ai_title, paragraphs: [() => m.legal_privacy_ai_p1(), () => m.legal_privacy_ai_p2(), () => m.legal_privacy_ai_p3(), () => m.legal_privacy_ai_p4()] },
+    { id: 'ai', title: m.legal_privacy_ai_title, paragraphs: [() => m.legal_privacy_ai_p1(), () => m.legal_privacy_ai_p2(), () => m.legal_privacy_ai_p3(), () => m.legal_privacy_ai_p4(), () => m.legal_privacy_ai_p5()] },
     { id: 'photos', title: m.legal_privacy_photos_title, paragraphs: [() => m.legal_privacy_photos_p1()] },
     { id: 'processors', title: m.legal_privacy_processors_title, paragraphs: [() => m.legal_privacy_processors_p1()] },
     { id: 'transfers', title: m.legal_privacy_transfers_title, paragraphs: [() => m.legal_privacy_transfers_p1()] },

@@ -22,7 +22,7 @@ const TERMS_KEY_PREFIX = 'legal_terms_';
 export const CONSENT_TEXT_KEYS: Readonly<Record<ConsentTextKind, readonly string[]>> = {
   terms: [...Object.keys(legalEn).filter((key) => key.startsWith(TERMS_KEY_PREFIX)), 'terms_age_statement'],
   health_data: ['legal_privacy_health_p1', 'legal_privacy_health_p2', 'hevy_consent_statement'],
-  ai_processing: ['legal_privacy_ai_p1', 'legal_privacy_ai_p2', 'legal_privacy_ai_p3', 'legal_privacy_ai_p4', 'ai_consent_statement'],
+  ai_processing: ['legal_privacy_ai_p1', 'legal_privacy_ai_p2', 'legal_privacy_ai_p3', 'legal_privacy_ai_p4', 'legal_privacy_ai_p5', 'ai_consent_statement'],
 };
 
 /** el texto que se consiente de `kind` en `locale`, con el sha256 de sus párrafos unidos por una línea en blanco */
