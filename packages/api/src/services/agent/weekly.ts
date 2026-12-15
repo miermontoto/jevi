@@ -13,6 +13,7 @@ import {
   localDate,
   weekStartOf,
   type AgentError,
+  type RoutineChangeProposal,
   type TargetIssue,
   type TargetsProposal,
   type WeeklyEvaluationView,
@@ -41,7 +42,8 @@ import {
 } from '../../queries/weekly.js';
 import { getRoutineProposalOfWeekly } from '../../queries/routines.js';
 import { setUserTargets } from '../metrics.js';
-import { confirmAgentRoutineChange, routineProposalView } from '../routines.js';
+import { confirmAgentRoutineChange, routineProposalView, storedRoutine } from '../routines.js';
+import { exerciseState } from '../hevy/routine-body.js';
 import type { WeeklyEvaluationRow, WeeklyProposalRow } from '../../db/schema.js';
 import { AGENT_KIND, WEEKLY, type RoutineApplyError } from '../../constants.js';
 import { agentReady } from './meal-estimates.js';
@@ -58,7 +60,9 @@ const proposalView = (row: WeeklyProposalRow): WeeklyProposalView => {
   const base = { id: row.id, kind: row.kind, status: row.status, updatedAt: row.updatedAt.getTime(), payload: row.payload };
   if (row.kind !== 'routine_change') return base as WeeklyProposalView;
   const writeback = getRoutineProposalOfWeekly(row.userId, row.id);
-  return { ...base, writeback: writeback && routineProposalView(writeback) } as WeeklyProposalView;
+  const { routineId, exerciseId } = row.payload as RoutineChangeProposal;
+  const routine = storedRoutine(row.userId, routineId);
+  return { ...base, before: routine && exerciseState(routine, exerciseId), writeback: writeback && routineProposalView(writeback) } as WeeklyProposalView;
 };
 
 // su run sigue en cola o trabajando

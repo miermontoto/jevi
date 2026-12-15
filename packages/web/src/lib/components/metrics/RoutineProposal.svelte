@@ -6,7 +6,6 @@
     AGENT_ERRORS,
     NUTRITION_ERRORS,
     ROUTINE_ERRORS,
-    type RoutineChange,
     type RoutineEvidenceSet,
     type RoutineFailure,
     type RoutineProposalStatus,
@@ -16,6 +15,7 @@
   import { getLocale } from '$lib/i18n';
   import { api, apiErrorCode } from '$lib/api';
   import { decimal } from '$lib/nutrition';
+  import { routineChangeLines } from '$lib/routines';
 
   let { proposal, readonly, onchange }: { proposal: RoutineProposalView; readonly: boolean; onchange?: () => Promise<void> | void } = $props();
 
@@ -48,19 +48,7 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
 
-  const weight = (kg: number | null) => (kg === null ? m.routine_unknown() : m.weight_value({ kg: decimal(kg) }));
-  const reps = (c: RoutineChange) => (c.repMin === null && c.repMax === null ? m.routine_unknown() : m.training_rep_range({ min: c.repMin ?? c.repMax ?? 0, max: c.repMax ?? c.repMin ?? 0 }));
-  const rest = (seconds: number | null) => (seconds === null ? m.routine_unknown() : m.routine_rest_value({ seconds }));
-  // una línea por lo que cambia: el peso, el rango (con el valor de antes donde el cambio no lo fija) y el descanso
-  const lines = $derived.by(() => {
-    const { change, before } = current;
-    const after = { ...change, repMin: change.repMin ?? before.repMin, repMax: change.repMax ?? before.repMax };
-    return [
-      ...(change.weightKg === null ? [] : [m.routine_change({ label: m.routine_weight(), before: weight(before.weightKg), after: weight(change.weightKg) })]),
-      ...(change.repMin === null && change.repMax === null ? [] : [m.routine_change({ label: m.routine_reps(), before: reps(before), after: reps(after) })]),
-      ...(change.restSeconds === null ? [] : [m.routine_change({ label: m.routine_rest(), before: rest(before.restSeconds), after: rest(change.restSeconds) })]),
-    ];
-  });
+  const lines = $derived(routineChangeLines(current.change, current.before));
   const setText = (set: RoutineEvidenceSet) =>
     m.routine_evidence_set({ load: set.weightKg === null ? m.routine_bodyweight() : m.weight_value({ kg: decimal(set.weightKg) }), reps: set.reps ?? m.routine_unknown(), rpe: set.rpe === null ? m.routine_unknown() : decimal(set.rpe) });
   const status = $derived(

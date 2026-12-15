@@ -2,9 +2,10 @@
 // series efectivas del ejercicio y no escribe lo que tocaría más de lo que dice el cambio
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeLanded, exerciseState, ROUTINE_READ_ONLY, routineChangeIssues, routinePutBody, writableRoutineSchema } from './routine-body.js';
+import type { RoutineChange } from '@jevi/contracts';
+import { changeLanded, checkRoutineChange, exerciseState, ROUTINE_READ_ONLY, routineChangeIssues, routinePutBody, writableRoutineSchema } from './routine-body.js';
 
-const NO_CHANGE = { weightKg: null, repMin: null, repMax: null, restSeconds: null };
+const NO_CHANGE: RoutineChange = { weightKg: null, repMin: null, repMax: null, restSeconds: null };
 const set = (index: number, type: string, weight_kg: number | null, rep_range: { start: number; end: number } | null, extra = {}) => ({ index, type, weight_kg, rep_range, ...extra });
 const routineOf = (exercises: unknown[]) => writableRoutineSchema.parse({ id: 'r', title: 't', updated_at: '2026-12-01T00:00:00Z', created_at: '2026-11-01T00:00:00Z', exercises });
 const RANGE = { start: 8, end: 10 };
@@ -75,4 +76,26 @@ test('no hay cuerpo si el cambio tocaría más de lo que dice: series en rampa, 
   const warmups = routineOf([{ exercise_template_id: 'W', sets: [set(0, 'warmup', 20, null)] }]);
   assert.deepEqual(routineChangeIssues(warmups, 'W', { ...NO_CHANGE, weightKg: 25 }), ['no_working_sets']);
   assert.ok('body' in routinePutBody(warmups, 'W', { ...NO_CHANGE, restSeconds: 30 }), 'el descanso sí');
+});
+
+test('límites de un cambio: paso de peso max(5 kg, 10 %), peso que cambiar, rango resultante 1-50 y descanso', () => {
+  const state: RoutineChange = { weightKg: 100, repMin: 8, repMax: 10, restSeconds: 90 };
+  const check = (change: Partial<RoutineChange>, from = state) => checkRoutineChange(from, { ...NO_CHANGE, ...change });
+  assert.deepEqual(check({ weightKg: 110 }), [], 'el 10 %');
+  assert.deepEqual(check({ weightKg: 89.9 }), ['weight_step']);
+  assert.deepEqual(check({ weightKg: 25 }, { ...state, weightKg: 20 }), [], '5 kg sobre un peso ligero');
+  assert.deepEqual(check({ weightKg: 25.5 }, { ...state, weightKg: 20 }), ['weight_step']);
+  assert.deepEqual(check({ weightKg: 5 }, { ...state, weightKg: null }), ['no_weight'], 'peso corporal o por tiempo');
+  assert.deepEqual(check({ repMax: 7 }), ['rep_bounds'], 'tras aplicarlo, 8-7');
+  assert.deepEqual(check({ repMin: 0 }), ['rep_bounds']);
+  assert.deepEqual(check({ repMax: 51 }), ['rep_bounds']);
+  assert.deepEqual(check({ repMin: 5, repMax: 12 }), []);
+  assert.deepEqual(check({ repMax: 12 }, { ...state, repMin: null, repMax: null }), ['rep_bounds'], 'sin inicio que conservar');
+  assert.deepEqual(check({ restSeconds: 0 }), []);
+  assert.deepEqual(check({ restSeconds: 601 }), ['rest_bounds']);
+  assert.deepEqual(check({ restSeconds: -1, weightKg: 130 }), ['weight_step', 'rest_bounds']);
+  const uniform = routineOf([{ exercise_template_id: 'A', sets: [set(0, 'normal', 60, RANGE), set(1, 'normal', 60, RANGE)] }]);
+  assert.deepEqual(routinePutBody(uniform, 'A', { ...NO_CHANGE, weightKg: 70 }), { failure: 'unsupported' }, 'el cuerpo del PUT lo vuelve a comprobar');
+  const bodyweight = routineOf([{ exercise_template_id: 'P', sets: [set(0, 'normal', null, RANGE)] }]);
+  assert.deepEqual(routineChangeIssues(bodyweight, 'P', { ...NO_CHANGE, weightKg: 5 }), ['no_weight']);
 });

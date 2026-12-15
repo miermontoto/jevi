@@ -9,9 +9,10 @@
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel } from '$lib/agent';
-  import { decimal, grams, kcal } from '$lib/nutrition';
+  import { grams, kcal } from '$lib/nutrition';
   import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
+  import { routineChangeLines } from '$lib/routines';
   import RoutineProposal from './RoutineProposal.svelte';
 
   let { initial, week, readonly }: { initial: WeeklyStatusResponse; week: string; readonly: boolean } = $props();
@@ -79,10 +80,9 @@
     }
   }
 
-  const changes = (p: Extract<WeeklyProposalView, { kind: 'routine_change' }>['payload']): string[] => [
-    ...(p.weightKg === null ? [] : [m.weekly_routine_weight({ kg: decimal(p.weightKg) })]),
-    ...(p.repMin === null && p.repMax === null ? [] : [m.weekly_routine_reps({ min: p.repMin ?? p.repMax ?? 0, max: p.repMax ?? p.repMin ?? 0 })]),
-    ...(p.restSeconds === null || p.restSeconds === undefined ? [] : [m.weekly_routine_rest({ seconds: p.restSeconds })]),
+  // antes → después frente a la copia guardada de la rutina
+  const changes = ({ payload: p, before }: Extract<WeeklyProposalView, { kind: 'routine_change' }>): string[] => [
+    ...routineChangeLines({ weightKg: p.weightKg, repMin: p.repMin, repMax: p.repMax, restSeconds: p.restSeconds ?? null }, before),
     // las de antes de la escritura en hevy podían cambiar el número de series
     ...(typeof p.sets === 'number' ? [m.weekly_routine_sets({ sets: p.sets })] : []),
   ];
@@ -163,7 +163,7 @@
               </p>
             {:else}
               <h4>{m.weekly_proposal_routine({ exercise: proposal.payload.exerciseTitle ?? proposal.payload.exerciseId, routine: proposal.payload.routineTitle ?? proposal.payload.routineId })}</h4>
-              <p>{changes(proposal.payload).join(SEPARATOR)}</p>
+              {#each changes(proposal) as line (line)}<p>{line}</p>{/each}
               <p class="muted small">{m.weekly_routine_note()}</p>
             {/if}
             <p class="muted small"><q>{proposal.payload.reason}</q></p>

@@ -60,7 +60,7 @@ const SAMPLE_ARGS: Readonly<Record<string, unknown>> = {
 };
 const EVALUATION: WeeklyEvaluation = { schema: 'weekly_eval/1', summary: `${HEVY_MARK} week`, scores: [], findings: [], recommendations: [] };
 
-const payload = JSON.stringify({ exercises: [{ exercise_template_id: TEMPLATE, title: `${HEVY_MARK} bench`, rest_seconds: 120, sets: [{ type: 'normal', weight_kg: 100, reps: 5 }] }] });
+const payload = JSON.stringify({ id: 'r1', updated_at: '2026-12-01T00:00:00Z', exercises: [{ exercise_template_id: TEMPLATE, title: `${HEVY_MARK} bench`, rest_seconds: 120, sets: [{ type: 'normal', weight_kg: 100, reps: 5 }] }] });
 
 // titular con salud, ia, hevy activo y datos de hevy (peso, rutina, entreno); `owner` = su sub es del responsable
 function hevyUser(sub: string) {
@@ -173,6 +173,13 @@ test('bajo none, el responsable (HEVY_AI_OWNER_SUBS) sí recibe las tools y los 
   assert.ok(prior.ok && prior.data.evaluations[0].evaluation.summary.includes(HEVY_MARK), 'y la revisión anterior');
   const change = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange]);
   assert.ok(change.ok, 'propone un cambio de rutina');
+  const propose = (args: object) => callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { routine: 'r1', exercise: TEMPLATE, reason: 'ok', ...args });
+  const tooFar = await propose({ weight_kg: 120 });
+  assert.ok(!tooFar.ok && tooFar.text.includes('weight_step') && !tooFar.text.includes('120'), 'de 100 a 120 kg: más de max(5 kg, 10 %)');
+  const noRange = await propose({ rep_max: 8 });
+  assert.ok(!noRange.ok && noRange.text.includes('mixed_ranges'), 'sus series no tienen rango que cambiar');
+  const restOff = await propose({ rest_seconds: 700 });
+  assert.ok(!restOff.ok, 'el descanso fuera de sus topes');
   const cited = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Up from 100 kg x 5, resting 90 s.' });
   assert.ok(cited.ok, 'el motivo cita la rutina que leyó y su propio cambio');
   const madeUp = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Your best is 98765 kg.' });

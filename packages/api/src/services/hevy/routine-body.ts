@@ -8,7 +8,7 @@
 // rango de sus series efectivas (normal y fallo; calentamientos y dropsets no) y su descanso. las listas de claves se
 // comprueban contra los tipos generados al compilar (keysOf) y contra la spec publicada en el aviso de deriva
 import { z } from 'zod';
-import type { RoutineChange, RoutineFailure } from '@jevi/contracts';
+import { ROUTINE_CHANGE_LIMITS, type RoutineChange, type RoutineFailure } from '@jevi/contracts';
 import type { HevyRoutinePut } from './client.js';
 import type { components } from './openapi.js';
 
@@ -49,6 +49,7 @@ export const ROUTINE_READ_ONLY = Object.fromEntries(
 
 const WORKING_SET_TYPES: ReadonlySet<string> = new Set(['normal', 'failure']);
 const WEIGHT_EPSILON_KG = 0.01;
+const LOAD_EPSILON_KG = 1e-6;
 
 const isoDate = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
 const num = z.number().finite().nullish();
@@ -88,13 +89,27 @@ const byIndex = <T extends { index?: number | null }>(items: readonly T[]): T[] 
 
 // por qué un cambio no se puede escribir sin tocar más de lo que dice: el ejercicio no está, aparece más de una vez
 // (una aparición de descarga recibiría el mismo peso), no tiene series efectivas, o estas no comparten el peso (series
-// en rampa) o el rango (o alguna no lo tiene: repeticiones fijas) que el cambio fija
-export const ROUTINE_CHANGE_ISSUES = ['missing', 'repeated', 'no_working_sets', 'mixed_weights', 'mixed_ranges'] as const;
+// en rampa) o el rango (o alguna no lo tiene: repeticiones fijas) que el cambio fija; o el cambio se sale de sus límites
+// (checkRoutineChange)
+export const ROUTINE_CHANGE_ISSUES = ['missing', 'repeated', 'no_working_sets', 'mixed_weights', 'mixed_ranges', 'no_weight', 'weight_step', 'rep_bounds', 'rest_bounds'] as const;
 export type RoutineChangeIssue = (typeof ROUTINE_CHANGE_ISSUES)[number];
 
 const weightChange = (change: RoutineChange): boolean => change.weightKg !== null;
 const rangeChange = (change: RoutineChange): boolean => change.repMin !== null || change.repMax !== null;
 const distinct = (values: readonly unknown[]): number => new Set(values.map((value) => JSON.stringify(value ?? null))).size;
+
+/** los límites de `change` frente al ejercicio como está (`state`): el paso de peso (y que haya peso que cambiar), el
+ *  rango que queda tras aplicarlo y el descanso. lo comprueban la tool del agente y el cuerpo del PUT */
+export function checkRoutineChange(state: RoutineChange, change: RoutineChange): RoutineChangeIssue[] {
+  const { maxStepKg, maxStepRatio, minReps, maxReps, minRestSeconds, maxRestSeconds } = ROUTINE_CHANGE_LIMITS;
+  const start = change.repMin ?? state.repMin;
+  const end = change.repMax ?? state.repMax;
+  const weightIssue: RoutineChangeIssue | null =
+    change.weightKg === null ? null : state.weightKg === null ? 'no_weight' : Math.abs(change.weightKg - state.weightKg) > Math.max(maxStepKg, state.weightKg * maxStepRatio) + LOAD_EPSILON_KG ? 'weight_step' : null;
+  const rangeIssue = rangeChange(change) && !(start !== null && end !== null && minReps <= start && start <= end && end <= maxReps);
+  const restIssue = change.restSeconds !== null && !(minRestSeconds <= change.restSeconds && change.restSeconds <= maxRestSeconds);
+  return [...(weightIssue ? [weightIssue] : []), ...(rangeIssue ? (['rep_bounds'] as const) : []), ...(restIssue ? (['rest_bounds'] as const) : [])];
+}
 
 /** lo que impide escribir `change` sobre el ejercicio tal cual; vacío si se puede */
 export function routineChangeIssues(routine: WritableRoutine, exerciseId: string, change: RoutineChange): RoutineChangeIssue[] {
@@ -106,6 +121,7 @@ export function routineChangeIssues(routine: WritableRoutine, exerciseId: string
   return [
     ...(weightChange(change) && distinct(working.map((set) => set.weight_kg)) > 1 ? (['mixed_weights'] as const) : []),
     ...(rangeChange(change) && (working.some((set) => !set.rep_range) || distinct(working.map((set) => [set.rep_range?.start, set.rep_range?.end])) > 1) ? (['mixed_ranges'] as const) : []),
+    ...checkRoutineChange(exerciseState(routine, exerciseId)!, change),
   ];
 }
 

@@ -3,7 +3,7 @@
 // hasta que el titular confirma. el objetivo y los objetivos propios viven en el servidor: la petición del lunes los usa
 import type { AgentError, AiLabel } from './agent.js';
 import type { AnchorDimension, Goal } from './metrics.js';
-import type { RoutineProposalView } from './routines.js';
+import type { RoutineChange, RoutineProposalView } from './routines.js';
 
 export const WEEKLY_EVAL_SCHEMA = 'weekly_eval/1';
 
@@ -118,13 +118,16 @@ export interface RoutineChangeProposal {
   reason: string;
 }
 
-export const ROUTINE_CHANGE_LIMITS = { maxKg: 500, maxReps: 50, maxRestSeconds: 600 } as const;
+// lo que un cambio de rutina puede fijar: el peso se mueve a lo sumo max(maxStepKg, maxStepRatio del actual) y solo
+// si las series efectivas ya tienen peso; el rango resultante, entre minReps y maxReps; el descanso, entre sus topes
+export const ROUTINE_CHANGE_LIMITS = { maxKg: 500, maxStepKg: 5, maxStepRatio: 0.1, minReps: 1, maxReps: 50, minRestSeconds: 0, maxRestSeconds: 600 } as const;
 
 // updatedAt: la versión que se vio; confirmar o descartar la manda (WeeklyProposalDecision) y una más nueva es 409
 export type WeeklyProposalView =
   | { id: number; kind: 'targets'; status: WeeklyProposalStatus; updatedAt: number; payload: TargetsProposal }
-  // writeback: su escritura en hevy, desde que se confirmó
-  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; updatedAt: number; payload: RoutineChangeProposal; writeback: RoutineProposalView | null };
+  // before: el ejercicio en la copia guardada de la rutina (lo que cambiaría); writeback: su escritura en hevy, desde que
+  // se confirmó
+  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; updatedAt: number; payload: RoutineChangeProposal; before: RoutineChange | null; writeback: RoutineProposalView | null };
 
 export interface WeeklyEvaluationView {
   id: number;

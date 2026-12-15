@@ -276,6 +276,10 @@ test('con HEVY_ROUTINE_WRITE apagado (por defecto) se proponen y se ven, pero ap
 test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de ia de hevy abierta; retirar la ia la borra', async () => {
   const user = await progressing('agent');
   const { week, weekly, confirm } = weeklyRoutineChange(user);
+  const review = async () => ((await (await app.request(`/api/weekly?week=${week}`, { headers: cookie(user.token) })).json()) as WeeklyStatusResponse).evaluation!.proposals[0]!;
+  const pending = await review();
+  assert.ok(pending.kind === 'routine_change');
+  assert.deepEqual(pending.before, { weightKg: 140, repMin: 6, repMax: 8, restSeconds: 120 }, 'la tarjeta de aceptar muestra antes → después');
 
   const sent = puts();
   const gated = await confirm();
@@ -287,8 +291,7 @@ test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de i
   process.env.HEVY_AI_APPROVAL = 'on_demand';
   assert.equal((await confirm()).status, 200);
   assert.equal(getWeeklyProposal(user.userId, weekly.id)?.status, 'confirmed');
-  const status = (await (await app.request(`/api/weekly?week=${week}`, { headers: cookie(user.token) })).json()) as WeeklyStatusResponse;
-  const shown = status.evaluation!.proposals[0]!;
+  const shown = await review();
   assert.ok(shown.kind === 'routine_change' && shown.writeback);
   assert.deepEqual([shown.writeback.source, shown.writeback.status, shown.writeback.change], ['agent', 'applied', { weightKg: null, repMin: 5, repMax: 7, restSeconds: 180 }]);
   const squat = fake.routine(user.hevyUser, user.routineId)!.exercises!.find((e) => e.exercise_template_id === SQUAT)!;

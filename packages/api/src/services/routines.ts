@@ -76,6 +76,12 @@ export const routineProposalView = (row: RoutineProposalRow): RoutineProposalVie
 export const listCodeRoutineProposals = (userId: number, now: number): RoutineProposalView[] =>
   listRoutineProposals(userId, 'code', new Date(now - ROUTINE_PROPOSALS.shownMs)).map(routineProposalView);
 
+/** la copia guardada (de la última sync) de una rutina en la forma que se escribe; null si no está o no se reconoce */
+export const storedRoutine = (userId: number, routineId: string): WritableRoutine | null => {
+  const stored = getHevyRoutine(userId, routineId);
+  return stored && parseRoutine(stored.payloadJson);
+};
+
 const parseRoutine = (payloadJson: string): WritableRoutine | null => {
   try {
     const parsed = writableRoutineSchema.safeParse(JSON.parse(payloadJson));
@@ -222,8 +228,7 @@ export async function confirmAgentRoutineChange(userId: number, proposal: Weekly
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (!agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
   const payload = proposal.payload as RoutineChangeProposal;
-  const stored = getHevyRoutine(userId, payload.routineId);
-  const routine = stored && parseRoutine(stored.payloadJson);
+  const routine = storedRoutine(userId, payload.routineId);
   const row = createAgentRoutineProposal(
     userId,
     conn.hevyUserId,
