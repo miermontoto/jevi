@@ -3,6 +3,13 @@ CREATE TABLE `app_meta` (
 	`value` text NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `runner_client` (
+	`user_id` integer NOT NULL,
+	`client_id` text NOT NULL,
+	PRIMARY KEY(`user_id`, `client_id`),
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
 ALTER TABLE `consents` ADD `locale` text;--> statement-breakpoint
 DELETE FROM `deletion_ledger` WHERE `id` NOT IN (SELECT min(`id`) FROM `deletion_ledger` GROUP BY `subject`, `scope`, `at`);--> statement-breakpoint
 CREATE UNIQUE INDEX `uq_deletion_ledger` ON `deletion_ledger` (`subject`,`scope`,`at`);--> statement-breakpoint

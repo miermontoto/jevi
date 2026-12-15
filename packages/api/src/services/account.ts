@@ -2,12 +2,13 @@
 // - exportación: export/1, un documento con cada tabla suya (queries/export.ts) escrito por páginas de filas, así que
 //   la memoria no crece con la cuenta y cada página cede el bucle de eventos (sqlite es síncrono)
 // - borrado, en un orden que no deja nada a medias: (1) cancelar los runs vivos y desvincular las máquinas, que revoca
-//   sus credenciales; (2) revocar en oauth-as lo que quede del titular (un consent que nunca reclamó) y los clientes dcr
-//   que ya no use nadie; (3-5) en una transacción, desconectar hevy (sus tokens sellados se borran: hevy no tiene
-//   revocación), purgar salud, hevy e ia (biblioteca y fotos incluidas) y borrar sus sesiones y su fila, cada borrado en
-//   el ledger con el mismo instante; (6) los blobs de sus fotos que ya no cita nadie, tras confirmar (el barrido recoge
-//   los que falten). (1) y (2) solo cortan acceso y se repiten sin daño; si la transacción falla, no se borró nada y
-//   el titular puede reintentar
+//   sus credenciales; (2) revocar en oauth-as lo que quede del titular (un consent que nunca reclamó); (3-5) en una
+//   transacción, desconectar hevy (sus tokens sellados se borran: hevy no tiene revocación), purgar salud, hevy e ia
+//   (biblioteca y fotos incluidas) y borrar sus sesiones y su fila, cada borrado en el ledger con el mismo instante;
+//   (6) sus clientes dcr (los de codes y tokens, los de sus máquinas y los de las que ya desvinculó) que ya no use
+//   nadie, con el nombre de máquina que declararon; (7) los blobs de sus fotos que ya no cita nadie, tras confirmar (el
+//   barrido recoge los que falten). (1) y (2) solo cortan acceso y se repiten sin daño; si la transacción falla, no se
+//   borró nada y el titular puede reintentar
 import { getTableName } from 'drizzle-orm';
 import { ACCOUNT_EXPORT_FORMAT } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
@@ -49,7 +50,6 @@ export async function deleteAccount(userId: number, at = new Date()): Promise<vo
   const clientIds = listOAuthClientIds(userId);
   revokeAgentAccess(userId);
   clientIds.forEach((clientId) => runnerOAuth.tokens.revokeClient(userId, clientId));
-  deleteOrphanOAuthClients(clientIds);
   getDb().transaction(() => {
     // hevy primero: sus pesos cuentan como suyos y la purga de salud borra el resto
     purgeHevyData(userId, at);
@@ -57,5 +57,7 @@ export async function deleteAccount(userId: number, at = new Date()): Promise<vo
     purgeAiData(userId, at);
     deleteUserAccount(userId, at);
   });
+  // tras la cascada (sin host instalado, sus máquinas se van con la cuenta): los que ya no tienen nada de nadie
+  deleteOrphanOAuthClients(clientIds);
   if (shas.length) await mealPhotos().forget(shas);
 }

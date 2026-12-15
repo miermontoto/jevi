@@ -252,6 +252,7 @@ const PURGE_EXEMPT: Readonly<Record<string, string>> = {
   oauthCode: 'codes de vincular un runner (un minuto), sin datos de salud',
   oauthAccessToken: 'credenciales del daemon y tokens per-run, sin datos de salud; cancelar un run revoca el suyo',
   oauthRefreshToken: 'credenciales del daemon, sin datos de salud; desvincular las revoca',
+  runnerClient: 'el cliente dcr de cada máquina que vinculó, sin datos de salud; se borra con la cuenta',
 };
 // las purgas por titular: salud y hevy (retirar el consentimiento de salud) e ia (retirar el de ia)
 const PURGE_SOURCES = ['../queries/health.ts', '../queries/hevy.ts', '../queries/agent.ts'] as const;

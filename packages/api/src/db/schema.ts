@@ -540,6 +540,18 @@ export const runnerNotice = sqliteTable(
   (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
 );
 
+// los clientes dcr con los que el titular vinculó una máquina, vinculada aún o ya no (desvincular borra rh_runner y sus
+// tokens: sin esto el cliente, con el nombre de máquina que declaró, no se ligaría a nadie). al borrar la cuenta, los
+// que ya no use nadie se borran. sin fk al cliente: la máquina simulada de desarrollo no tiene uno
+export const runnerClient = sqliteTable(
+  'runner_client',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
+);
+
 // ---------- revisión semanal ----------
 // el objetivo del titular (el lunes lo necesita sin navegador) y sus objetivos propios si los fijó: a mano o al
 // confirmar una propuesta del agente. hevy_derived es de los objetivos (una propuesta sobre un bundle con datos de hevy):

@@ -45,7 +45,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/export.ts:exportPageQuery → ?table':
     'la exportación recorre EXPORT_TABLES y filtra cada una por su columna de titular (users.id o user_id); account.test.ts lo comprueba con dos titulares',
   ...Object.fromEntries(
-    ['oauthCode', 'oauthAccessToken', 'oauthRefreshToken'].map((table) => [
+    ['oauthCode', 'oauthAccessToken', 'oauthRefreshToken', 'rhRunner'].map((table) => [
       `queries/agent.ts:deleteOrphanOAuthClients → ${table}`,
       'borrado de la cuenta: un cliente dcr se comparte entre titulares y solo se borra si no le queda fila de nadie (nunca devuelve filas)',
     ]),

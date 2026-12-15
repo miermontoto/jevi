@@ -16,6 +16,7 @@ import { EXPORT_KEYS, EXPORT_OMIT, EXPORT_TABLES, exportPageQuery, type ExportTa
 import { prepareMealPhoto } from '../services/agent/photos.js';
 import { OFF_PRODUCT, SEALED_TOKENS, SEED_EAN, seedAccount } from '../testing/account-env.js';
 import { PHOTO } from '../testing/agent-env.js';
+import { pairDaemon } from '../testing/runner-daemon.js';
 import { testUser } from '../testing/hevy-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { ownerColumn, rowsByTable, userTables } from '../testing/schema-tables.js';
@@ -29,6 +30,7 @@ const EXPORT_EXCLUDED: Readonly<Record<string, string>> = {
   oauthCode: 'codes de vincular un runner: viven un minuto y solo se guarda su hash',
   oauthAccessToken: 'credenciales del daemon y tokens per-run: solo hashes; la máquina sale en rh_runner',
   oauthRefreshToken: 'credenciales del daemon: solo hashes; la máquina sale en rh_runner',
+  runnerClient: 'el enlace interno con el cliente dcr de cada máquina que vinculó, para borrarlo con la cuenta; las vigentes salen en rh_runner',
 };
 // columnas con nombre de secreto que sí salen, cada una con su porqué (las que no, en EXPORT_OMIT)
 const SECRET_COLUMN_RE = /token|secret|_enc$|_hash$|password/;
@@ -152,6 +154,10 @@ test('borrar la cuenta pide la frase; después no queda fila suya en ninguna tab
   getDb().update(authSession).set({ readonly: true }).where(eq(authSession.token, showcase.token)).run();
   assert.equal((await deleteAccount(showcase.token, DELETE_PHRASE.en)).status, 403);
   assert.ok(rowsByTable(owner.userId).users, 'nada se borró aún');
+  // una máquina que desvinculó antes: sin codes, tokens ni rh_runner, su cliente solo se liga a él por runner_client
+  const unpaired = await pairDaemon(owner.userId);
+  const unpair = await app.request(`/api/agent/machines/${unpaired.machine.id}`, { method: 'DELETE', headers: { ...cookie(owner.token), ...WRITE } });
+  assert.equal(unpair.status, 200);
 
   const res = await deleteAccount(owner.token, `  ${DELETE_PHRASE.es.toUpperCase()} `);
   assert.equal(res.status, 204);
@@ -162,7 +168,8 @@ test('borrar la cuenta pide la frase; después no queda fila suya en ninguna tab
   assert.equal((await app.request('/api/me', { headers: cookie(owner.token) })).status, 401, 'su sesión ya no vale');
   await assert.rejects(owner.daemon.claim(), 'su daemon ya no reclama');
   assert.ok(await other.daemon.claim(), 'el de otro sí');
-  assert.equal(getDb().select({ id: oauthClient.clientId }).from(oauthClient).all().length, clients - 1, 'su cliente dcr, que no usa nadie más, se va');
+  assert.equal(getDb().select({ id: oauthClient.clientId }).from(oauthClient).all().length, clients - 1, 'sus clientes dcr, que no usa nadie más, se van');
+  assert.equal(getDb().select().from(oauthClient).where(eq(oauthClient.clientId, unpaired.clientId)).all().length, 0, 'también el de la máquina desvinculada');
   assert.ok(await blobs().has(prepareMealPhoto(PHOTO.bytes).sha256), 'el blob que otro cita se queda');
 
   const ledger = getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${owner.userId}`)).all();

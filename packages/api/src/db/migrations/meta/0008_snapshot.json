@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f06c2e4b-7011-4a30-bb52-0d338191b41f",
+  "id": "edd909f2-8905-4ba9-be76-ce9dce23cf50",
   "prevId": "fe74998b-03b7-413c-92e1-c4f4bc1f1211",
   "tables": {
     "agent_food_ref": {
@@ -3645,6 +3645,52 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "runner_client": {
+      "name": "runner_client",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "runner_client_user_id_users_id_fk": {
+          "name": "runner_client_user_id_users_id_fk",
+          "tableFrom": "runner_client",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "runner_client_user_id_client_id_pk": {
+          "columns": [
+            "user_id",
+            "client_id"
+          ],
+          "name": "runner_client_user_id_client_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

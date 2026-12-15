@@ -19,7 +19,9 @@ import {
   oauthRefreshToken,
   rhEvent,
   rhRun,
+  rhRunner,
   routineProposal,
+  runnerClient,
   runnerNotice,
   weeklyEvaluation,
   weeklyProposal,
@@ -126,20 +128,27 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
     .run();
 };
 
-// los clientes dcr en los que el titular tiene algo (codes o tokens): el borrado de la cuenta revoca cada uno, también
-// los de un consent que nunca llegó a reclamar
+// el cliente dcr de una máquina que el titular vinculó (lo apunta el evento de máquina, vinculada o no)
+export const recordRunnerClient = (userId: number, clientId: string): void => {
+  getDb().insert(runnerClient).values({ userId, clientId }).onConflictDoNothing().run();
+};
+
+// los clientes dcr del titular: en los que tiene codes o tokens (un consent que nunca llegó a reclamar también), los
+// de sus máquinas vinculadas y los de las que ya desvinculó. el borrado de la cuenta revoca cada uno
 export const listOAuthClientIds = (userId: number): string[] => [
   ...new Set(
     [
       ...getDb().selectDistinct({ id: oauthCode.clientId }).from(oauthCode).where(eq(oauthCode.userId, userId)).all(),
       ...getDb().selectDistinct({ id: oauthAccessToken.clientId }).from(oauthAccessToken).where(eq(oauthAccessToken.userId, userId)).all(),
       ...getDb().selectDistinct({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId)).all(),
+      ...getDb().select({ id: rhRunner.clientId }).from(rhRunner).where(eq(rhRunner.userId, userId)).all(),
+      ...getDb().select({ id: runnerClient.clientId }).from(runnerClient).where(eq(runnerClient.userId, userId)).all(),
     ].map((row) => row.id),
   ),
 ];
 
-// de `clientIds`, los clientes dcr sin codes ni tokens de nadie (un cliente se comparte entre titulares): se borran con
-// su nombre autodeclarado; devuelve cuántos
+// de `clientIds`, los clientes dcr sin codes, tokens ni máquina de nadie (un cliente se comparte entre titulares): se
+// borran con su nombre autodeclarado; devuelve cuántos
 export const deleteOrphanOAuthClients = (clientIds: readonly string[]): number =>
   clientIds.length
     ? getDb()
@@ -150,6 +159,7 @@ export const deleteOrphanOAuthClients = (clientIds: readonly string[]): number =
             notInArray(oauthClient.clientId, getDb().select({ id: oauthCode.clientId }).from(oauthCode)),
             notInArray(oauthClient.clientId, getDb().select({ id: oauthAccessToken.clientId }).from(oauthAccessToken)),
             notInArray(oauthClient.clientId, getDb().select({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken)),
+            notInArray(oauthClient.clientId, getDb().select({ id: rhRunner.clientId }).from(rhRunner)),
           ),
         )
         .run().changes
