@@ -81,6 +81,7 @@
   "routine_error_hevy_unavailable": "Hevy isn't responding. Nothing changed: try again later.",
   "routine_error_hevy_disconnected": "Reconnect Hevy to apply changes.",
   "routine_error_hevy_gate": "This server can't write AI-proposed changes to Hevy.",
+  "routine_error_hevy_write_off": "Writing to Hevy isn't enabled yet on this server. Nothing changed.",
   "training_minutes": "{minutes} min",
   "metrics_week_of": "Week of {date}",
   "metrics_prev_week": "Previous week",

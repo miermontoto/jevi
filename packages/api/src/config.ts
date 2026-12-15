@@ -7,6 +7,8 @@ import {
   MEDIA_DIR_DEFAULT,
   HEVY_AI_APPROVAL_DEFAULT,
   HEVY_AI_APPROVALS,
+  HEVY_ROUTINE_WRITE,
+  type HevyRoutineWrite,
   HEVY_CALLBACK_PATH,
   OIDC_CALLBACK_PATH,
   OIDC_ISSUER_DEFAULT,
@@ -114,6 +116,11 @@ export const config = {
   get hevyAiApproval(): HevyAiApproval {
     const value = text('HEVY_AI_APPROVAL');
     return HEVY_AI_APPROVALS.find((approval) => approval === value) ?? HEVY_AI_APPROVAL_DEFAULT;
+  },
+  /** escribir rutinas en hevy (HEVY_ROUTINE_WRITE=on); apagado por defecto: las propuestas se generan y se ven, pero
+   *  aplicarlas responde hevy_write_off sin llamar a hevy */
+  get hevyRoutineWrite(): HevyRoutineWrite {
+    return text('HEVY_ROUTINE_WRITE') === HEVY_ROUTINE_WRITE.on ? HEVY_ROUTINE_WRITE.on : HEVY_ROUTINE_WRITE.off;
   },
   /** cuentas del responsable (HEVY_AI_OWNER_SUBS, subs de mier id separados por comas): bajo none, las únicas cuyos datos de hevy llegan a un agente */
   get hevyAiOwnerSubs(): ReadonlySet<string> {

@@ -66,7 +66,8 @@ export interface RoutineProposalDecision {
   updatedAt: number;
 }
 
-// por qué no se pudo aplicar ahora (no cambia nada: se puede reintentar): hevy no responde, hevy desconectado o roto, o
-// la puerta de ia de hevy cerrada para una propuesta del agente. el tope de PUTs es rate_limited
-export const ROUTINE_ERRORS = { hevyUnavailable: 'hevy_unavailable', hevyDisconnected: 'hevy_disconnected', hevyGate: 'hevy_gate' } as const;
+// por qué no se pudo aplicar ahora (no cambia nada: se puede reintentar): hevy no responde, hevy desconectado o roto, la
+// puerta de ia de hevy cerrada para una propuesta del agente, o la escritura en hevy apagada en este servidor
+// (HEVY_ROUTINE_WRITE). el tope de PUTs es rate_limited
+export const ROUTINE_ERRORS = { hevyUnavailable: 'hevy_unavailable', hevyDisconnected: 'hevy_disconnected', hevyGate: 'hevy_gate', writeOff: 'hevy_write_off' } as const;
 export type RoutineError = (typeof ROUTINE_ERRORS)[keyof typeof ROUTINE_ERRORS];

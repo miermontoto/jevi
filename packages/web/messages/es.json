@@ -81,6 +81,7 @@
   "routine_error_hevy_unavailable": "Hevy no responde. No ha cambiado nada: inténtalo más tarde.",
   "routine_error_hevy_disconnected": "Vuelve a conectar Hevy para aplicar cambios.",
   "routine_error_hevy_gate": "Este servidor no puede escribir en Hevy los cambios que propone la IA.",
+  "routine_error_hevy_write_off": "La escritura en Hevy aún no está activada en este servidor. No ha cambiado nada.",
   "training_minutes": "{minutes} min",
   "metrics_week_of": "Semana del {date}",
   "metrics_prev_week": "Semana anterior",

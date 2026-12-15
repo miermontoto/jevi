@@ -26,11 +26,14 @@ import { linkHevyAccount } from '../services/hevy/connect.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
 import { hevyTestEnv, testUser } from '../testing/hevy-env.js';
-import { HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, SESSION_COOKIE } from '../constants.js';
+import { HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-routines-');
 after(cleanup);
+// la escritura encendida salvo en su propio test
+process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
 afterEach(() => {
+  process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
   delete process.env.HEVY_AI_APPROVAL;
   fake.state.routinePutIgnored = false;
   fake.state.routinePutFailure = null;
@@ -194,8 +197,8 @@ test('sin conexión activa no se aplica (409) y hevy no oye nada', async () => {
   assert.equal(fake.calls.length, calls);
 });
 
-test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de ia de hevy abierta; retirar la ia la borra', async () => {
-  const user = await progressing('agent');
+// una revisión hecha de la última semana cerrada con un cambio de rutina del agente sobre la sentadilla (5-7, 180 s)
+function weeklyRoutineChange(user: Awaited<ReturnType<typeof progressing>>) {
   grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
   const week = lastClosedWeek(Date.now(), DEFAULT_TIMEZONE);
   const evaluation = createWeeklyEvaluation(user.userId, week, 'button')!;
@@ -206,6 +209,37 @@ test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de i
   const weekly = listWeeklyProposals(user.userId, evaluation.id)[0]!;
   const confirm = () =>
     app.request(`/api/weekly/proposals/${weekly.id}/confirm`, { method: 'POST', headers: { ...cookie(user.token), ...WRITE }, body: JSON.stringify({ updatedAt: weekly.updatedAt.getTime() }) });
+  return { week, weekly, confirm };
+}
+
+test('con HEVY_ROUTINE_WRITE apagado (por defecto) se proponen y se ven, pero aplicar y confirmar responden hevy_write_off sin llamar a hevy', async () => {
+  delete process.env.HEVY_ROUTINE_WRITE;
+  const user = await progressing('write-off');
+  assert.equal(user.proposal.status, 'proposed', 'la propuesta se genera y se ve');
+  const { weekly, confirm } = weeklyRoutineChange(user);
+  process.env.HEVY_AI_APPROVAL = 'standing';
+  for (const value of [undefined, 'off', 'ON', 'true']) {
+    if (value === undefined) delete process.env.HEVY_ROUTINE_WRITE;
+    else process.env.HEVY_ROUTINE_WRITE = value;
+    const calls = fake.calls.length;
+    const applied = await decide(user.token, user.proposal);
+    assert.equal(applied.status, 409, String(value));
+    assert.deepEqual(await applied.json(), { error: 'hevy_write_off' });
+    const confirmed = await confirm();
+    assert.equal(confirmed.status, 409, String(value));
+    assert.deepEqual(await confirmed.json(), { error: 'hevy_write_off' });
+    assert.equal(fake.calls.length, calls, 'ni GET ni PUT');
+  }
+  assert.equal(getWeeklyProposal(user.userId, weekly.id)?.status, 'proposed', 'confirmar no cambia nada');
+  assert.deepEqual(await proposalsOf(user.token), [user.proposal]);
+
+  process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
+  assert.equal((await decided(user.token, user.proposal)).status, 'applied', 'encendida, se escribe');
+});
+
+test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de ia de hevy abierta; retirar la ia la borra', async () => {
+  const user = await progressing('agent');
+  const { week, weekly, confirm } = weeklyRoutineChange(user);
 
   const sent = puts();
   const gated = await confirm();

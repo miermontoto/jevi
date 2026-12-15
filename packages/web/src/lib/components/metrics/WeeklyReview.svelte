@@ -25,6 +25,7 @@
     [ROUTINE_ERRORS.hevyUnavailable]: m.routine_error_hevy_unavailable,
     [ROUTINE_ERRORS.hevyDisconnected]: m.routine_error_hevy_disconnected,
     [ROUTINE_ERRORS.hevyGate]: m.routine_error_hevy_gate,
+    [ROUTINE_ERRORS.writeOff]: m.routine_error_hevy_write_off,
     [NUTRITION_ERRORS.rateLimited]: m.rate_limited,
   };
 

@@ -3,8 +3,9 @@
 // aplicar, solo cuando el titular lo pide: GET de la rutina; si su updated_at se movió desde la propuesta (o ya no
 // está), superseded sin tocarla; si no, PUT del cuerpo entero (routine-body.ts) y un re-GET que comprueba que el cambio
 // está y se guarda. sin presupuesto, sin hevy o con un error antes de saber nada, la propuesta sigue como estaba (se
-// puede reintentar: si el PUT llegó, el reintento verá la rutina movida). jevi nunca crea rutinas. a los logs solo van
-// códigos, nunca datos de la rutina
+// puede reintentar: si el PUT llegó, el reintento verá la rutina movida). con HEVY_ROUTINE_WRITE apagado (por defecto)
+// nada llega a hevy: aplicar responde hevy_write_off. jevi nunca crea rutinas. a los logs solo van códigos, nunca datos
+// de la rutina
 import { createLogger } from '@platform/observability';
 import {
   addDays,
@@ -29,11 +30,12 @@ import {
   type RoutineOutcome,
 } from '../queries/routines.js';
 import { getUser } from '../queries/users.js';
+import { config } from '../config.js';
 import type { SeenProposal } from '../queries/weekly.js';
 import type { RoutineProposalRow, WeeklyProposalRow } from '../db/schema.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError } from '../request-budget.js';
-import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
+import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, type HevyApi } from './hevy/client.js';
 import { changeLanded, exerciseState, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
@@ -48,6 +50,8 @@ const NO_CHANGE: RoutineChange = { weightKg: null, repMin: null, repMax: null, r
 const putLimiter = new WindowLimiter(HEVY_ROUTINE_PUT_BUDGET.perUser.max, HEVY_ROUTINE_PUT_BUDGET.perUser.windowMs);
 // las que se están aplicando en este proceso: ni otro clic, ni un descarte, ni la regeneración las tocan
 const applying = new Set<number>();
+
+const writesOn = (): boolean => config.hevyRoutineWrite === HEVY_ROUTINE_WRITE.on;
 
 export type RoutineApplyResult = { proposal: RoutineProposalView } | { error: RoutineApplyError };
 
@@ -179,6 +183,7 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
   const row = getRoutineProposal(userId, seen.id);
   if (!row) return { error: API_ERRORS.notFound };
   if (row.status !== 'proposed' || row.updatedAt.getTime() !== seen.updatedAt || applying.has(row.id)) return { error: API_ERRORS.closed };
+  if (!writesOn()) return { error: API_ERRORS.writeOff };
   const conn = getHevyConnection(userId);
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (row.source === 'agent' && !agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
@@ -208,6 +213,7 @@ export function dismissRoutineProposal(userId: number, seen: SeenProposal): Rout
 /** confirmar el cambio de rutina de una revisión semanal (la versión vista): queda confirmado junto con su escritura, que
  *  se aplica ya. con hevy conectado y la puerta de ia de hevy abierta; si no, no cambia nada */
 export async function confirmAgentRoutineChange(userId: number, proposal: WeeklyProposalRow, seen: SeenProposal): Promise<{ ok: true } | { error: RoutineApplyError }> {
+  if (!writesOn()) return { error: API_ERRORS.writeOff };
   const conn = getHevyConnection(userId);
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (!agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
