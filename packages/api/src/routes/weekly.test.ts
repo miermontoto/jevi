@@ -1,12 +1,12 @@
 // la revisión semanal contra el host falso: de punta a punta (pedirla, el run con su prompt, el bundle enviado con su
 // hash, el lint rechazando ids y números inventados, la propuesta de objetivos validada y confirmada por el mismo camino
 // que a mano, informar), idempotente por semana y con cupo, el re-encolado, el fallo a la vista (también pasado su
-// tope), el lunes (que bajo HEVY_AI_APPROVAL on_demand no se programa: solo el botón) y las purgas de ia y de la
+// tope; sin latido, lost, sigue vivo), el lunes (que bajo HEVY_AI_APPROVAL on_demand no se programa: solo el botón) y las purgas de ia y de la
 // desconexión de hevy
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { RH_CLOSE_REASON, RUN_SEGMENT_GRACE_MS, RUN_STATUS } from '@platform/runner-host';
+import { RH_CLOSE_REASON, RUN_HEARTBEAT_TIMEOUT_MS, RUN_SEGMENT_GRACE_MS, RUN_STATUS } from '@platform/runner-host';
 import type { FakeDaemon } from '@platform/runner-host/testing';
 import { V0_RESULT_STATUS } from '@platform/runner-protocol';
 import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type GoalResponse, type WeekBundle, type WeeklyEvaluationView, type WeeklyStatusResponse } from '@jevi/contracts';
@@ -199,6 +199,19 @@ test('pasado su tope sin informe, el kit cierra el run como failed y la evaluaci
   const run = host.runs.get(user.userId, principal.run!.id)!;
   assert.deepEqual([run.status, run.error], [RUN_STATUS.failed, RH_CLOSE_REASON.timeout]);
   assert.equal((await statusOf(user.token)).evaluation?.status, 'failed');
+});
+
+test('sin latido el barrido lo pasa a lost: sigue trabajando (la evaluación no falla, su token vale) y su latido lo reabre', async () => {
+  const user = await weeklyUser('weekly-lost');
+  await requestWeek(user.token);
+  const { run, token, principal } = await claim(host, user.daemon!);
+  assert.equal(host.sweep(Date.now() + RUN_HEARTBEAT_TIMEOUT_MS + 1).lost, 1);
+  assert.equal(host.runs.get(user.userId, principal.run!.id)?.status, RUN_STATUS.lost);
+  const { evaluation } = await statusOf(user.token);
+  assert.deepEqual([evaluation?.status, evaluation?.live], ['evaluating', true]);
+  assert.ok((await callTool(host, token, AGENT_TOOL.getMetricsBundle)).ok);
+  user.daemon!.lease(run.id, { segment: run.segment });
+  assert.equal(host.runs.get(user.userId, principal.run!.id)?.status, RUN_STATUS.running);
 });
 
 test('confirmar: solo de una hecha de la última semana cerrada, en la versión vista y con el tope de paso', async () => {

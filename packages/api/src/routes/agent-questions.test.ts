@@ -189,7 +189,7 @@ test('una respuesta que es el marcador de re-encolado no cambia el prompt: manda
   assert.ok(third.run.prompt.includes('ended without its result'), 'el re-encolado de jevi sí');
 });
 
-test('las opciones: la etiqueta limpia o el id limpio, nunca el id tal cual; una sin ninguno no se enseña ni se contesta', async () => {
+test('las opciones: el kit rechaza ids y etiquetas que no se ven; de una fila de antes, la etiqueta limpia o el id limpio, nunca el id tal cual', async () => {
   const user = await questionUser('questions-options');
   assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);
   const run = await claimRun(user.daemon);
@@ -198,15 +198,17 @@ test('las opciones: la etiqueta limpia o el id limpio, nunca el id tal cual; una
     { id: '\u200b', label: '\u2060' },
     { id: 'ok', label: 'Vale' },
   ];
-  const asked = await call(run.token, AGENT_TOOL.askUser, { kind: 'choice', text: '¿Seguimos?', options });
-  assert.ok(asked.ok, JSON.stringify(asked));
+  const refused = await call(run.token, AGENT_TOOL.askUser, { kind: 'choice', text: '¿Seguimos?', options });
+  assert.ok(!refused.ok && refused.text.includes('options.0.id') && refused.text.includes('options.1.label'), 'ask_user ya no la guarda');
+  // una fila de un kit sin esa validación: jevi limpia lo que enseña igual
+  const questionId = runnerHost.questions.ask(user.userId, runRow(run.run.id).id, { kind: 'choice', text: '¿Seguimos?', options })!.id;
   await finish(user.daemon, run.run);
   assert.deepEqual((await workoutsOf(user.token))[0]!.question?.options, [
     { id: '\u202Eab', label: 'ab' },
     { id: 'ok', label: 'Vale' },
   ]);
-  assert.equal((await answer(user.token, asked.data.questionId, '\u200b')).status, 400, 'la opción vacía no se contesta');
-  assert.equal((await answer(user.token, asked.data.questionId, '\u202Eab')).status, 204);
+  assert.equal((await answer(user.token, questionId, '\u200b')).status, 400, 'la opción vacía no se contesta');
+  assert.equal((await answer(user.token, questionId, '\u202Eab')).status, 204);
 });
 
 test('una pregunta con una url no se enseña ni deja el run esperando; informar de una cancela su run', async () => {
