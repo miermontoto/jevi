@@ -35,10 +35,10 @@ import type { SeenProposal } from '../queries/weekly.js';
 import type { RoutineProposalRow, WeeklyProposalRow } from '../db/schema.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError } from '../request-budget.js';
-import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
+import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, type HevyApi } from './hevy/client.js';
-import { changeLanded, exerciseState, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
+import { changeLanded, exerciseState, ROUTINE_NOTES_KEY, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
 import { hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
 
@@ -146,6 +146,8 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
   if (!parsed.success) return outcome('failed', 'shape');
   const routine = parsed.data;
   if (row.baseUpdatedAt === null || Date.parse(routine.updated_at) !== row.baseUpdatedAt.getTime()) return outcome('superseded', null, routine);
+  // sin sus notas en el GET, el PUT podría borrarlas
+  if (!HEVY_PUT_KEEPS_ROUTINE_NOTES && !(ROUTINE_NOTES_KEY in routine)) return outcome('failed', 'shape', routine);
   const body = routinePutBody(routine, row.exerciseId, row.change);
   if (!body) return outcome('failed', 'shape', routine);
   // el PUT falló sin saber si llegó: lo dice el re-GET

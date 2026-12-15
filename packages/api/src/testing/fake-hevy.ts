@@ -64,12 +64,13 @@ export function makeWorkout(id: string, startMs: number, { updatedMs = startMs +
   };
 }
 
-// una rutina de hevy: por ejercicio un calentamiento y `sets` series efectivas con su peso y rango; campos que jevi
-// no conoce (de la rutina, del ejercicio, de la serie y de su rango) para ver que el PUT los devuelve tal cual
+// una rutina de hevy como la documenta su GET (sin notas de rutina): por ejercicio un calentamiento y `sets` series
+// efectivas con su peso y rango; campos que jevi no conoce (de la rutina, del ejercicio, de la serie y de su rango) para
+// ver que el PUT los devuelve tal cual. con `notes`, un GET que sí trae las notas de la rutina
 export function makeRoutine(
   id: string,
   exercises: { template: string; weightKg: number; repMin: number; repMax: number; rest?: number; sets?: number }[],
-  { updatedMs = Date.now() - 86_400_000, title = `routine ${id}` } = {},
+  { updatedMs = Date.now() - 86_400_000, title = `routine ${id}`, notes }: { updatedMs?: number; title?: string; notes?: string } = {},
 ): HevyRoutine {
   return {
     id,
@@ -77,7 +78,7 @@ export function makeRoutine(
     folder_id: 7,
     updated_at: iso(updatedMs),
     created_at: iso(updatedMs - 86_400_000),
-    notes: 'nota de la rutina',
+    ...(notes === undefined ? {} : { notes }),
     future_field: { kept: true },
     exercises: exercises.map(({ template, weightKg, repMin, repMax, rest = 120, sets = 3 }, index) => ({
       index,

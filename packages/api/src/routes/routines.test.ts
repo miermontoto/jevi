@@ -26,7 +26,7 @@ import { linkHevyAccount } from '../services/hevy/connect.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
 import { hevyTestEnv, testUser } from '../testing/hevy-env.js';
-import { HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE, SESSION_COOKIE } from '../constants.js';
+import { HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-routines-');
 after(cleanup);
@@ -57,12 +57,13 @@ const decided = async (token: string, proposal: RoutineProposalView, action = 'a
 const puts = () => fake.count('PUT ');
 
 // titular enlazado con una rutina (press de banca 3-5 a 100 kg y sentadilla 6-8 a 140 kg) y dos entrenos de 100 kg × 5
-// a rpe 8: la banca llega al tope de su rango dos veces (+2,5 kg); la sentadilla no
-async function progressing(sub: string) {
+// a rpe 8: la banca llega al tope de su rango dos veces (+2,5 kg); la sentadilla no. con `notes` (por defecto), un GET
+// que trae las notas de la rutina; null, uno como el de la spec
+async function progressing(sub: string, { notes = 'nota de la rutina' as string | null } = {}) {
   const hevyUser = `h-${sub}`;
   const routineId = `rt-${sub}`;
   fake.addUser(hevyUser);
-  fake.setRoutines(hevyUser, [makeRoutine(routineId, [{ template: BENCH, weightKg: 100, repMin: 3, repMax: 5 }, { template: SQUAT, weightKg: 140, repMin: 6, repMax: 8 }])]);
+  fake.setRoutines(hevyUser, [makeRoutine(routineId, [{ template: BENCH, weightKg: 100, repMin: 3, repMax: 5 }, { template: SQUAT, weightKg: 140, repMin: 6, repMax: 8 }], { notes: notes ?? undefined })]);
   fake.putWorkout(hevyUser, makeWorkout(`${sub}-1`, now - 4 * DAY));
   fake.putWorkout(hevyUser, makeWorkout(`${sub}-2`, now - DAY));
   const user = testUser(sub);
@@ -134,6 +135,16 @@ test('aplicar: GET, PUT del cuerpo entero sin los campos de solo lectura y con l
   await syncHevy(user.userId);
   assert.deepEqual((await proposalsOf(user.token)).map((p) => [p.id, p.status]), [[applied.id, 'applied']], 'la rutina ya pide 102,5 kg: nada nuevo');
   assert.equal(fake.count('POST /api.hevyapp.com/v1/routines'), 0, 'jevi nunca crea rutinas');
+});
+
+test('una rutina cuyo GET no trae sus notas (como documenta la spec) no se escribe: el PUT podría borrarlas', async () => {
+  assert.equal(HEVY_PUT_KEEPS_ROUTINE_NOTES, false, 'hasta la prueba en vivo');
+  const user = await progressing('no-notes', { notes: null });
+  assert.equal('notes' in fake.routine(user.hevyUser, user.routineId)!, false);
+  const sent = puts();
+  const failed = await decided(user.token, user.proposal);
+  assert.deepEqual([failed.status, failed.failure], ['failed', 'shape']);
+  assert.equal(puts(), sent, 'ningún PUT');
 });
 
 test('si la rutina cambió en hevy desde la propuesta, o ya no está, queda superseded sin PUT', async () => {

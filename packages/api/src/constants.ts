@@ -102,6 +102,10 @@ export const HEVY_RECENT_WORKOUTS = 20;
 // la escritura de rutinas en hevy (HEVY_ROUTINE_WRITE): apagada salvo on; un valor desconocido cuenta como off
 export const HEVY_ROUTINE_WRITE = { on: 'on', off: 'off' } as const;
 export type HevyRoutineWrite = (typeof HEVY_ROUTINE_WRITE)[keyof typeof HEVY_ROUTINE_WRITE];
+// la spec documenta notes en el cuerpo del PUT de una rutina pero no en su GET: si el PUT reemplaza la rutina entera,
+// escribirla sin ellas las borraría (y jevi nunca las vio para restaurarlas). mientras sea false, una rutina cuyo GET
+// no trae notes no se escribe (failed shape); la prueba en vivo de CLAUDE.md decide si pasa a true
+export const HEVY_PUT_KEEPS_ROUTINE_NOTES = false;
 export const HEVY_ROUTINE_PUT_BUDGET = { global: { requests: 18, windowMs: 5 * 60_000 }, perUser: { max: 6, windowMs: 5 * 60_000 } } as const;
 // propuestas de código: la doble progresión sobre los entrenos de los últimos 120 días, solo con la última sesión del
 // ejercicio en los últimos 28; las decididas se enseñan 14 días

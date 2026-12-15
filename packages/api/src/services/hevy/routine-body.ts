@@ -38,6 +38,8 @@ export const ROUTINE_SPEC_KEYS = {
   },
 } as const;
 export type RoutineLevel = keyof typeof ROUTINE_SPEC_KEYS.get;
+// las notas de la rutina: el PUT las admite y el GET no las documenta
+export const ROUTINE_NOTES_KEY: Keys<PutRoutine> = 'notes';
 const LEVELS = Object.keys(ROUTINE_SPEC_KEYS.get) as RoutineLevel[];
 
 // lo que el GET trae y el PUT no admite: lo único que el cuerpo quita
