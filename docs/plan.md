@@ -371,6 +371,8 @@ Unpairing from either side revokes the credential and cancels the user's runs.
 - **Legal texts.** es/en privacy policy and terms are final by Dec 17, so Juan's own consent is recorded against them.
 - **Full EIPD.** jevi meets four AEPD Art. 35.4 criteria: profiling, Art. 9 data, combined controllers' datasets and new technology. The EIPD uses AEPD's Gestiona method and covers photo error, eating-disorder harm, BYO-runner copies, the Hevy AI path, residual risk and Art. 36. It is done with the Art. 30 record before the first external account on Jan 12.
 - **Export, delete, retention.** JSON export for Labs (CSV and photos zip later). Delete is a hard cascade that unpairs runners and revokes tokens. Photos are purged 30 days after confirmation and run events after 90. EU hosting; logs carry the userId only.
+  - Deferred: deletion re-auth, a platform follow-up after Labs. `@platform/oidc-rp` `completeLogin` returns and enforces `auth_time`/`max_age`, mier id honours `max_age`, and jevi then requires a login within the last 10 minutes to delete an account.
+  - Known limitation: DCR clients of machines unpaired before the J7a deploy have no link to their user (`runner_client` starts with that deploy), so account deletion can't find them. They keep only their self-declared machine name and need a one-off manual cleanup.
 - **Wellness, not medical:** kcal floors, rate caps, and a gentle message after 3 or more complete days below the user's personal energy floor.
 
 **AI and retention disclosure** (one text for Hevy, Apple 5.1.2(i) and AI Act Art. 50):
@@ -657,6 +659,7 @@ Deliverables:
   - OFF Spain subset from the official dump via DuckDB with a published ODbL dump
   - Personal calibration from corrections; mesocycle evaluator; Forbes rho TDEE v2
   - CSV and photos-zip export; ws-hub realtime; @platform/api-client if a second consumer appears
+  - Deletion re-auth once `@platform/oidc-rp` returns and enforces `auth_time`/`max_age` and mier id honours `max_age`: deleting an account requires a login within the last 10 minutes
 
 ## Appendix B. Risks
 
