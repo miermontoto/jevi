@@ -3,7 +3,6 @@
 // exportación y el borrado). ninguna pide el consentimiento de salud: acceder a lo suyo y borrarlo no dependen de él
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { stream } from 'hono/streaming';
 import { z } from 'zod';
 import { toSessionInfos } from '@platform/auth';
 import { createLogger } from '@platform/observability';
@@ -26,6 +25,7 @@ import { deleteAccount, exportAccount } from '../services/account.js';
 import { deleteOtherSessions, listSessions, toPublicUser } from '../services/auth.js';
 import { consentText, isDeletePhrase } from '../messages.js';
 import { WindowLimiter } from '../rate-limit.js';
+import { pullStream } from '../streaming.js';
 import { clearSessionCookie } from './cookies.js';
 import { ACCOUNT_EXPORT_FILE_PREFIX, ACCOUNT_EXPORT_LIMIT, API_ERRORS, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
@@ -118,7 +118,8 @@ account.post('/consents/withdraw', async (c) => {
   return c.body(null, HTTP_STATUS.noContent);
 });
 
-// todo lo suyo en un json que se escribe por páginas; una sesión de solo lectura (el escaparate) no exporta
+// todo lo suyo en un json que se escribe por páginas según las pide el cliente (si se va, no se lee más; si una
+// página falla, la transferencia se corta); una sesión de solo lectura (el escaparate) no exporta
 account.get('/account/export', (c) => {
   if (c.get('readonly')) return c.json({ error: API_ERRORS.readonly }, HTTP_STATUS.forbidden);
   const userId = c.get('user').id;
@@ -126,13 +127,7 @@ account.get('/account/export', (c) => {
   const now = new Date();
   Object.entries(EXPORT_HEADERS).forEach(([name, value]) => c.header(name, value));
   c.header('content-disposition', `attachment; filename="${ACCOUNT_EXPORT_FILE_PREFIX}${now.toISOString().slice(0, ISO_DATE_LENGTH)}.json"`);
-  return stream(
-    c,
-    async (out) => {
-      for (const chunk of exportAccount(userId, now)) await out.write(chunk);
-    },
-    async (err) => log.error('exportación cortada:', err.message),
-  );
+  return c.body(pullStream(exportAccount(userId, now), (err) => log.error('exportación cortada:', err.message)));
 });
 
 // confirmación: la frase escrita (la sesión ya es de escritura y del mismo origen). sale sin sesión
