@@ -6,7 +6,7 @@ import { and, desc, eq, gte, inArray, notInArray, or, sql } from 'drizzle-orm';
 import type { RoutineChange, RoutineEvidence, RoutineFailure, RoutineProposalSource, RoutineProposalStatus } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { hevyRoutine, routineProposal, weeklyProposal, type RoutineProposalRow } from '../db/schema.js';
-import { assertLinked } from './hevy.js';
+import { assertLinked, type Tx } from './hevy.js';
 import { seenWeeklyProposal, type SeenProposal } from './weekly.js';
 
 export interface NewRoutineProposal {
@@ -112,35 +112,54 @@ export const createAgentRoutineProposal = (userId: number, hevyUserId: string, s
 export interface RoutineOutcome {
   status: Exclude<RoutineProposalStatus, 'proposed' | 'dismissed'>;
   failure: RoutineFailure | null;
-  // la rutina como la tiene hevy ahora (el GET que lo comprobó), si se leyó: se guarda en la copia de la sync y, si se
-  // aplicó, en la propuesta
+  // la rutina como la tiene hevy ahora (el GET que lo comprobó), si se leyó: se guarda en la copia de la sync y, si es
+  // el re-GET de un PUT (`verified`), en la propuesta
   routine: { id: string; title: string | null; updatedAt: Date; payloadJson: string } | null;
+  verified: boolean;
 }
 
+type RoutineCopy = NonNullable<RoutineOutcome['routine']>;
+const saveRoutineCopy = (userId: number, routine: RoutineCopy, now: Date, tx: Tx) =>
+  tx
+    .update(hevyRoutine)
+    .set({ title: routine.title, updatedAt: routine.updatedAt, payloadJson: routine.payloadJson, syncedAt: now })
+    .where(and(eq(hevyRoutine.userId, userId), eq(hevyRoutine.id, routine.id)))
+    .run();
+
+// la rutina del GET de justo antes del PUT, sin mover la versión vista; false si la propuesta ya no está propuesta
+export const recordRoutineBefore = (userId: number, hevyUserId: string, id: number, payloadJson: string): boolean =>
+  getDb().transaction((tx) => {
+    assertLinked(userId, hevyUserId, tx);
+    return (
+      tx
+        .update(routineProposal)
+        .set({ hevyBeforeJson: payloadJson })
+        .where(and(eq(routineProposal.userId, userId), eq(routineProposal.id, id), eq(routineProposal.status, PROPOSED)))
+        .run().changes > 0
+    );
+  });
+
 // cierra una aplicación; false si ya no estaba propuesta en la versión vista (la copia de la rutina se refresca igual)
-export const finishRoutineProposal = (userId: number, hevyUserId: string, seen: SeenProposal, { status, failure, routine }: RoutineOutcome): boolean =>
+export const finishRoutineProposal = (userId: number, hevyUserId: string, seen: SeenProposal, { status, failure, routine, verified }: RoutineOutcome): boolean =>
   getDb().transaction((tx) => {
     assertLinked(userId, hevyUserId, tx);
     const now = new Date();
-    if (routine) {
-      tx.update(hevyRoutine)
-        .set({ title: routine.title, updatedAt: routine.updatedAt, payloadJson: routine.payloadJson, syncedAt: now })
-        .where(and(eq(hevyRoutine.userId, userId), eq(hevyRoutine.id, routine.id)))
-        .run();
-    }
+    if (routine) saveRoutineCopy(userId, routine, now, tx);
     return (
       tx
         .update(routineProposal)
         .set({
           status,
           failure,
-          ...(status === 'applied' ? { appliedAt: now, hevyResponseJson: routine?.payloadJson ?? null } : {}),
+          ...(status === 'applied' ? { appliedAt: now } : {}),
+          ...(verified && routine ? { hevyResponseJson: routine.payloadJson } : {}),
           updatedAt: sql`max(${routineProposal.updatedAt} + 1, ${now.getTime()})`,
         })
         .where(and(eq(routineProposal.userId, userId), seenVersion(seen)))
         .run().changes > 0
     );
   });
+
 
 // de propuesta a descartada; false si ya estaba decidida o cambió desde que se vio
 export const dismissRoutineProposalRow = (userId: number, seen: SeenProposal): boolean =>

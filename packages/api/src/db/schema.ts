@@ -634,7 +634,10 @@ export const routineProposal = sqliteTable(
     baseUpdatedAt: integer('base_updated_at', { mode: 'timestamp_ms' }),
     status: text('status', { enum: ROUTINE_PROPOSAL_STATUSES }).notNull().default('proposed'),
     failure: text('failure', { enum: ROUTINE_FAILURES }),
-    // la rutina tal como la devolvió el GET que verificó el PUT
+    // la rutina tal como la devolvió el GET de justo antes del PUT (en cuanto sale uno): lo que restore-routine vuelve a
+    // escribir
+    hevyBeforeJson: text('hevy_before_json'),
+    // la rutina tal como la devolvió el GET que verificó el PUT (aplicada o no)
     hevyResponseJson: text('hevy_response_json'),
     appliedAt: integer('applied_at', { mode: 'timestamp_ms' }),
     hevyDerived: hevyDerived(),

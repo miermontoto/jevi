@@ -84,6 +84,7 @@ test('aplicar: GET, PUT del cuerpo entero sin los campos de solo lectura y con l
   assert.deepEqual(current.exercises!.find((e) => e.exercise_template_id === SQUAT), before.exercises[1]);
   const row = getDb().select().from(routineProposal).where(eq(routineProposal.id, applied.id)).get()!;
   assert.deepEqual(JSON.parse(row.hevyResponseJson!), current, 'la rutina del re-GET se guarda con la propuesta');
+  assert.deepEqual(JSON.parse(row.hevyBeforeJson!), before, 'y la del GET de antes del PUT, para restore-routine');
   assert.equal(getHevyRoutine(user.userId, user.routineId)?.updatedAt?.getTime(), Date.parse(current.updated_at!), 'y en la copia de la sync');
 
   assert.equal((await decide(user.token, applied)).status, 409, 'una vez');
@@ -101,6 +102,7 @@ test('una rutina cuyo GET no trae sus notas (como documenta la spec) no se escri
   const failed = await decided(user.token, user.proposal);
   assert.deepEqual([failed.status, failed.failure], ['failed', 'shape']);
   assert.equal(puts(), sent, 'ningún PUT');
+  assert.equal(getDb().select().from(routineProposal).where(eq(routineProposal.id, failed.id)).get()?.hevyBeforeJson, null, 'sin PUT no hay rutina de antes');
 });
 
 test('lo que tocaría más de lo que dice el cambio ni se propone ni se escribe (series en rampa)', async () => {
@@ -166,6 +168,10 @@ test('el re-GET decide: un PUT ignorado falla, un 503 que llegó queda aplicado,
   fake.state.routinePutFailure = { status: 400, applied: false };
   const failed = await decided(rejected.token, rejected.proposal);
   assert.deepEqual([failed.status, failed.failure], ['failed', 'rejected']);
+  const stored = getDb().select().from(routineProposal).where(eq(routineProposal.id, failed.id)).get()!;
+  assert.ok(stored.hevyBeforeJson && !stored.hevyResponseJson, 'el PUT salió (rutina de antes) pero no hubo re-GET');
+  const drifted = getDb().select().from(routineProposal).where(eq(routineProposal.id, notLanded.id)).get()!;
+  assert.ok(drifted.hevyBeforeJson && drifted.hevyResponseJson, 'el re-GET de un PUT se guarda aunque no aplicara');
 });
 
 test('la verificación compara el re-GET entero con lo enviado: otra cosa guardada (un campo, una serie) queda en drift', async () => {

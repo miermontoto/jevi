@@ -23,6 +23,7 @@ import {
   createAgentRoutineProposal,
   dismissRoutineProposalRow,
   finishRoutineProposal,
+  recordRoutineBefore,
   getRoutineProposal,
   listRoutineProposals,
   saveCodeRoutineProposals,
@@ -37,7 +38,7 @@ import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError } from '../request-budget.js';
 import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
-import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi } from './hevy/client.js';
+import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi, type HevyRoutinePut } from './hevy/client.js';
 import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
 import { routineWritesBlocked } from './hevy/spec-drift.js';
 import { hevyAccessToken, hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
@@ -144,29 +145,42 @@ export function refreshCodeRoutineProposals(userId: number, hevyUserId: string, 
   saveCodeRoutineProposals(userId, hevyUserId, candidates, [...applying]);
 }
 
-const outcome = (status: RoutineOutcome['status'], failure: RoutineFailure | null = null, routine: WritableRoutine | null = null): RoutineOutcome => ({
+const outcome = (status: RoutineOutcome['status'], failure: RoutineFailure | null = null, routine: WritableRoutine | null = null, verified = false): RoutineOutcome => ({
   status,
   failure,
   routine: routine && { id: routine.id, title: routine.title ?? null, updatedAt: new Date(routine.updated_at), payloadJson: JSON.stringify(routine) },
+  verified,
 });
 
-// GET, comprobación de la versión, PUT y re-GET. lanza solo si no se sabe nada (nada cambió o el reintento lo verá)
-async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<RoutineOutcome> {
-  const current = await api.routine(row.routineId);
+/** una escritura de rutina: `fresh`, si el GET sigue en la versión de la que parte; `build`, su cuerpo desde ese GET;
+ *  `sending`, justo antes del PUT con el GET tal cual (false lo cancela: la propuesta ya no está) */
+export interface RoutineWrite {
+  userId: number;
+  routineId: string;
+  fresh: (routine: WritableRoutine) => boolean;
+  build: (routine: WritableRoutine) => { body: HevyRoutinePut } | { failure: RoutineFailure };
+  sending?: (current: unknown) => boolean;
+}
+
+/** GET, comprobación de la versión, PUT y re-GET que lo verifica (el de aplicar y el de restore-routine). lanza solo si
+ *  no se sabe nada (nada cambió o el reintento lo verá) */
+export async function writeRoutine(api: HevyApi, { userId, routineId, fresh, build, sending }: RoutineWrite): Promise<RoutineOutcome> {
+  const current = await api.routine(routineId);
   if (current === null) return outcome('superseded');
   const parsed = writableRoutineSchema.safeParse(current);
   if (!parsed.success) return outcome('failed', 'shape');
   const routine = parsed.data;
-  if (row.baseUpdatedAt === null || Date.parse(routine.updated_at) !== row.baseUpdatedAt.getTime()) return outcome('superseded', null, routine);
+  if (!fresh(routine)) return outcome('superseded', null, routine);
   // sin sus notas en el GET, el PUT podría borrarlas
   if (!HEVY_PUT_KEEPS_ROUTINE_NOTES && !(ROUTINE_NOTES_KEY in routine)) return outcome('failed', 'shape', routine);
-  const put = routinePutBody(routine, row.exerciseId, row.change);
+  const put = build(routine);
   if ('failure' in put) return outcome('failed', put.failure, routine);
   const { body } = put;
+  if (sending && !sending(current)) throw new RoutineClosedError();
   // el PUT falló sin saber si llegó: lo dice el re-GET
   let unknown: unknown = null;
   try {
-    if (!(await api.updateRoutine(row.routineId, body))) return outcome('superseded');
+    if (!(await api.updateRoutine(routineId, body))) return outcome('superseded');
   } catch (err) {
     if (err instanceof BudgetBusyError) throw err;
     if (err instanceof HevyHttpError && err.status === HTTP_STATUS.badRequest) return outcome('failed', 'rejected', routine);
@@ -174,7 +188,7 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
   }
   let after: unknown;
   try {
-    after = await api.routine(row.routineId);
+    after = await api.routine(routineId);
   } catch {
     if (unknown) throw unknown;
     return outcome('failed', 'unverified');
@@ -182,16 +196,22 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
   const verified = after === null ? null : writableRoutineSchema.safeParse(after);
   const landed = verified?.success ? verified.data : null;
   const drift = landed && routineDrift(body, landed);
-  if (drift && !drift.length) return outcome('applied', null, landed);
+  if (drift && !drift.length) return outcome('applied', null, landed, true);
   const moved = landed !== null && landed.updated_at !== routine.updated_at;
   // el PUT falló y la rutina sigue en su versión: no pasó nada
   if (unknown && landed && !moved) throw unknown;
-  if (!moved) return outcome('failed', 'not_landed', landed);
-  log.warn(`la rutina escrita no es la enviada (titular ${row.userId}): ${drift!.slice(0, DRIFT_PATHS_LOGGED).join(', ')}`);
-  return outcome('failed', 'drift', landed);
+  if (!moved) return outcome('failed', 'not_landed', landed, true);
+  log.warn(`la rutina escrita no es la enviada (titular ${userId}): ${drift!.slice(0, DRIFT_PATHS_LOGGED).join(', ')}`);
+  return outcome('failed', 'drift', landed, true);
+}
+
+// la propuesta dejó de estar propuesta entre el GET y el PUT: el PUT no sale
+class RoutineClosedError extends Error {
+  override name = 'RoutineClosedError';
 }
 
 const errorOf = (err: unknown): RoutineApplyError => {
+  if (err instanceof RoutineClosedError) return API_ERRORS.closed;
   if (err instanceof BudgetBusyError) return API_ERRORS.rateLimited;
   if (err instanceof HevyNotConnectedError || err instanceof HevyInvalidGrantError || err instanceof HevyUnlinkedError) return API_ERRORS.hevyDisconnected;
   return API_ERRORS.hevyUnavailable;
@@ -217,7 +237,14 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
     const options = await reserveRoutineWrite(HEVY_INTERACTIVE_WAIT_MS);
     // el token antes del GET: un refresh no se mete entre el GET y el PUT
     await hevyAccessToken(userId, conn.hevyUserId);
-    done = await writeBack(hevyApiFor(userId, conn.hevyUserId, options), row);
+    done = await writeRoutine(hevyApiFor(userId, conn.hevyUserId, options), {
+      userId,
+      routineId: row.routineId,
+      fresh: (routine) => row.baseUpdatedAt !== null && Date.parse(routine.updated_at) === row.baseUpdatedAt.getTime(),
+      build: (routine) => routinePutBody(routine, row.exerciseId, row.change),
+      // lo que restore-routine volvería a escribir, guardado antes de que salga el PUT
+      sending: (current) => recordRoutineBefore(userId, conn.hevyUserId, row.id, JSON.stringify(current)),
+    });
     if (!finishRoutineProposal(userId, conn.hevyUserId, seen, done)) return { error: API_ERRORS.closed };
   } catch (err) {
     log.warn(`cambio de rutina sin aplicar (titular ${userId}): ${codeOf(err)}`);

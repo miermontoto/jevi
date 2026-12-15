@@ -14,6 +14,7 @@ CREATE TABLE `routine_proposal` (
 	`base_updated_at` integer,
 	`status` text DEFAULT 'proposed' NOT NULL,
 	`failure` text,
+	`hevy_before_json` text,
 	`hevy_response_json` text,
 	`applied_at` integer,
 	`hevy_derived` integer DEFAULT true NOT NULL,

@@ -3,7 +3,7 @@
 // puerta de ia de hevy, y su reintento. en su propio proceso: cada aplicación reserva su hueco del presupuesto global
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { AI_PROCESSING_CONSENT, CONSENT_VERSION, DEFAULT_TIMEZONE, type RoutineProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
@@ -95,9 +95,13 @@ test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de i
   const [code] = await proposalsOf(user.token);
   assert.deepEqual([code!.id, code!.status], [user.proposal.id, 'proposed'], 'la de código sigue, sobre la versión nueva de la rutina');
   assert.notEqual(code!.updatedAt, user.proposal.updatedAt);
+  const written = getRoutineProposalOfWeekly(user.userId, weekly.id)!;
+  assert.equal(JSON.parse(written.hevyBeforeJson!).exercises.find((e: { exercise_template_id: string }) => e.exercise_template_id === SQUAT).rest_seconds, 120, 'el GET de antes del PUT');
+  assert.equal(JSON.parse(written.hevyResponseJson!).exercises.find((e: { exercise_template_id: string }) => e.exercise_template_id === SQUAT).rest_seconds, 180, 'y el que lo verificó');
 
   assert.equal((await app.request('/api/consents/withdraw', { method: 'POST', headers: { ...cookie(user.token), ...WRITE }, body: JSON.stringify({ kind: 'ai_processing' }) })).status, 204);
-  assert.equal(getRoutineProposalOfWeekly(user.userId, weekly.id), null, 'retirar la ia borra su escritura');
+  assert.equal(getRoutineProposalOfWeekly(user.userId, weekly.id), null, 'retirar la ia borra su escritura (con su rutina de antes)');
+  assert.equal(getDb().select().from(routineProposal).where(and(eq(routineProposal.userId, user.userId), isNotNull(routineProposal.hevyBeforeJson))).all().length, 0);
   assert.deepEqual((await proposalsOf(user.token)).map((p) => p.id), [user.proposal.id], 'la de código se queda');
 });
 

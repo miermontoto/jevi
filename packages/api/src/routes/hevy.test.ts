@@ -4,16 +4,17 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { after, test } from 'node:test';
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import { CONSENT_VERSION, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { authSession, consents, deletionLedger, hevyConnection } from '../db/schema.js';
+import { authSession, consents, deletionLedger, hevyConnection, routineProposal } from '../db/schema.js';
 import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
+import { applyRoutineProposal } from '../services/routines.js';
 import { hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
-import { HEVY_POLL, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
+import { HEVY_POLL, HEVY_ROUTINE_WRITE, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
 after(cleanup);
@@ -207,7 +208,7 @@ test('webhook: un body chunked sin fin corta en su HEVY_WEBHOOK_MAX_BYTES, sin l
 test('desconectar purga toda fila hevy_derived del titular en la petición, aunque haya una sync en vuelo', async () => {
   fake.addUser('h-purge');
   // una rutina con dos entrenos al tope de su rango: deja una propuesta de cambio de rutina
-  fake.setRoutines('h-purge', [makeRoutine('rp', [{ template: 'BENCH', weightKg: 100, repMin: 3, repMax: 5 }])]);
+  fake.setRoutines('h-purge', [makeRoutine('rp', [{ template: 'BENCH', weightKg: 100, repMin: 3, repMax: 5 }], { notes: 'nota' })]);
   fake.putWorkout('h-purge', makeWorkout('p0', now - 3 * DAY));
   fake.putWorkout('h-purge', makeWorkout('p1', now - DAY));
   fake.setMeasurements('h-purge', [{ date: new Date(now).toISOString().slice(0, 10), weight_kg: 81 }]);
@@ -219,6 +220,14 @@ test('desconectar purga toda fila hevy_derived del titular en la petición, aunq
   await connect(other.token, 'h-purge-other');
   assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 6);
   assert.equal(hevyDerivedCounts(userId).routine_proposal, 1);
+  // aplicada: guarda la rutina de antes del PUT y la del re-GET
+  const proposal = getDb().select().from(routineProposal).where(eq(routineProposal.userId, userId)).get()!;
+  process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
+  const applied = await applyRoutineProposal(userId, { id: proposal.id, updatedAt: proposal.updatedAt.getTime() });
+  delete process.env.HEVY_ROUTINE_WRITE;
+  assert.ok('proposal' in applied && applied.proposal.status === 'applied');
+  const written = getDb().select().from(routineProposal).where(eq(routineProposal.id, proposal.id)).get()!;
+  assert.ok(written.hevyBeforeJson && written.hevyResponseJson);
 
   // un webhook deja una sync esperando a hevy mientras llega la desconexión
   fake.putWorkout('h-purge', makeWorkout('p2', now));
@@ -233,6 +242,7 @@ test('desconectar purga toda fila hevy_derived del titular en la petición, aunq
   fake.state.workoutDelayMs = 0;
 
   assert.deepEqual(Object.entries(hevyDerivedCounts(userId)).filter(([, n]) => n > 0), []);
+  assert.equal(getDb().select().from(routineProposal).where(isNotNull(routineProposal.hevyBeforeJson)).all().length, 0, 'ni la rutina de antes del PUT');
   assert.equal(getHevyConnection(userId), null);
   assert.ok(totalOf(hevyDerivedCounts(other.userId)) > 0, 'lo de otro titular sigue');
   assert.ok(getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${userId}`)).get());
@@ -264,6 +274,7 @@ test('retirar el consentimiento de salud desconecta y purga todo lo de hevy en l
   assert.equal((await withdraw({ kind: 'otro' })).status, 400);
   assert.equal((await withdraw({ kind: 'health_data' })).status, 204);
   assert.deepEqual(Object.entries(hevyDerivedCounts(userId)).filter(([, n]) => n > 0), []);
+  assert.equal(getDb().select().from(routineProposal).where(isNotNull(routineProposal.hevyBeforeJson)).all().length, 0, 'ni la rutina de antes del PUT');
   assert.equal(getHevyConnection(userId), null);
   assert.ok(getDb().select().from(deletionLedger).where(eq(deletionLedger.subject, `user:${userId}`)).get());
   const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;

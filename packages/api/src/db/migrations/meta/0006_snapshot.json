@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "02066ef7-bd90-4fac-bb3c-ebe0aed6eca6",
+  "id": "7de4b347-ae08-4514-bb84-8506f817f207",
   "prevId": "8be5dd41-9941-4ab3-9573-cbcf2ccd1d11",
   "tables": {
     "agent_food_ref": {
@@ -3494,6 +3494,13 @@
         },
         "failure": {
           "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hevy_before_json": {
+          "name": "hevy_before_json",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
