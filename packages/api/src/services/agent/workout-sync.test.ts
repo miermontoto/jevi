@@ -1,10 +1,10 @@
 // la petición fija de la evaluación de entrenos contra el hevy falso y el host de runners falso: la lanza la sync que
 // trae un entreno nuevo (el sondeo o el webhook), solo a quien la pidió y para un entreno empezado después de pedirla y
 // reciente; una al día (el segundo entreno del día no sale); nunca bajo on_demand; bajo none, solo el responsable; y
-// sin runner, nada (sin gastar cupo)
+// sin runner, nada (sin gastar cupo); un fallo al pedirla nunca tumba la sync
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { auditLog, workoutEvaluation } from '../../db/schema.js';
 import { setAgentOptIn } from '../../queries/weekly.js';
@@ -14,6 +14,7 @@ import { confirmedDaemon, grantAiConsent, installFakeAgentHost } from '../../tes
 import { WORKOUT } from '../../constants.js';
 import { linkHevyAccount } from '../hevy/connect.js';
 import { hevySyncIdle, syncHevy, syncHevyWorkout } from '../hevy/sync.js';
+import { scheduleWorkoutEvaluation } from './workout.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-workout-sync-');
 const agent = installFakeAgentHost();
@@ -101,4 +102,17 @@ test('nunca bajo on_demand; bajo none solo el responsable; sin runner, nada ni c
   fake.putWorkout(idle.hevyUser, makeWorkout('wsync-idle-new', Date.now()));
   await syncHevy(idle.userId);
   assert.deepEqual([evaluations(idle.userId).length, quotaSpent(idle.userId)], [0, 0]);
+});
+
+test('un fallo al pedirla (aquí, sin su tabla) no sale de scheduleWorkoutEvaluation: la sync sigue', async () => {
+  const { userId, hevyUser } = await syncedUser('wsync-broken');
+  fake.putWorkout(hevyUser, makeWorkout('wsync-broken-new', Date.now()));
+  const since = new Date();
+  await syncHevy(userId);
+  getDb().run(sql`ALTER TABLE workout_evaluation RENAME TO workout_evaluation_off`);
+  try {
+    assert.equal(scheduleWorkoutEvaluation(userId, since, Date.now()), false);
+  } finally {
+    getDb().run(sql`ALTER TABLE workout_evaluation_off RENAME TO workout_evaluation`);
+  }
 });

@@ -96,10 +96,10 @@ export function workoutStatus(userId: number): WorkoutEvaluationsResponse {
  *  solo si empezó tras pedirla y hace menos de WORKOUT.freshMs (nunca bajo on_demand); true si salió una evaluación
  *  nueva. sin runner, sin la puerta o pasado el cupo, nada (el botón sigue ahí); un fallo no tumba la sync */
 export function scheduleWorkoutEvaluation(userId: number, since: Date, now: number): boolean {
-  const optedIn = config.hevyAiApproval === 'on_demand' ? null : agentOptInSince(userId, 'workout');
-  const workoutId = optedIn && latestSyncedWorkout(userId, since, new Date(Math.max(optedIn.getTime(), now - WORKOUT.freshMs)));
-  if (!workoutId || getWorkoutEvaluationByWorkout(userId, workoutId)) return false;
   try {
+    const optedIn = config.hevyAiApproval === 'on_demand' ? null : agentOptInSince(userId, 'workout');
+    const workoutId = optedIn && latestSyncedWorkout(userId, since, new Date(Math.max(optedIn.getTime(), now - WORKOUT.freshMs)));
+    if (!workoutId || getWorkoutEvaluationByWorkout(userId, workoutId)) return false;
     const requested = requestWorkoutEvaluation(userId, workoutId, 'scheduled', now);
     return requested !== null && !('error' in requested);
   } catch (err) {
