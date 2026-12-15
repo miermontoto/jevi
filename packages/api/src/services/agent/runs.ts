@@ -7,6 +7,7 @@
 // nombre: ni argumentos (el body del evento los resume), ni resultados, ni la prosa del agente, que puede citar valores
 // de salud
 import { z } from 'zod';
+import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
 import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, type QuestionRow, type RunStatus } from '@platform/runner-host';
 import {
   AGENT_ANSWER_MAX_CHARS,
@@ -20,7 +21,6 @@ import {
   type AgentRunFeed,
   type AiLabel,
 } from '@jevi/contracts';
-import { listRunToolEvents } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
 import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_TOOL, API_ERRORS } from '../../constants.js';
 import { runAccess, runBlocked, type RunBlock } from './access.js';
@@ -123,16 +123,19 @@ export function reportQuestion(userId: number, questionId: number): { ok: true }
   return { ok: true };
 }
 
-/** el feed en vivo de un run: su estado y las tools de su clase que llamó, por nombre */
+/** el feed en vivo de un run: su estado y las tools de su clase que llamó, por nombre (runs.events del kit: las últimas
+ *  tool calls por titular, sin body) */
 export function runFeed(userId: number, runId: number): AgentRunFeed | { error: AnswerError } {
   const run = runOf(userId, runId);
   if (!run) return { error: API_ERRORS.notFound };
   const blocked = runBlocked(run, runAccess(run));
   if (blocked) return { error: blocked };
+  const page = agentHost()?.runs.events(userId, run.id, { limit: AGENT_FEED_LIMIT, kinds: [AGENT_RUN_EVENT_KIND.tool] });
+  if (!page) return { error: API_ERRORS.notFound };
   const allowed: ReadonlySet<string> = new Set(AGENT_KIND[run.kind].tools);
-  const tools = listRunToolEvents(userId, run.id, AGENT_FEED_LIMIT).flatMap(({ seq, tool }) => {
-    const name = tool.startsWith(TOOL_PREFIX) ? tool.slice(TOOL_PREFIX.length) : null;
+  const tools = page.events.flatMap(({ seq, tool }) => {
+    const name = tool?.startsWith(TOOL_PREFIX) ? tool.slice(TOOL_PREFIX.length) : null;
     return name && allowed.has(name) ? [{ seq, tool: name }] : [];
   });
-  return { status: run.status, live: WORKING.has(run.status), tools };
+  return { status: page.status, live: WORKING.has(page.status), tools };
 }

@@ -1,8 +1,7 @@
 // lo de los agentes por titular: los alimentos que vio cada run (la base de propose_meal), las respuestas en texto
 // plano, los avisos de vinculación, la marca de hevy de un run y la purga de lo generado por ia al retirar su
 // consentimiento (con los runs del kit: su input, su resultado y su feed; las revisiones semanales y la petición fija)
-import { and, desc, eq, inArray, isNotNull, isNull, lt, notInArray } from 'drizzle-orm';
-import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
+import { and, desc, eq, inArray, isNull, lt, notInArray } from 'drizzle-orm';
 import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
@@ -17,7 +16,6 @@ import {
   oauthClient,
   oauthCode,
   oauthRefreshToken,
-  rhEvent,
   rhRun,
   rhRunner,
   routineProposal,
@@ -74,19 +72,6 @@ export const markRunHevyDerived = (userId: number, runId: number): void => {
     .where(and(eq(rhRun.userId, userId), eq(rhRun.id, runId), eq(rhRun.hevyDerived, false)))
     .run();
 };
-
-// las últimas tool calls del feed de un run (solo su seq y el nombre que subió el daemon; nunca su body, que lleva un
-// resumen de los argumentos), de la más antigua a la más reciente
-export const listRunToolEvents = (userId: number, runId: number, limit: number): { seq: number; tool: string }[] =>
-  getDb()
-    .select({ seq: rhEvent.seq, tool: rhEvent.tool })
-    .from(rhEvent)
-    .where(and(eq(rhEvent.userId, userId), eq(rhEvent.runId, runId), eq(rhEvent.kind, AGENT_RUN_EVENT_KIND.tool), isNotNull(rhEvent.tool)))
-    .orderBy(desc(rhEvent.seq))
-    .limit(limit)
-    .all()
-    .flatMap(({ seq, tool }) => (tool ? [{ seq, tool }] : []))
-    .reverse();
 
 // al arrancar: los titulares con runs vivos, para re-mirar su consentimiento (uno que caducó por versión no canceló)
 export const listUsersWithActiveRuns = (): number[] =>

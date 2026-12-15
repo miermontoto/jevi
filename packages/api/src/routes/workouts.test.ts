@@ -2,14 +2,14 @@
 // prompt y sus tools, el bundle enviado con su hash, el lint rechazando ids y números inventados, informar), idempotente
 // por entreno y con cupo de una al día, la puerta de ia de hevy (bajo none solo el responsable; sin hevy conectado,
 // tampoco; bajo on_demand solo el botón), el re-encolado, el fallo a la vista y su reapertura con el botón, las
-// evaluaciones previas y un run que se queda sin la puerta en cola
+// evaluaciones previas, un run que se queda sin la puerta en cola y el feed en vivo
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
 import { RUN_STATUS } from '@platform/runner-host';
 import type { FakeDaemon } from '@platform/runner-host/testing';
-import { V0_RESULT_STATUS } from '@platform/runner-protocol';
-import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type WorkoutBundle, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
+import { AGENT_RUN_EVENT_KIND, V0_RESULT_STATUS } from '@platform/runner-protocol';
+import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type AgentRunFeed, type WorkoutBundle, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
 import { syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
@@ -20,7 +20,7 @@ import type { AgentExt } from '../services/agent/host.js';
 import { testUser } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { storeHistory } from '../testing/metrics-env.js';
-import { AGENT_KIND, AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WORKOUT, type AuditAction } from '../constants.js';
+import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WORKOUT, type AuditAction } from '../constants.js';
 
 const env = agentTestEnv('jevi-workouts-');
 after(() => {
@@ -38,6 +38,7 @@ const host: AgentTestHost = env.host;
 const WEEKS = 6;
 const DAY_MS = 86_400_000;
 const REPORTED_MODEL = 'claude-sonnet-4-5';
+const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
 const today = () => localDate(Date.now(), DEFAULT_TIMEZONE);
 const history = syntheticHistory({ seed: 5, start: addDays(weekStartOf(today()), -WEEKS * 7), weeks: WEEKS, profile: { sex: 'female', birthYear: 1992, heightCm: 168 } });
 
@@ -210,4 +211,30 @@ test('sin evaluación se re-encola una vez y luego falla a la vista; el botón l
   assert.deepEqual([reopened.id, reopened.status, reopened.trigger], [view.id, 'evaluating', 'button']);
   const row = getWorkoutEvaluation(user.userId, view.id)!;
   assert.deepEqual([row.sent, row.requeued, row.attempts, row.runId === first.principal.run!.id], [null, false, 0, false]);
+});
+
+test('el feed en vivo por runs.events: las últimas tool calls, solo las de jevi de su clase y por nombre, nunca un body', async () => {
+  const user = await workoutUser('workout-feed');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const { run } = await claim(host, user.daemon!);
+  const call = (seq: number, tool: string, body = '{"weightKg":98765}') => ({ seq, kind: AGENT_RUN_EVENT_KIND.tool, tool, body });
+  const last = AGENT_FEED_LIMIT + 3;
+  const events = [
+    call(1, `${TOOL_PREFIX}${AGENT_TOOL.getPriorWorkoutEvaluations}`),
+    { seq: 2, kind: AGENT_RUN_EVENT_KIND.text, tool: null, body: 'You lifted 98765 kg today' },
+    ...Array.from({ length: AGENT_FEED_LIMIT }, (_, i) => call(i + 3, `${TOOL_PREFIX}${AGENT_TOOL.getWorkoutBundle}`)),
+    call(last, 'Read', '/home/user/.ssh/id_ed25519'),
+  ];
+  assert.equal(user.daemon!.events(run.id, { segment: run.segment, events }).accepted, events.length);
+  const res = await app.request(`/api/agent/runs/${view.runId}/feed`, { headers: cookie(user.token) });
+  const raw = await res.clone().text();
+  const feed = (await res.json()) as AgentRunFeed;
+  assert.deepEqual([feed.status, feed.live], [RUN_STATUS.running, true]);
+  assert.deepEqual(
+    feed.tools,
+    Array.from({ length: last - 4 }, (_, i) => ({ seq: i + 4, tool: AGENT_TOOL.getWorkoutBundle })),
+    'las AGENT_FEED_LIMIT últimas tool calls, sin la de fuera de jevi',
+  );
+  assert.ok(!raw.includes('98765') && !raw.includes('ssh') && !raw.includes('Read'), 'ni argumentos, ni prosa, ni otras tools');
+  assert.equal((await app.request(`/api/agent/runs/${view.runId}/feed`, { headers: cookie(testUser('workout-feed-other').token) })).status, 404, 'solo el titular');
 });
