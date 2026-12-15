@@ -1,19 +1,21 @@
 <script lang="ts">
   // /reviews: la revisión semanal calculada en código: objetivo, peso y su ritmo, gasto (kalman) con su banda y estado,
   // ingesta, objetivos de esta semana y de la siguiente con los propios, las anclas, la revisión con el agente del
-  // titular (opcional), el resumen de entreno y el perfil corporal del prior; sin el consentimiento de salud, el que lo
-  // pide
-  import type { MacroTargets } from '@jevi/contracts';
+  // titular (opcional), el resumen de entreno y el perfil corporal del prior, con el aviso de bienestar tras los
+  // objetivos; sin el consentimiento de salud, el que lo pide
+  import { TARGETS_LIMITS, type MacroTargets } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { TRAINING_PATH } from '$lib/paths';
   import { decimal, grams, kcal } from '$lib/nutrition';
   import { ANCHOR_LABELS, goalOf, PAUSE_LABELS, signed, TDEE_LABELS, WEEK_PARAM } from '$lib/metrics';
+  import { LOW_INTAKE_DAYS } from '$lib/constants';
   import HealthConsent from '$lib/components/HealthConsent.svelte';
   import WeekNav from '$lib/components/metrics/WeekNav.svelte';
   import GoalForm from '$lib/components/metrics/GoalForm.svelte';
   import ProfileForm from '$lib/components/metrics/ProfileForm.svelte';
   import TargetsForm from '$lib/components/metrics/TargetsForm.svelte';
   import WeeklyReview from '$lib/components/metrics/WeeklyReview.svelte';
+  import WellbeingNotice from '$lib/components/WellbeingNotice.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -25,6 +27,9 @@
   const targets = $derived(fields?.targets?.value ?? null);
   const next = $derived(fields?.nextTargets?.value ?? null);
   const training = $derived(fields?.training?.value ?? null);
+  // el suelo de energía de la semana (sin objetivos aún, el mínimo que jevi admite para unos propios)
+  const floor = $derived(targets?.floorKcal ?? TARGETS_LIMITS.minKcal);
+  const lowIntake = $derived((intake?.days.filter((day) => day.status === 'complete' && day.kcal !== null && day.kcal < floor).length ?? 0) >= LOW_INTAKE_DAYS);
 </script>
 
 <svelte:head><title>{m.tab_reviews()} · {m.app_name()}</title></svelte:head>
@@ -95,6 +100,7 @@
     </section>
   {/if}
   <TargetsForm targets={data.goal?.targets ?? null} computed={next ?? targets} readonly={data.readonly} />
+  <WellbeingNotice {lowIntake} />
 
   {#if fields.anchors.length}
     <section class="card">
