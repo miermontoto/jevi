@@ -1,6 +1,6 @@
 <script lang="ts">
-  // /aviso-legal (lssi art. 10): BORRADOR. faltan el nif y el domicilio del titular, que el art. 10.1 exige: no se
-  // publica como definitivo hasta que se añadan
+  // /aviso-legal: BORRADOR. el titular y su contacto; jevi es un proyecto personal sin actividad económica, fuera de la
+  // lssi, así que no publica nif ni domicilio (si un día cobra, anuncia o acepta donaciones, el art. 10 sí los pide)
   import DocPage from '@platform/ui/DocPage.svelte';
   import DraftNotice from '$lib/components/DraftNotice.svelte';
   import LegalSection from '$lib/components/LegalSection.svelte';
