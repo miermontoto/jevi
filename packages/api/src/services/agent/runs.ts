@@ -6,9 +6,8 @@
 // respuesta se valida contra su clase y sus opciones. el feed solo lleva las tools de jevi de la clase del run por
 // nombre: ni argumentos (el body del evento los resume), ni resultados, ni la prosa del agente, que puede citar valores
 // de salud
-import { z } from 'zod';
 import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
-import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, type QuestionRow, type RunStatus } from '@platform/runner-host';
+import { RUN_STATUS, QUESTION_KIND, QUESTION_OPTION_LABEL_MAX_CHARS, QUESTION_STATUS, QUESTION_TEXT_MAX_CHARS, questionOptions, type QuestionRow, type RunStatus } from '@platform/runner-host';
 import {
   AGENT_ANSWER_MAX_CHARS,
   AGENT_ERRORS,
@@ -31,7 +30,6 @@ import { hasLink, oneLine, plainText } from './untrusted.js';
 const WORKING: ReadonlySet<string> = new Set(RUN_FEED_LIVE_STATUSES satisfies readonly RunStatus[]);
 // el nombre de una tool de jevi en el feed (claude code: mcp__<servidor>__<tool>)
 const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
-const optionsSchema = z.array(z.object({ id: z.string(), label: z.string() }));
 
 export type AnswerError = typeof API_ERRORS.notFound | typeof API_ERRORS.invalid | typeof AGENT_ERRORS.closed | RunBlock;
 
@@ -46,22 +44,14 @@ export function runAiLabel(run: AgentRun): AiLabel {
 /** el run sigue trabajando (la pantalla sondea) */
 export const runWorking = (userId: number, runId: number | null): boolean => WORKING.has(runOf(userId, runId)?.status ?? '');
 
-// la etiqueta limpia, o el id limpio si no le queda nada (nunca el id tal cual: puede llevar control o dirección); una
-// opción sin ninguno de los dos no se enseña ni se contesta
-const optionsOf = (row: QuestionRow): { id: string; label: string }[] => {
-  let raw: unknown = null;
-  try {
-    raw = JSON.parse(row.optionsJson ?? '[]');
-  } catch {
-    // una fila corrupta no tiene opciones
-  }
-  const parsed = optionsSchema.safeParse(raw);
-  if (!parsed.success) return [];
-  return parsed.data.flatMap((option) => {
+// de las guardadas (questionOptions del kit: ninguna si la fila no se lee), la etiqueta limpia, o el id limpio si no le
+// queda nada (nunca el id tal cual: puede llevar control o dirección); una opción sin ninguno de los dos no se enseña ni
+// se contesta
+const optionsOf = (row: QuestionRow): { id: string; label: string }[] =>
+  questionOptions(row).flatMap((option) => {
     const label = oneLine(option.label, QUESTION_OPTION_LABEL_MAX_CHARS) ?? oneLine(option.id, QUESTION_OPTION_LABEL_MAX_CHARS);
     return label ? [{ id: option.id, label }] : [];
   });
-};
 
 const isLiteKind = (kind: string): kind is AgentQuestionKind => (AGENT_QUESTION_KINDS as readonly string[]).includes(kind);
 
@@ -109,7 +99,8 @@ export function answerQuestion(userId: number, questionId: number, answer: strin
   if (row.status !== QUESTION_STATUS.pending || run.status !== RUN_STATUS.waiting || !shownQuestion(row, now)) return { error: AGENT_ERRORS.closed };
   const text = answerText(row, answer);
   if (text === null) return { error: API_ERRORS.invalid };
-  return host.runs.reply(userId, run.id, { text, questionId }) ? { ok: true } : { error: AGENT_ERRORS.closed };
+  // la opción elegida de una choice también queda en answer_option_id
+  return host.runs.reply(userId, run.id, { text, questionId, ...(row.kind === QUESTION_KIND.choice ? { optionId: text } : {}) }) ? { ok: true } : { error: AGENT_ERRORS.closed };
 }
 
 /** informa de la pregunta que el titular ve: queda en el audit y su run se cancela (sin respuesta, la evaluación falla) */

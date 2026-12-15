@@ -261,5 +261,6 @@ test('con el host falso el agente pregunta: el run espera, el titular contesta y
   const second = await claim(host, user.daemon!);
   assert.ok(second.run.segment === 2 && second.run.prompt.includes(`${AGENT_TOOL.getAnswer} (questionId ${questionId})`), 'el prompt manda leer la respuesta');
   const read = await callTool(host, second.token, AGENT_TOOL.getAnswer, { questionId });
-  assert.ok(read.ok && read.data.status === 'answered' && read.data.answer === 'time', JSON.stringify(read));
+  assert.ok(read.ok && read.data.status === 'answered' && read.data.answer === 'time' && read.data.optionId === 'time', JSON.stringify(read));
+  assert.equal(host.questions.get(user.userId, questionId)?.answerOptionId, 'time', 'la opción elegida queda en answer_option_id');
 });
