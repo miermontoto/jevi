@@ -13,6 +13,7 @@ import hevy from './routes/hevy.js';
 import mealEstimates from './routes/meal-estimates.js';
 import meals from './routes/meals.js';
 import recipes from './routes/recipes.js';
+import routines from './routes/routines.js';
 import runner from './routes/runner.js';
 import savedMeals from './routes/saved-meals.js';
 import weights from './routes/weights.js';
@@ -72,6 +73,7 @@ app.route('/api/meal-estimates', mealEstimates);
 app.route('/api/recipes', recipes);
 app.route('/api/saved-meals', savedMeals);
 app.route('/api/weekly', weekly);
+app.route('/api/routines', routines);
 app.route('/api', meals);
 app.route('/api', account);
 

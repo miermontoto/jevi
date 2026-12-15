@@ -39,9 +39,11 @@ import {
   setWeeklyEvaluationRun,
   type SeenProposal,
 } from '../../queries/weekly.js';
+import { getRoutineProposalOfWeekly } from '../../queries/routines.js';
 import { setUserTargets } from '../metrics.js';
+import { confirmAgentRoutineChange, routineProposalView } from '../routines.js';
 import type { WeeklyEvaluationRow, WeeklyProposalRow } from '../../db/schema.js';
-import { AGENT_KIND, WEEKLY } from '../../constants.js';
+import { AGENT_KIND, WEEKLY, type RoutineApplyError } from '../../constants.js';
 import { agentReady } from './meal-estimates.js';
 import { agentHost, type AgentRun } from './host.js';
 
@@ -52,8 +54,12 @@ const HOUR_LOCALE = 'en-GB';
 
 const timezoneOf = (userId: number): string => getUser(userId)?.timezone ?? DEFAULT_TIMEZONE;
 
-const proposalView = (row: WeeklyProposalRow): WeeklyProposalView =>
-  ({ id: row.id, kind: row.kind, status: row.status, updatedAt: row.updatedAt.getTime(), payload: row.payload }) as WeeklyProposalView;
+const proposalView = (row: WeeklyProposalRow): WeeklyProposalView => {
+  const base = { id: row.id, kind: row.kind, status: row.status, updatedAt: row.updatedAt.getTime(), payload: row.payload };
+  if (row.kind !== 'routine_change') return base as WeeklyProposalView;
+  const writeback = getRoutineProposalOfWeekly(row.userId, row.id);
+  return { ...base, writeback: writeback && routineProposalView(writeback) } as WeeklyProposalView;
+};
 
 // su run sigue en cola o trabajando
 const runLive = (row: WeeklyEvaluationRow): boolean => {
@@ -148,19 +154,19 @@ export function reportWeeklyEvaluation(userId: number, id: number): boolean {
   return true;
 }
 
-export type ProposalDecision = { ok: true } | { error: 'not_found' | 'closed' } | { issues: TargetIssue[] };
+export type ProposalDecision = { ok: true } | { error: 'not_found' | 'closed' | RoutineApplyError } | { issues: TargetIssue[] };
 
 /** confirmar la versión vista: solo de una evaluación hecha de la última semana cerrada (ni una fallida ni una vieja);
  *  los objetivos pasan por setUserTargets (como a mano, frente a la semana en curso, y con el tope de paso); un cambio
- *  de rutina solo queda confirmado (escribirlo en hevy es j6a) */
-export function confirmWeeklyProposal(userId: number, seen: SeenProposal, now: number): ProposalDecision {
+ *  de rutina queda confirmado y se escribe en hevy (routines.ts), solo con la puerta de ia de hevy abierta */
+export async function confirmWeeklyProposal(userId: number, seen: SeenProposal, now: number): Promise<ProposalDecision> {
   const proposal = getWeeklyProposal(userId, seen.id);
   if (!proposal) return { error: 'not_found' };
   if (proposal.status !== 'proposed' || proposal.updatedAt.getTime() !== seen.updatedAt) return { error: 'closed' };
   const timezone = timezoneOf(userId);
   const evaluation = getWeeklyEvaluation(userId, proposal.evaluationId);
   if (evaluation?.status !== 'done' || evaluation.weekStart !== lastClosedWeek(now, timezone)) return { error: 'closed' };
-  if (proposal.kind === 'routine_change') return decideWeeklyProposal(userId, seen, 'confirmed') ? { ok: true } : { error: 'closed' };
+  if (proposal.kind === 'routine_change') return confirmAgentRoutineChange(userId, proposal, seen);
   const { kcal, proteinG, fatG } = proposal.payload as TargetsProposal;
   const result = setUserTargets(userId, timezone, { kcal, proteinG, fatG }, { source: 'ai', hevyDerived: proposal.hevyDerived, proposal: seen }, now);
   if ('issues' in result) return result;

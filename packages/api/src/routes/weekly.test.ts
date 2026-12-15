@@ -351,7 +351,7 @@ test('desconectar hevy borra las revisiones y propuestas que vieron hevy y vací
   markWeeklyEvaluationHevyDerived(user.userId, seen.id);
   getDb()
     .insert(weeklyProposal)
-    .values({ userId: user.userId, evaluationId: seen.id, kind: 'routine_change', subject: 'r:e', payload: { routineId: 'r', routineTitle: null, exerciseId: 'e', exerciseTitle: null, weightKg: 60, repMin: null, repMax: null, sets: null, reason: 'r' }, hevyDerived: true, createdAt: new Date(), updatedAt: new Date() })
+    .values({ userId: user.userId, evaluationId: seen.id, kind: 'routine_change', subject: 'r:e', payload: { routineId: 'r', routineTitle: null, exerciseId: 'e', exerciseTitle: null, weightKg: 60, repMin: null, repMax: null, restSeconds: null, reason: 'r', baseUpdatedAt: null }, hevyDerived: true, createdAt: new Date(), updatedAt: new Date() })
     .run();
   saveUserTargets(user.userId, { kcal: 2400, proteinG: 150, fatG: 70, carbsG: 292.5, source: 'ai', setAt: Date.now() }, true);
   ageQuota(user.userId);
