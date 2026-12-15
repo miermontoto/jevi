@@ -378,9 +378,9 @@ export const getHevyRoutine = (userId: number, id: string) =>
 // toda fila sacada de hevy del titular, conexión y tokens incluidos (y los runs de agentes que vieron un dato de hevy,
 // con su feed en cascada; las propuestas de cambio de rutina con la respuesta de hevy que guardan; las revisiones
 // semanales y propuestas que salieron de ellos, y los objetivos propios que vinieron de una de esas propuestas: se
-// vacían, el objetivo se queda), y su apunte en el ledger de borrados (de momento solo registro: nada lo re-aplica aún tras
-// restaurar un backup, eso llega en J7a). devuelve las filas borradas
-export const purgeHevyData = (userId: number): number =>
+// vacían, el objetivo se queda), y su apunte en el ledger de borrados (replay-ledger lo re-aplica tras restaurar un
+// backup, con su `at`). devuelve las filas borradas
+export const purgeHevyData = (userId: number, at = new Date()): number =>
   getDb().transaction((tx) => {
     const removed = [
       tx.delete(hevyWorkout).where(eq(hevyWorkout.userId, userId)).run(),
@@ -400,12 +400,12 @@ export const purgeHevyData = (userId: number): number =>
         .run(),
       tx.delete(hevyConnection).where(eq(hevyConnection.userId, userId)).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
-    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at }).onConflictDoNothing().run();
     return removed;
   });
 
 // purge-hevy --all: fin del acceso de la app a hevy, toda fila de hevy de todos los titulares
-export const purgeAllHevyData = (): number =>
+export const purgeAllHevyData = (at = new Date()): number =>
   getDb().transaction((tx) => {
     const removed = [
       tx.delete(hevyWorkout).run(),
@@ -420,6 +420,6 @@ export const purgeAllHevyData = (): number =>
       tx.update(userGoal).set({ targets: null, hevyDerived: false }).where(eq(userGoal.hevyDerived, true)).run(),
       tx.delete(hevyConnection).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
-    tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at }).onConflictDoNothing().run();
     return removed;
   });

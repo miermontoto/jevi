@@ -83,7 +83,8 @@ export const authSession = sqliteTable(
 );
 
 // ledger de consentimientos: filas append-only; withdrawn_at cierra la vigencia (retirada o nueva versión).
-// como mucho un consentimiento vigente por titular y tipo
+// como mucho un consentimiento vigente por titular y tipo. el sha256 lo calcula el servidor del texto que sirvió en
+// ese idioma (null en filas de antes de la columna)
 export const consents = sqliteTable(
   'consents',
   {
@@ -92,6 +93,7 @@ export const consents = sqliteTable(
     kind: text('kind', { enum: CONSENT_KINDS }).notNull(),
     version: text('version').notNull(),
     textSha256: text('text_sha256').notNull(),
+    locale: text('locale', { enum: LOCALES }),
     grantedAt: integer('granted_at', { mode: 'timestamp_ms' }).notNull(),
     withdrawnAt: integer('withdrawn_at', { mode: 'timestamp_ms' }),
   },
@@ -114,7 +116,8 @@ export const auditLog = sqliteTable(
   (t) => [index('idx_audit_user_at').on(t.userId, t.at)],
 );
 
-// borrados hechos: sobrevive al titular (sin fk) y se re-aplica tras restaurar un backup
+// borrados hechos: sobrevive al titular (sin fk) y se re-aplica tras restaurar un backup (replay-ledger). un borrado es
+// (sujeto, alcance, instante): el replay lo copia tal cual y no lo repite
 export const deletionLedger = sqliteTable(
   'deletion_ledger',
   {
@@ -123,7 +126,7 @@ export const deletionLedger = sqliteTable(
     scope: text('scope', { enum: DELETION_SCOPES }).notNull(),
     at: integer('at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_deletion_subject').on(t.subject)],
+  (t) => [index('idx_deletion_subject').on(t.subject), uniqueIndex('uq_deletion_ledger').on(t.subject, t.scope, t.at)],
 );
 
 // ---------- hevy ----------

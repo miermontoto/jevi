@@ -98,7 +98,7 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
  *  escritura en hevy, y la petición fija de los lunes) y su apunte en el ledger de borrados; las comidas ya confirmadas,
  *  los objetivos que el titular aceptó y lo ya escrito en su rutina de hevy son suyos y se quedan. los runs vivos se
  *  cancelan antes (revoke.ts), con sus tokens */
-export const purgeAiData = (userId: number): AuditCounts =>
+export const purgeAiData = (userId: number, at = new Date()): AuditCounts =>
   getDb().transaction((tx) => {
     const counts = {
       mealPhotos: tx.delete(mealPhoto).where(eq(mealPhoto.userId, userId)).run().changes,
@@ -112,6 +112,6 @@ export const purgeAiData = (userId: number): AuditCounts =>
       weeklyEvaluations: tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.userId, userId)).run().changes,
       optIns: tx.delete(agentOptIn).where(eq(agentOptIn.userId, userId)).run().changes,
     };
-    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: AI_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: AI_SCOPE, at }).onConflictDoNothing().run();
     return counts;
   });

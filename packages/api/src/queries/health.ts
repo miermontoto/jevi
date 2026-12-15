@@ -33,8 +33,13 @@ import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js'
 
 const HEALTH_SCOPE: DeletionScope = 'health';
 
-/** borra lo del titular y lo apunta en el ledger de borrados; devuelve las filas borradas por tabla */
-export const purgeHealthData = (userId: number): AuditCounts =>
+// las columnas de users que son datos de salud (el prior del tdee: sexo, nacimiento y altura): la purga las vacía y
+// health-consent.test.ts exige clasificar cada columna nueva de users
+export const HEALTH_USER_COLUMNS = ['bmrSex', 'birthYear', 'heightCm'] as const satisfies readonly (keyof typeof users.$inferSelect)[];
+
+/** borra lo del titular y lo apunta en el ledger de borrados (con `at`, el instante de un borrado que se re-aplica);
+ *  devuelve las filas borradas por tabla */
+export const purgeHealthData = (userId: number, at = new Date()): AuditCounts =>
   getDb().transaction((tx) => {
     // las líneas antes que sus comidas: el cascade no contaría las suyas
     const counts = {
@@ -57,13 +62,13 @@ export const purgeHealthData = (userId: number): AuditCounts =>
       userFoods: tx.delete(userFood).where(eq(userFood.userId, userId)).run().changes,
       offSeen: tx.delete(offSeen).where(eq(offSeen.userId, userId)).run().changes,
       weights: tx.delete(weightEntry).where(eq(weightEntry.userId, userId)).run().changes,
-      // el perfil del prior del tdee (sexo, nacimiento y altura) vive en users: se vacía, y cuenta 1 si había algo
+      // el perfil del prior del tdee vive en users: se vacía, y cuenta 1 si había algo
       bodyProfile: tx
         .update(users)
-        .set({ bmrSex: null, birthYear: null, heightCm: null })
-        .where(and(eq(users.id, userId), or(isNotNull(users.bmrSex), isNotNull(users.birthYear), isNotNull(users.heightCm))))
+        .set(Object.fromEntries(HEALTH_USER_COLUMNS.map((column) => [column, null])))
+        .where(and(eq(users.id, userId), or(...HEALTH_USER_COLUMNS.map((column) => isNotNull(users[column])))))
         .run().changes,
     };
-    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEALTH_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEALTH_SCOPE, at }).onConflictDoNothing().run();
     return counts;
   });
