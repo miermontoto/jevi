@@ -67,7 +67,7 @@ agent.post('/questions/:id/answer', async (c) => {
   const id = idSchema.safeParse(c.req.param('id'));
   const body = answerSchema.safeParse(await c.req.json().catch(() => null));
   if (!id.success || !body.success) return invalid(c);
-  const result = answerQuestion(c.get('user').id, id.data, body.data.answer);
+  const result = answerQuestion(c.get('user').id, id.data, body.data.answer, Date.now());
   return 'error' in result ? runFailed(c, result.error) : c.body(null, HTTP_STATUS.noContent);
 });
 

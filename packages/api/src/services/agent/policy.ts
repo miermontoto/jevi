@@ -106,7 +106,7 @@ const evaluationResult =
     const evaluation = run.subjectId === null ? null : store.get(run.userId, run.subjectId);
     if (!evaluation || evaluation.runId !== run.id) return fail(AGENT_RUN_ERRORS.subjectGone);
     if (model) store.setModel(run.userId, evaluation.id, model);
-    if (evaluation.status === 'done' || (evaluation.status === 'evaluating' && awaitsAnswer(run))) return accept;
+    if (evaluation.status === 'done' || (evaluation.status === 'evaluating' && awaitsAnswer(run, Date.now()))) return accept;
     if (evaluation.requeued || evaluation.status !== 'evaluating' || evaluation.attempts >= store.maxAttempts) {
       store.move(run.userId, evaluation.id, ['evaluating'], 'failed');
       return fail(AGENT_RUN_ERRORS.noEvaluation);

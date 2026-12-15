@@ -63,24 +63,28 @@ const isLiteKind = (kind: string): kind is AgentQuestionKind => (AGENT_QUESTION_
 
 const hasUrl = (value: string): boolean => URL_RE.test(value.normalize('NFKC'));
 
-// la pregunta tal como la ve el titular: ninguna si no es de questions-lite, se queda sin texto o lleva una url
-function shownQuestion(row: QuestionRow): Omit<AgentQuestionView, 'ai'> | null {
+// la pregunta tal como la ve el titular: ninguna si no es de questions-lite, ya caducó (aunque el barrido aún no la
+// cerrara), se queda sin texto o lleva una url
+function shownQuestion(row: QuestionRow, now: number): Omit<AgentQuestionView, 'ai'> | null {
+  if (!isLiteKind(row.kind) || row.expiresAt.getTime() <= now) return null;
   const text = plainText(row.text, QUESTION_TEXT_MAX_CHARS);
   const options = optionsOf(row);
-  if (!isLiteKind(row.kind) || !text || [text, ...options.map((option) => option.label)].some(hasUrl)) return null;
+  if (!text || [text, ...options.map((option) => option.label)].some(hasUrl)) return null;
   return { id: row.id, kind: row.kind, text, options, expiresAt: row.expiresAt.getTime() };
 }
 
 const pendingRows = (run: AgentRun): QuestionRow[] => agentHost()?.questions.list(run.userId, { runId: run.id, status: [QUESTION_STATUS.pending] }) ?? [];
 
 /** el run deja una pregunta que el titular verá: onResult solo lo deja esperando por una así */
-export const awaitsAnswer = (run: AgentRun): boolean => pendingRows(run).some((row) => shownQuestion(row) !== null);
+export const awaitsAnswer = (run: AgentRun, now: number): boolean => pendingRows(run).some((row) => shownQuestion(row, now) !== null);
 
-/** la pregunta pendiente del run, solo mientras espera al titular */
-export function pendingQuestion(userId: number, runId: number | null): AgentQuestionView | null {
+/** la pregunta pendiente del run, solo mientras espera al titular y no caducó */
+export function pendingQuestion(userId: number, runId: number | null, now = Date.now()): AgentQuestionView | null {
   const run = runOf(userId, runId);
   if (run?.status !== RUN_STATUS.waiting) return null;
-  const shown = pendingRows(run).map(shownQuestion).find((question) => question !== null);
+  const shown = pendingRows(run)
+    .map((row) => shownQuestion(row, now))
+    .find((question) => question !== null);
   return shown ? { ...shown, ai: runAiLabel(run) } : null;
 }
 
@@ -93,14 +97,14 @@ function answerText(row: QuestionRow, answer: string): string | null {
 
 /** contesta la pregunta pendiente de un run que espera: el kit la marca contestada y lo devuelve a la cola, y su
  *  siguiente segmento la lee con get_answer */
-export function answerQuestion(userId: number, questionId: number, answer: string): { ok: true } | { error: AnswerError } {
+export function answerQuestion(userId: number, questionId: number, answer: string, now: number): { ok: true } | { error: AnswerError } {
   const host = agentHost();
   const row = host?.questions.get(userId, questionId) ?? null;
   const run = row && runOf(userId, row.runId);
   if (!host || !row || !run || !(AGENT_KIND[run.kind].tools as readonly string[]).includes(AGENT_TOOL.askUser)) return { error: API_ERRORS.notFound };
   const blocked = runBlocked(run, runAccess(run));
   if (blocked) return { error: blocked };
-  if (row.status !== QUESTION_STATUS.pending || run.status !== RUN_STATUS.waiting || !shownQuestion(row)) return { error: AGENT_ERRORS.closed };
+  if (row.status !== QUESTION_STATUS.pending || run.status !== RUN_STATUS.waiting || !shownQuestion(row, now)) return { error: AGENT_ERRORS.closed };
   const text = answerText(row, answer);
   if (text === null) return { error: API_ERRORS.invalid };
   return host.runs.reply(userId, run.id, { text, questionId }) ? { ok: true } : { error: AGENT_ERRORS.closed };
