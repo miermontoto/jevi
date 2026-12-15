@@ -87,6 +87,7 @@ test('ask_user de punta a punta: pregunta una vez, espera, el titular contesta y
   assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);
   const first = await claimRun(user.daemon);
   assert.ok(first.run.prompt.includes(AGENT_TOOL.askUser));
+  assert.ok(first.run.prompt.includes('follow-ups, answers to your questions, food names'), 'sus respuestas también son datos');
   assert.ok((await listed(first.token)).includes(AGENT_TOOL.askUser) && (await listed(first.token)).includes(AGENT_TOOL.getAnswer));
   const options = [
     { id: 'tired', label: 'Cansado\u0007' },
