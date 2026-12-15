@@ -487,7 +487,7 @@ Deliverables:
   - Confirm Juan's Hevy account has Hevy Pro (required to create an integration)
   - Email developers@hevyapp.com on Dec 10, with a Discord follow-up on Dec 16. Ask: do judges count against the 10 slots, and does a disconnect free one; does a Labs entry need a review; may agents use testers' Hevy Data before approval; is the name 'jevi' acceptable. Include the full AI-feature description
   - Create the Hevy OAuth app by Dec 15 with Juan's chosen immutable name and a logo without Hevy marks. Scopes: read-workout, read-routine, modify-routine, read-exercise, read-body-measurement, read-profile. Redirects for prod and localhost; webhook set once the vhost is live
-  - Cloudflare DNS-only CNAME jevi.mier.info → fa.mier.info. nginx vhost cloned from duckhunt.info.conf (two-phase cert, port 3008 on the docker bridge and loopback, XFF overwrite, /mcp unbuffered, 12m body)
+  - Cloudflare-proxied record jevi.mier.info → fa.mier.info (Cloudflare terminates TLS and sees the traffic). nginx vhost cloned from duckhunt.info.conf (two-phase cert, port 3008 on the docker bridge and loopback, XFF overwrite, /mcp unbuffered, 12m body)
   - Register a mier id confidential client; create the public GitHub repo with the platform submodule pinned at origin/main
   - Create /home/mier/secrets/jevi.env (mode 0600, outside ~/dev, unsynced); set nohtml on the 0x0 copyparty volume
   - Write down the slot budget: Juan plus at most 3 friends, at least 6 for judges, none for the synthetic showcase

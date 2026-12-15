@@ -6,7 +6,7 @@
   import { getLocale, locales, switchLanguage } from '$lib/i18n';
   import DeleteAccount from '$lib/components/DeleteAccount.svelte';
   import ExportButton from '$lib/components/ExportButton.svelte';
-  import { LICENCES_PATH, LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
+  import { LEGAL_NOTICE_PATH, LICENCES_PATH, LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -52,6 +52,7 @@
   <nav class="links">
     <a href={TERMS_PATH}>{m.legal_terms_link()}</a>
     <a href={PRIVACY_PATH}>{m.legal_privacy_link()}</a>
+    <a href={LEGAL_NOTICE_PATH}>{m.legal_notice_link()}</a>
     <a href={LICENCES_PATH}>{m.legal_licences_link()}</a>
   </nav>
 </section>

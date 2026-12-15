@@ -16,6 +16,10 @@ export const findUserByOidcSub = (sub: string): User | null =>
 export const createUser = ({ sub, email, name }: { sub: string; email: string | null; name: string | null }): User =>
   getDb().insert(users).values({ oidcSub: sub, email, name, createdAt: new Date() }).returning().get();
 
+// el correo y el nombre que da mier id en cada login
+export const updateUserIdentity = (userId: number, { email, name }: { email: string | null; name: string | null }): User | null =>
+  getDb().update(users).set({ email, name }).where(eq(users.id, userId)).returning().get() ?? null;
+
 export const updateUserPrefs = (userId: number, prefs: PrefsPatch): User | null =>
   getDb().update(users).set(prefs).where(eq(users.id, userId)).returning().get() ?? null;
 

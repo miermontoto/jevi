@@ -20,6 +20,13 @@ services:
       - PORT=3000
       - DATABASE_PATH=/app/data/jevi.db
     restart: unless-stopped
+    # los logs del contenedor (algunos avisos llevan el id interno del titular): rotan por tamaño y se van al recrearlo,
+    # en cada actualización (la política de privacidad lo cuenta)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   jevi-data:

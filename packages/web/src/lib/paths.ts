@@ -16,6 +16,7 @@ export const ACCOUNT_DELETED_PARAM = 'deleted';
 export const PRIVACY_PATH = '/privacy';
 export const TERMS_PATH = '/terms';
 export const LICENCES_PATH = '/licences';
+export const LEGAL_NOTICE_PATH = '/aviso-legal';
 export const OIDC_LOGIN_PATH = '/api/auth/oidc/login';
 // navegación completa (no de la spa): la api redirige a hevy y el callback vuelve a HEVY_SETTINGS_PATH
 export const HEVY_START_PATH = '/api/hevy/oauth/start';
@@ -32,6 +33,6 @@ export const OAUTH_DECISION_PATH = '/oauth/authorize/decision';
 
 // visibles sin sesión y sin la barra de pestañas (las stores exigen privacidad accesible sin cuenta); la página del
 // code del runner solo enseña lo que trae su url
-export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH, LICENCES_PATH, RUNNER_PAGES.code]);
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, PRIVACY_PATH, TERMS_PATH, LEGAL_NOTICE_PATH, LICENCES_PATH, RUNNER_PAGES.code]);
 // sin la barra de pestañas: las públicas y el consent de un runner (con sesión)
 export const BARE_PATHS: ReadonlySet<string> = new Set([...PUBLIC_PATHS, RUNNER_PAGES.consent]);

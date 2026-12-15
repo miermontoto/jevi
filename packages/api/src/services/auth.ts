@@ -4,7 +4,7 @@ import type { PublicUser } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { authSession, type User } from '../db/schema.js';
 import { isReadonlySession } from '../queries/sessions.js';
-import { createUser, findUserByOidcSub, getUser } from '../queries/users.js';
+import { createUser, findUserByOidcSub, getUser, updateUserIdentity } from '../queries/users.js';
 import { SESSION_TTL_MS } from '../constants.js';
 
 export const toPublicUser = ({ id, email, name, locale, timezone, units, showcase }: User): PublicUser => ({
@@ -38,6 +38,10 @@ export function validateSession(token: string) {
   return session && { ...session, readonly: isReadonlySession(token) };
 }
 
-// el sub de mier id es la clave del titular: sin enlace por email (no hay cuentas con contraseña que vincular)
-export const findOrCreateUserByOidc = (claims: { sub: string; email: string | null; name: string | null }): User =>
-  findUserByOidcSub(claims.sub) ?? createUser(claims);
+// el sub de mier id es la clave del titular: sin enlace por email (no hay cuentas con contraseña que vincular). el
+// correo y el nombre siguen a los de mier id en cada login (rgpd art. 5.1.d: exactos)
+export function findOrCreateUserByOidc(claims: { sub: string; email: string | null; name: string | null }): User {
+  const user = findUserByOidcSub(claims.sub);
+  if (!user) return createUser(claims);
+  return user.email === claims.email && user.name === claims.name ? user : (updateUserIdentity(user.id, claims) ?? user);
+}
