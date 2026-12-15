@@ -116,6 +116,13 @@ export const auditLog = sqliteTable(
   (t) => [index('idx_audit_user_at').on(t.userId, t.at)],
 );
 
+// datos de esta instalación: instance_id, aleatorio, lo siembra la migración que crea la tabla y viaja en cada backup;
+// replay-ledger rechaza un --from de otra instalación
+export const appMeta = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 // borrados hechos: sobrevive al titular (sin fk) y se re-aplica tras restaurar un backup (replay-ledger). un borrado es
 // (sujeto, alcance, instante): el replay lo copia tal cual y no lo repite
 export const deletionLedger = sqliteTable(

@@ -10,18 +10,20 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { and, eq, isNull } from 'drizzle-orm';
+import Database from 'better-sqlite3';
 import { Decrypter, generateIdentity, identityToRecipient } from 'age-encryption';
 import type { JobContext } from '@platform/observability';
 import app from '../app.js';
 import { closeDb, getDb } from '../db/connection.js';
 import { consents, deletionLedger, weightEntry } from '../db/schema.js';
+import { readLedgerFile } from '../queries/ledger.js';
 import { createUser } from '../queries/users.js';
 import { createBackup } from '../services/backup.js';
 import { OFF_PRODUCT, SEED_DAY, SEED_EAN, logEverything } from '../testing/account-env.js';
 import { consentRequest, testUser } from '../testing/hevy-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { rowsByTable } from '../testing/schema-tables.js';
-import { SESSION_COOKIE } from '../constants.js';
+import { INSTANCE_ID_KEY, SESSION_COOKIE } from '../constants.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-replay-ledger-');
 after(cleanup);
@@ -78,9 +80,16 @@ test('replay-ledger: tras restaurar una copia vieja, lo borrado después vuelve 
   const usage = run();
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /uso: replay-ledger --from <db>/);
-  const replay = run('--from', pre);
+  // sin --apply, la simulación: dice dónde y cuánto por alcance, y no toca nada
+  const dry = run('--from', pre);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.ok(dry.stdout.includes(`replay-ledger: destino ${live}`));
+  assert.match(dry.stdout, /por re-aplicar account 1, hevy 2, health 2, ai 1 \(6\); ya estaban 2/);
+  assert.match(dry.stdout, /simulación: no se ha cambiado nada; repítelo con --apply/);
+  assert.ok(rowsOf(gone.userId) > 0 && weightsOf(purged.userId) > 0, 'la simulación no borra');
+  const replay = run('--from', pre, '--apply');
   assert.equal(replay.status, 0, replay.stderr);
-  assert.match(replay.stdout, /replay-ledger: 6 borrados re-aplicados, 2 ya estaban/);
+  assert.match(replay.stdout, /replay-ledger: 6 borrados re-aplicados \(0 solo apuntados/);
 
   assert.equal(rowsOf(gone.userId), 0, 'la cuenta borrada ya no está en ninguna tabla');
   assert.deepEqual([weightsOf(purged.userId), activeHealth(purged.userId)], [0, 0], 'la purga vuelve a valer y la retirada queda cerrada');
@@ -95,7 +104,65 @@ test('replay-ledger: tras restaurar una copia vieja, lo borrado después vuelve 
   const preLedger = ledger(pre);
   assert.deepEqual(ledger(live), preLedger, 'el ledger restaurado es el de antes, apunte por apunte');
 
-  const again = run('--from', pre);
-  assert.match(again.stdout, /replay-ledger: 0 borrados re-aplicados, 8 ya estaban/);
+  const again = run('--from', pre, '--apply');
+  assert.match(again.stdout, /\(0\); ya estaban 8/);
+  assert.match(again.stdout, /replay-ledger: 0 borrados re-aplicados/);
   assert.ok(createUser({ sub: 'replay-after', email: null, name: null }).id > lastUser, 'un id de la base perdida no se vuelve a dar');
+  closeDb();
+  fixtures = { live, pre, dir, kept: kept.userId };
+});
+
+let fixtures: { live: string; pre: string; dir: string; kept: number };
+// una copia de `from` en `name` con `edit` aplicado a pelo (sqlite, sin migrar)
+async function copyOf(from: string, name: string, edit: (db: Database.Database) => void): Promise<string> {
+  const path = join(fixtures.dir, name);
+  const source = new Database(from, { readonly: true });
+  await source.backup(path);
+  source.close();
+  const db = new Database(path);
+  edit(db);
+  db.close();
+  return path;
+}
+const instanceOf = (path: string) => readLedgerFile(path).instanceId;
+
+test('replay-ledger se niega con una fuente de otra instalación y, con un apunte inválido, no aplica ninguno pero reserva los ids', async () => {
+  const { live, pre, kept } = fixtures;
+  assert.match(instanceOf(live) ?? '', /^[0-9a-f]{32}$/, 'la migración sembró el id de la instalación');
+  assert.equal(instanceOf(live), instanceOf(pre), 'y viaja en cada copia');
+  const foreign = await copyOf(pre, 'foreign.db', (db) => db.prepare(`update app_meta set value = 'otra' where key = ?`).run(INSTANCE_ID_KEY));
+  const refused = run('--from', foreign, '--apply');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /foreign\.db es de otra instalación \(otra, no [0-9a-f]{32}\); no se cambia nada/);
+
+  const LOST_USERS = 900;
+  const bad = await copyOf(pre, 'bad.db', (db) => {
+    const insert = db.prepare('insert into deletion_ledger (subject, scope, at) values (?, ?, ?)');
+    insert.run(`user:${kept}`, 'health', Date.now());
+    insert.run('user:0', 'health', Date.now());
+    insert.run(`user:${kept}`, 'everything', Date.now());
+    insert.run('all', 'account', Date.now());
+    db.prepare(`update sqlite_sequence set seq = ? where name = 'users'`).run(LOST_USERS);
+  });
+  const dry = run('--from', bad);
+  assert.equal(dry.status, 1, 'la simulación también avisa');
+  assert.equal((dry.stderr.match(/apunte inválido/g) ?? []).length, 3);
+  const aborted = run('--from', bad, '--apply');
+  assert.equal(aborted.status, 1);
+  assert.match(aborted.stderr, /3 apuntes inválidos en las fuentes: no se aplica ninguno/);
+  assert.ok(weightsOf(kept) > 0, 'el apunte válido tampoco se aplicó');
+  assert.ok(createUser({ sub: 'replay-reserved', email: null, name: null }).id > LOST_USERS, 'pero los ids quedaron reservados');
+  closeDb();
+
+  // un destino de antes de app_meta toma la instalación de sus fuentes si todo su ledger está en ellas
+  const unstamped = await copyOf(live, 'unstamped.db', (db) => db.prepare('delete from app_meta').run());
+  const stray = await copyOf(unstamped, 'stray.db', (db) => db.prepare('insert into deletion_ledger (subject, scope, at) values (?, ?, ?)').run('user:1', 'ai', 1));
+  process.env.DATABASE_PATH = stray;
+  assert.match(run('--from', pre, '--apply').stderr, /stray\.db no tiene id de instalación y su ledger tiene borrados que las fuentes no/);
+  process.env.DATABASE_PATH = unstamped;
+  const adopted = run('--from', pre, '--apply');
+  assert.equal(adopted.status, 0, adopted.stderr);
+  assert.match(adopted.stdout, /toma la instalación [0-9a-f]{32}/);
+  assert.equal(instanceOf(unstamped), instanceOf(pre));
+  process.env.DATABASE_PATH = live;
 });

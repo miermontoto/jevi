@@ -40,7 +40,7 @@ const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/js
 const DELETE_PHRASE = { en: 'delete my account', es: 'eliminar mi cuenta' } as const;
 const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
-const exportOf = (token: string, site = SAME_ORIGIN) => app.request('/api/account/export', { headers: { ...cookie(token), ...site } });
+const exportOf = (token: string, site: Record<string, string> = SAME_ORIGIN) => app.request('/api/account/export', { headers: { ...cookie(token), ...site } });
 const deleteAccount = (token: string, phrase: string) => app.request('/api/account/delete', { method: 'POST', headers: { ...cookie(token), ...WRITE }, body: JSON.stringify({ phrase }) });
 const blobs = () => createBlobStore({ root: config.mediaDir });
 
@@ -129,7 +129,8 @@ test('solo la propia app exporta (una navegación de otro sitio no deja nada en 
   getDb().update(authSession).set({ readonly: true }).where(eq(authSession.token, showcase.token)).run();
   assert.equal((await exportOf(showcase.token)).status, 403);
   const { token } = testUser('export-limit');
-  for (const site of [{}, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }]) {
+  const sites: Record<string, string>[] = [{}, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }];
+  for (const site of sites) {
     const res = await exportOf(token, site);
     assert.deepEqual([res.status, await res.json()], [403, { error: 'cross_site_request' }], JSON.stringify(site));
   }

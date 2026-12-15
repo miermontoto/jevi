@@ -161,6 +161,8 @@ export const ACCOUNT_EXPORT_FILE_PREFIX = 'jevi-export-';
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
 export const DELETION_SUBJECT_USER_PREFIX = 'user:';
 export const DELETION_SUBJECT_ALL = 'all';
+// la fila de app_meta con el id de la instalación (la siembra la migración que crea la tabla)
+export const INSTANCE_ID_KEY = 'instance_id';
 
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
