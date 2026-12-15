@@ -12,13 +12,15 @@ import {
   CONSENT_VERSION,
   LOCALES,
   SHA256_HEX_LENGTH,
+  TERMS_CONSENT,
   UNITS,
   type ConsentTextResponse,
   type MeResponse,
   type SessionsResponse,
+  type TermsStatus,
 } from '@jevi/contracts';
 import { recordAudit } from '../queries/audit.js';
-import { grantConsent } from '../queries/consents.js';
+import { activeConsentVersion, grantConsent, hasActiveConsent } from '../queries/consents.js';
 import { withdrawUserConsent } from '../services/consents.js';
 import { updateUserPrefs } from '../queries/users.js';
 import { deleteAccount, exportAccount } from '../services/account.js';
@@ -55,29 +57,38 @@ const prefsSchema = z
   .strict()
   .refine((prefs) => Object.keys(prefs).length > 0);
 
-// el titular consiente la versión vigente del texto que se le sirvió en su idioma (su sha256 vuelve como prueba)
+// el titular consiente la versión vigente del texto que se le sirvió en su idioma (su sha256 vuelve como prueba); los
+// términos, con la casilla de la edad mínima
 const consentSchema = z
   .object({
     kind: z.enum(CONSENT_TEXT_KINDS),
     version: z.literal(CONSENT_VERSION),
     locale: z.enum(LOCALES),
     textSha256: z.string().regex(new RegExp(`^[0-9a-f]{${SHA256_HEX_LENGTH}}$`)),
+    ageConfirmed: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine((consent) => consent.kind !== TERMS_CONSENT || consent.ageConfirmed === true);
 const consentTextSchema = z.object({ kind: z.enum(CONSENT_TEXT_KINDS), locale: z.enum(LOCALES) }).strict();
 const withdrawSchema = z.object({ kind: z.enum(CONSENT_KINDS) }).strict();
 const deleteSchema = z.object({ phrase: z.string().max(DELETE_PHRASE_MAX) }).strict();
 
 const account = new Hono<AppEnv>();
 
-account.get('/me', (c) => c.json<MeResponse>({ user: c.get('user'), readonly: c.get('readonly') }));
+// los términos vigentes aceptados, nunca aceptados o aceptados en otra versión (la web pide aceptarlos)
+function termsStatus(userId: number): TermsStatus {
+  const version = activeConsentVersion(userId, TERMS_CONSENT);
+  return version === CONSENT_VERSION ? 'accepted' : version === null ? 'new' : 'changed';
+}
+
+account.get('/me', (c) => c.json<MeResponse>({ user: c.get('user'), readonly: c.get('readonly'), termsStatus: termsStatus(c.get('user').id) }));
 
 account.patch('/me', async (c) => {
   const parsed = prefsSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
   const user = updateUserPrefs(c.get('user').id, parsed.data);
   if (!user) return c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
-  return c.json<MeResponse>({ user: toPublicUser(user), readonly: c.get('readonly') });
+  return c.json<MeResponse>({ user: toPublicUser(user), readonly: c.get('readonly'), termsStatus: termsStatus(user.id) });
 });
 
 account.get('/sessions', (c) =>
@@ -99,14 +110,17 @@ account.get('/consents/text', (c) => {
   return c.json<ConsentTextResponse>(consentText(parsed.data.kind, parsed.data.locale));
 });
 
-// el sha256 que queda es el que calcula el servidor del texto vigente; uno distinto es un texto que ya cambió
+// el sha256 que queda es el que calcula el servidor del texto vigente; uno distinto es un texto que ya cambió. salud e
+// ia, solo tras los términos
 account.post('/consents', async (c) => {
   const parsed = consentSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
   const { kind, version, locale, textSha256 } = parsed.data;
+  const userId = c.get('user').id;
+  if (kind !== TERMS_CONSENT && !hasActiveConsent(userId, TERMS_CONSENT)) return c.json({ error: API_ERRORS.terms }, HTTP_STATUS.forbidden);
   const served = consentText(kind, locale);
   if (served.textSha256 !== textSha256) return c.json({ error: API_ERRORS.consentTextChanged }, HTTP_STATUS.conflict);
-  grantConsent(c.get('user').id, { kind, version, locale, textSha256: served.textSha256 });
+  grantConsent(userId, { kind, version, locale, textSha256: served.textSha256 });
   return c.body(null, HTTP_STATUS.noContent);
 });
 

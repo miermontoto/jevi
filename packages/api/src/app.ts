@@ -21,7 +21,7 @@ import metrics from './routes/metrics.js';
 import weekly from './routes/weekly.js';
 import workouts from './routes/workouts.js';
 import { setSessionCookie } from './routes/cookies.js';
-import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites } from './routes/guards.js';
+import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites, termsPending } from './routes/guards.js';
 import { installAgentHost } from './services/agent/host.js';
 import { runnerHost } from './services/agent/runner.js';
 import { validateSession, type Session } from './services/auth.js';
@@ -54,6 +54,7 @@ app.use(
     isPreAuth,
     hydrate: async (c, session, next) => {
       if (session.readonly && isWrite(c.req.method)) return c.json({ error: API_ERRORS.readonly }, HTTP_STATUS.forbidden);
+      if (!session.readonly && termsPending(c, session.user.id)) return c.json({ error: API_ERRORS.terms }, HTTP_STATUS.forbidden);
       c.set('user', session.user);
       c.set('readonly', session.readonly);
       // re-emite la cookie con la caducidad sliding

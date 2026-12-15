@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { after, test } from 'node:test';
-import { eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { ACCOUNT_ERRORS, CONSENT_VERSION, type ConsentTextResponse, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
@@ -265,7 +265,7 @@ test('consentir exige la versión vigente y el sha256 del texto servido; despué
   assert.ok(served.paragraphs.at(-1)!.startsWith('Consiento explícitamente'), 'en el idioma pedido');
   assert.notEqual((await text('health_data', 'en')).textSha256, served.textSha256);
   assert.notEqual((await text('ai_processing', 'es')).textSha256, served.textSha256);
-  assert.equal((await app.request('/api/consents/text?kind=terms&locale=es', { headers: { cookie: session(token) } })).status, 400, 'sin texto que consentir');
+  assert.equal((await app.request('/api/consents/text?kind=marketing&locale=es', { headers: { cookie: session(token) } })).status, 400, 'sin texto que consentir');
 
   assert.equal((await post({ ...consentRequest('health_data', 'es'), version: 'otra' })).status, 400);
   assert.equal((await post({ ...consentRequest('health_data', 'es'), textSha256: 'xyz' })).status, 400);
@@ -274,7 +274,7 @@ test('consentir exige la versión vigente y el sha256 del texto servido; despué
   assert.equal(stale.status, 409, 'un sha256 que no es el del texto vigente: el texto cambió');
   assert.deepEqual(await stale.json(), { error: ACCOUNT_ERRORS.consentTextChanged });
   assert.equal((await post(consentRequest('health_data', 'es'))).status, 204);
-  const stored = getDb().select().from(consents).where(eq(consents.userId, userId)).get()!;
+  const stored = getDb().select().from(consents).where(and(eq(consents.userId, userId), eq(consents.kind, 'health_data'))).get()!;
   assert.deepEqual([stored.textSha256, stored.locale], [served.textSha256, 'es']);
   const status = (await (await app.request('/api/hevy', { headers: { cookie: session(token) } })).json()) as HevyStatusResponse;
   assert.equal(status.healthConsent, true);

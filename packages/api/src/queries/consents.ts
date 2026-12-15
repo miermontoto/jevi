@@ -33,6 +33,14 @@ export const withdrawConsent = (userId: number, kind: ConsentKind, at = new Date
     .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
     .run().changes;
 
+// la versión del consentimiento vigente de `kind`, null sin ninguno (una que no es CONSENT_VERSION ya no cuenta)
+export const activeConsentVersion = (userId: number, kind: ConsentKind): string | null =>
+  getDb()
+    .select({ version: consents.version })
+    .from(consents)
+    .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
+    .get()?.version ?? null;
+
 // vigente y de la versión actual del texto: uno de una versión anterior ya no cuenta
 export const hasActiveConsent = (userId: number, kind: ConsentKind): boolean =>
   getDb()

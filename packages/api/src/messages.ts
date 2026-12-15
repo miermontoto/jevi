@@ -1,6 +1,7 @@
-// los textos de la web que el servidor necesita tal cual los ve el titular: los de cada consentimiento (el servidor los
-// sirve y su sha256 es lo que queda en el ledger: un consentimiento prueba qué texto se mostró) y la frase que confirma
-// el borrado de la cuenta. son los mismos json de packages/web/messages, empaquetados en el build de la api
+// los textos de la web que el servidor necesita tal cual los ve el titular: los de cada consentimiento, las condiciones
+// de uso incluidas (el servidor los sirve y su sha256 es lo que queda en el ledger: un consentimiento prueba qué texto
+// se mostró) y la frase que confirma el borrado de la cuenta. son los mismos json de packages/web/messages,
+// empaquetados en el build de la api
 import { createHash } from 'node:crypto';
 import { CONSENT_VERSION, type ConsentTextKind, type ConsentTextResponse, type Locale } from '@jevi/contracts';
 import en from '../../web/messages/en.json' with { type: 'json' };
@@ -14,8 +15,12 @@ const PARAGRAPH_BREAK = '\n\n';
 const DELETE_PHRASE_KEY = 'account_delete_phrase';
 const SPACES_RE = /\s+/g;
 
-// lo que se consiente de cada clase, en orden: su sección de la política y la declaración
-const CONSENT_TEXT_KEYS: Readonly<Record<ConsentTextKind, readonly string[]>> = {
+const TERMS_KEY_PREFIX = 'legal_terms_';
+
+// lo que se consiente de cada clase, en orden: las condiciones enteras (cada clave suya del json legal, en su orden:
+// una sección nueva cambia el sha256) o su sección de la política, y la declaración
+export const CONSENT_TEXT_KEYS: Readonly<Record<ConsentTextKind, readonly string[]>> = {
+  terms: [...Object.keys(legalEn).filter((key) => key.startsWith(TERMS_KEY_PREFIX)), 'terms_age_statement'],
   health_data: ['legal_privacy_health_p1', 'legal_privacy_health_p2', 'hevy_consent_statement'],
   ai_processing: ['legal_privacy_ai_p1', 'legal_privacy_ai_p2', 'legal_privacy_ai_p3', 'legal_privacy_ai_p4', 'ai_consent_statement'],
 };
