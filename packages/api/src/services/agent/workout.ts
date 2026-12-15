@@ -10,7 +10,7 @@ import { AGENT_ERRORS, HEALTH_DATA_CONSENT, type AgentError, type WeeklyTrigger,
 import { config } from '../../config.js';
 import { countAuditSince, recordAudit } from '../../queries/audit.js';
 import { hasActiveConsent } from '../../queries/consents.js';
-import { hasHevyWorkout, latestSyncedWorkout, listRecentHevyWorkoutIds } from '../../queries/hevy.js';
+import { hasSyncedHevyWorkout, latestSyncedWorkout, listRecentHevyWorkoutIds } from '../../queries/hevy.js';
 import { agentOptInSince, hasAgentOptIn } from '../../queries/weekly.js';
 import {
   createWorkoutEvaluation,
@@ -54,23 +54,25 @@ function workoutReady(userId: number): { host: AgentHost } | { error: AgentError
   return agentAccess(userId).hevy ? ready : { error: AGENT_ERRORS.hevyGate };
 }
 
-/** la evaluación de un entreno: la que ya hay (sin cupo) o una nueva con su run; null si el entreno no existe */
+/** la evaluación de un entreno: la que ya hay (sin cupo) o una nueva con su run; null si el entreno no existe, se
+ *  borró en hevy o no tiene payload */
 export function requestWorkoutEvaluation(userId: number, workoutId: string, trigger: WeeklyTrigger, now: number): WorkoutEvaluationView | { error: AgentError } | null {
-  if (!hasHevyWorkout(userId, workoutId)) return null;
+  if (!hasSyncedHevyWorkout(userId, workoutId)) return null;
   const ready = workoutReady(userId);
   if ('error' in ready) return ready;
   const existing = getWorkoutEvaluationByWorkout(userId, workoutId);
   // una fallida solo la reabre el botón
   if (existing && (existing.status !== 'failed' || trigger === 'scheduled')) return workoutEvaluationView(existing);
   if (countAuditSince(userId, 'ai.workout', new Date(now - WORKOUT.quotaWindowMs)) >= WORKOUT.dailyQuota) return { error: AGENT_ERRORS.quota };
-  // en el mismo tramo síncrono que la comprobación: dos peticiones a la vez no pasan las dos el cupo
-  recordAudit(userId, 'ai.workout');
+  // todo síncrono desde la comprobación hasta el audit: dos peticiones a la vez no pasan las dos el cupo, y una que no
+  // llega a crear su run no lo gasta
   const evaluation = existing ? reopenWorkoutEvaluation(userId, existing.id, trigger) : createWorkoutEvaluation(userId, workoutId, trigger);
   if (!evaluation) return { error: AGENT_ERRORS.closed };
   try {
     // su sujeto es un entreno de hevy: nace marcado, y la purga de la desconexión lo borra
     const run = ready.host.runs.create({ userId, kind: 'workout', expiresAt: new Date(now + AGENT_KIND.workout.ttlMs), ext: { subjectKind: 'workout', subjectId: evaluation.id, hevyDerived: true } });
     setWorkoutEvaluationRun(userId, evaluation.id, run.id);
+    recordAudit(userId, 'ai.workout');
     return workoutEvaluationView({ ...evaluation, runId: run.id });
   } catch (err) {
     moveWorkoutEvaluation(userId, evaluation.id, ['evaluating'], 'failed');

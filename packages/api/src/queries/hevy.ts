@@ -352,6 +352,14 @@ export const hasHevyWorkout = (userId: number, id: string): boolean =>
     .where(and(eq(hevyWorkout.userId, userId), eq(hevyWorkout.id, id)))
     .get() !== undefined;
 
+// un entreno que se puede evaluar: sincronizado con su payload y no borrado en hevy
+export const hasSyncedHevyWorkout = (userId: number, id: string): boolean =>
+  getDb()
+    .select({ id: hevyWorkout.id })
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), eq(hevyWorkout.id, id), isNull(hevyWorkout.deletedAt), isNotNull(hevyWorkout.payloadJson)))
+    .get() !== undefined;
+
 // el entreno más reciente que una pasada de sync escribió (desde `since`) y que empezó desde `startedSince`: lo que evalúa
 // la petición fija tras un entreno nuevo
 export const latestSyncedWorkout = (userId: number, since: Date, startedSince: Date): string | null =>

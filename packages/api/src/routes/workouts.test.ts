@@ -13,7 +13,7 @@ import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type WorkoutBundle, 
 import { syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { auditLog } from '../db/schema.js';
+import { auditLog, hevyWorkout } from '../db/schema.js';
 import { listHevyWorkouts } from '../queries/hevy.js';
 import { getWorkoutEvaluation } from '../queries/workout.js';
 import type { AgentExt } from '../services/agent/host.js';
@@ -133,7 +133,22 @@ test('pedirla: el id del entreno va en el cuerpo, uno al día, sin runner a la v
   assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: 'x'.repeat(65) })).status, 400);
   assert.equal((await requestWorkout(user.token, 'no-such-workout')).status, 404);
   assert.equal((await requestWorkout(testUser('workout-request-other').token, user.workouts[0]!)).status, 404, 'el entreno de otro titular no existe');
-  assert.equal((await requestWorkout(user.token, user.workouts[0]!)).status, 202);
+  const [, , deleted, bare] = user.workouts;
+  const owned = (id: string) => and(eq(hevyWorkout.userId, user.userId), eq(hevyWorkout.id, id));
+  getDb().update(hevyWorkout).set({ deletedAt: new Date() }).where(owned(deleted!)).run();
+  getDb().update(hevyWorkout).set({ payloadJson: null }).where(owned(bare!)).run();
+  assert.equal((await requestWorkout(user.token, deleted!)).status, 404, 'uno borrado en hevy no se evalúa');
+  assert.equal((await requestWorkout(user.token, bare!)).status, 404, 'ni uno sin payload');
+
+  const create = host.runs.create;
+  host.runs.create = () => {
+    throw new Error('host caído');
+  };
+  assert.equal((await requestWorkout(user.token, user.workouts[0]!)).status, 500);
+  host.runs.create = create;
+  assert.equal(audits(user.userId, 'ai.workout').length, 0, 'un run que no se crea no gasta el cupo');
+  assert.equal(getWorkoutEvaluation(user.userId, (await statusOf(user.token)).evaluations[0]!.id)?.status, 'failed');
+  assert.equal((await requestWorkout(user.token, user.workouts[0]!)).status, 202, 'y el botón la reabre');
   const quota = await requestWorkout(user.token, user.workouts[1]!);
   assert.deepEqual([quota.status, await quota.json()], [429, { error: 'quota' }]);
   assert.equal(audits(user.userId, 'ai.workout').length, 1);
