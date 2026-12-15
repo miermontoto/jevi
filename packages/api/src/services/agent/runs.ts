@@ -18,7 +18,7 @@ import {
 } from '@jevi/contracts';
 import { listRunToolEvents } from '../../queries/agent.js';
 import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_TOOL, API_ERRORS } from '../../constants.js';
-import { runAccess, runBlocked } from './access.js';
+import { runAccess, runBlocked, type RunBlock } from './access.js';
 import { agentHost, type AgentRun } from './host.js';
 import { oneLine, plainText } from './untrusted.js';
 
@@ -28,7 +28,7 @@ const WORKING: ReadonlySet<string> = new Set(RUN_FEED_LIVE_STATUSES satisfies re
 const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
 const optionsSchema = z.array(z.object({ id: z.string(), label: z.string() }));
 
-export type AnswerError = typeof API_ERRORS.notFound | typeof API_ERRORS.invalid | typeof AGENT_ERRORS.closed | NonNullable<ReturnType<typeof runBlocked>>;
+export type AnswerError = typeof API_ERRORS.notFound | typeof API_ERRORS.invalid | typeof AGENT_ERRORS.closed | RunBlock;
 
 const runOf = (userId: number, runId: number | null): AgentRun | null => (runId === null ? null : (agentHost()?.runs.get(userId, runId) ?? null));
 

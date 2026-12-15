@@ -70,9 +70,11 @@ const scopeAllowed = (scope: AgentToolScope | null, access: AgentAccess, run: Ag
   return true;
 };
 
+export type RunBlock = typeof AGENT_ERRORS.aiConsent | typeof CONSENT_ERROR | typeof AGENT_ERRORS.hevyGate;
+
 /** por qué esa foto de accesos no deja trabajar al run (null = lo deja): sin ia, sin salud si su clase la lee, sin la
  *  puerta de hevy si su clase solo lee hevy */
-export const runBlocked = (run: Pick<AgentRun, 'kind'>, access: AgentAccess): typeof AGENT_ERRORS.aiConsent | typeof CONSENT_ERROR | typeof AGENT_ERRORS.hevyGate | null => {
+export const runBlocked = (run: Pick<AgentRun, 'kind'>, access: AgentAccess): RunBlock | null => {
   const kind = AGENT_KIND[run.kind];
   if (!access.ai) return AGENT_ERRORS.aiConsent;
   if (kind.health && !access.health) return CONSENT_ERROR;
