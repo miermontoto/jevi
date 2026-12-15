@@ -3,7 +3,8 @@
   // por músculo contra los umbrales de rp, la próxima sesión por doble progresión, récords y e1rm), los cambios de
   // rutina que propone la doble progresión (se aplican en hevy a petición) y los entrenos sincronizados, solo lectura
   // (las series se registran en hevy) con su enlace y su evaluación con ia. mientras alguna se evalúa sin esperar al
-  // titular, su estado se sondea solo
+  // titular (y con lo que pide para trabajar), su estado se sondea cada vez más despacio: el feed de cada run, que avisa
+  // al cerrarse, es lo rápido
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
   import { HEVY_SETTINGS_PATH } from '$lib/paths';
@@ -11,7 +12,7 @@
   import { METRICS_DEPENDENCY, MUSCLE_LABELS, percent, PR_LABELS, progressionText, signed, ZONE_LABELS } from '$lib/metrics';
   import { invalidate } from '$app/navigation';
   import { api } from '$lib/api';
-  import { AGENT_POLL_MS } from '$lib/agent';
+  import { AGENT_POLL_MS, backoff, poll } from '$lib/agent';
   import RoutineProposal from '$lib/components/metrics/RoutineProposal.svelte';
   import WorkoutReview from '$lib/components/metrics/WorkoutReview.svelte';
   import WorkoutReviews from '$lib/components/metrics/WorkoutReviews.svelte';
@@ -40,10 +41,15 @@
   let reviews = $derived(data.reviews);
   const reviewOf = $derived(new Map((reviews?.evaluations ?? []).map((evaluation) => [evaluation.workoutId, evaluation])));
 
+  const polling = $derived(reviews?.blocked === null && reviews.evaluations.some((evaluation) => evaluation.status === 'evaluating' && !evaluation.question));
+
   $effect(() => {
-    if (!reviews?.evaluations.some((evaluation) => evaluation.status === 'evaluating' && !evaluation.question)) return;
-    const timer = setInterval(() => void refreshReviews(), AGENT_POLL_MS);
-    return () => clearInterval(timer);
+    if (!polling) return;
+    let wait = AGENT_POLL_MS;
+    return poll(async () => {
+      await refreshReviews();
+      return (wait = backoff(wait));
+    }, AGENT_POLL_MS);
   });
 
   async function refreshReviews() {

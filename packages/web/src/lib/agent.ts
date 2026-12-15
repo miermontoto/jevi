@@ -7,6 +7,36 @@ import { m } from '$lib/paraglide/messages';
 export const AGENT_POLL_MS = 5_000;
 // el feed en vivo de un run, mientras vive
 export const FEED_POLL_MS = 2_000;
+// el tope de un sondeo que no ve cambios (un run en cola: su ordenador puede estar apagado horas)
+export const POLL_MAX_MS = 30_000;
+
+/** la espera siguiente de un sondeo sin cambios: el doble, hasta POLL_MAX_MS */
+export const backoff = (ms: number): number => Math.min(ms * 2, POLL_MAX_MS);
+
+/** sondea solo con la pestaña a la vista (al volver, enseguida): `task` devuelve la espera hasta la vuelta siguiente,
+ *  o null para parar. devuelve la limpieza del $effect */
+export function poll(task: () => Promise<number | null>, firstMs = 0): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let busy = false;
+  let stopped = false;
+  const tick = async () => {
+    timer = undefined;
+    if (stopped || document.hidden) return;
+    busy = true;
+    const next = await task();
+    busy = false;
+    if (next === null) stopped = true;
+    else if (!stopped) timer = setTimeout(tick, next);
+  };
+  const resume = () => void (!document.hidden && !timer && !busy && tick());
+  document.addEventListener('visibilitychange', resume);
+  timer = setTimeout(tick, firstMs);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', resume);
+  };
+}
 
 export const AGENT_ERROR_TEXT: Record<AgentError, () => string> = {
   ai_consent: m.agent_error_ai_consent,

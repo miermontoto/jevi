@@ -10,7 +10,7 @@ import { AGENT_ERRORS, HEALTH_DATA_CONSENT, type AgentError, type WeeklyTrigger,
 import { config } from '../../config.js';
 import { countAuditSince, recordAudit } from '../../queries/audit.js';
 import { hasActiveConsent } from '../../queries/consents.js';
-import { hasHevyWorkout, latestSyncedWorkout, listHevyWorkouts } from '../../queries/hevy.js';
+import { hasHevyWorkout, latestSyncedWorkout, listRecentHevyWorkoutIds } from '../../queries/hevy.js';
 import { agentOptInSince, hasAgentOptIn } from '../../queries/weekly.js';
 import {
   createWorkoutEvaluation,
@@ -80,7 +80,7 @@ export function requestWorkoutEvaluation(userId: number, workoutId: string, trig
 
 /** lo que enseña la pestaña de entreno: la petición fija y las evaluaciones de los entrenos recientes */
 export function workoutStatus(userId: number): WorkoutEvaluationsResponse {
-  const recent = listHevyWorkouts(userId, HEVY_RECENT_WORKOUTS).map((workout) => workout.id);
+  const recent = listRecentHevyWorkoutIds(userId, HEVY_RECENT_WORKOUTS);
   const ready = workoutReady(userId);
   return {
     standing: hasAgentOptIn(userId, 'workout'),

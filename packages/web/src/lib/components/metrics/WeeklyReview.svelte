@@ -3,13 +3,13 @@
   // botón de una semana cerrada, la evaluación con su etiqueta de ia y el control de informar, y sus propuestas
   // (objetivos, cambios de rutina) que se aplican (solo los de la última semana cerrada) o descartan; un cambio de rutina
   // aceptado se escribe en hevy y desde entonces se ve (y se reintenta) en su tarjeta. mientras su ordenador trabaja
-  // (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo y su feed en vivo enseña
-  // qué va haciendo; si pregunta algo, el formulario espera al titular sin sondear
+  // (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea cada vez más despacio y su
+  // feed en vivo enseña qué va haciendo; si pregunta algo, el formulario espera al titular sin sondear
   import { invalidate } from '$app/navigation';
   import { NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type WeeklyProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
-  import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel } from '$lib/agent';
+  import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel, backoff, poll } from '$lib/agent';
   import { grams, kcal } from '$lib/nutrition';
   import { currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
@@ -42,10 +42,15 @@
   const lastClosedWeek = $derived(week === shiftWeek(currentWeek(), -1));
   const canRequest = $derived(!readonly && closedWeek && status.blocked === null && (!evaluation || evaluation.status === 'failed'));
 
+  const polling = $derived(status.blocked === null && ((evaluation?.status === 'evaluating' && !evaluation.question) || !!evaluation?.live));
+
   $effect(() => {
-    if ((evaluation?.status !== 'evaluating' || evaluation.question) && !evaluation?.live) return;
-    const timer = setInterval(() => void refresh(), AGENT_POLL_MS);
-    return () => clearInterval(timer);
+    if (!polling) return;
+    let wait = AGENT_POLL_MS;
+    return poll(async () => {
+      await refresh();
+      return (wait = backoff(wait));
+    }, AGENT_POLL_MS);
   });
 
   async function refresh() {

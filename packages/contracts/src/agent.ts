@@ -228,7 +228,8 @@ export interface AgentAnswerRequest {
 }
 
 // un run que sigue trabajando (en cola, en marcha o sin latido): la web sondea su feed; waiting espera al titular
-export const RUN_FEED_LIVE_STATUSES = ['queued', 'running', 'lost'] as const;
+export const RUN_FEED_QUEUED = 'queued';
+export const RUN_FEED_LIVE_STATUSES = [RUN_FEED_QUEUED, 'running', 'lost'] as const;
 
 // lo que el titular ve de un run mientras trabaja: su estado y las tools de jevi que llamó, solo por nombre (nunca sus
 // argumentos ni resultados, ni la prosa del agente)

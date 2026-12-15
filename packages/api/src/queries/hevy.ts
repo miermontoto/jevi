@@ -372,6 +372,17 @@ export const listHevyWorkouts = (userId: number, limit: number) =>
     .limit(limit)
     .all();
 
+// los ids de los mismos entrenos, sin su payload: lo que sondea la pestaña de entreno
+export const listRecentHevyWorkoutIds = (userId: number, limit: number): string[] =>
+  getDb()
+    .select({ id: hevyWorkout.id })
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), isNull(hevyWorkout.deletedAt)))
+    .orderBy(desc(hevyWorkout.startTime))
+    .limit(limit)
+    .all()
+    .map((row) => row.id);
+
 export const listHevyRoutines = (userId: number) =>
   getDb()
     .select({ id: hevyRoutine.id, title: hevyRoutine.title, updatedAt: hevyRoutine.updatedAt, payloadJson: hevyRoutine.payloadJson })

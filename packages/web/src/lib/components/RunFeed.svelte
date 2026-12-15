@@ -1,11 +1,11 @@
 <script lang="ts">
   // el feed en vivo de un run de evaluación: su estado y las tools de jevi que va llamando, por nombre (nunca sus
-  // argumentos ni lo que devuelven). se sondea cada FEED_POLL_MS mientras vive y para al cerrarse; onend avisa para
-  // recargar lo que el run deja (la evaluación o su pregunta)
-  import { RUN_FEED_LIVE_STATUSES, type AgentRunFeed } from '@jevi/contracts';
+  // argumentos ni lo que devuelven). se sondea cada FEED_POLL_MS mientras trabaja, cada vez más despacio mientras sigue
+  // en cola y nunca con la pestaña oculta; al cerrarse (o sin acceso), onend avisa para recargar lo que el run deja
+  import { RUN_FEED_LIVE_STATUSES, RUN_FEED_QUEUED, type AgentRunFeed } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api } from '$lib/api';
-  import { FEED_POLL_MS, feedToolText } from '$lib/agent';
+  import { backoff, FEED_POLL_MS, feedToolText, poll } from '$lib/agent';
 
   let { runId, onend }: { runId: number; onend: () => unknown } = $props();
 
@@ -20,25 +20,19 @@
 
   $effect(() => {
     const id = runId;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const tick = async () => {
+    let wait = FEED_POLL_MS;
+    return poll(async () => {
       try {
         feed = await api.agentRunFeed(id);
       } catch (err) {
-        // sin acceso o sin run: deja de sondear (el estado de la evaluación sigue el suyo)
+        // sin acceso o sin run: la evaluación dice cómo sigue
         console.error('[feed] sondeo fallido:', err);
-        return;
+        feed = null;
       }
-      if (stopped) return;
-      if (!feed.live) return void onend();
-      timer = setTimeout(tick, FEED_POLL_MS);
-    };
-    void tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
+      if (!feed?.live) return (void onend(), null);
+      wait = feed.status === RUN_FEED_QUEUED ? backoff(wait) : FEED_POLL_MS;
+      return wait;
+    });
   });
 </script>
 
