@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "82460fdf-dc09-4f58-99ef-9dc137ca9994",
+  "id": "fe74998b-03b7-413c-92e1-c4f4bc1f1211",
   "prevId": "7de4b347-ae08-4514-bb84-8506f817f207",
   "tables": {
     "agent_food_ref": {
@@ -182,30 +182,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "app_meta": {
-      "name": "app_meta",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "value": {
-          "name": "value",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -398,13 +374,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "locale": {
-          "name": "locale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "granted_at": {
           "name": "granted_at",
           "type": "integer",
@@ -557,15 +526,6 @@
             "subject"
           ],
           "isUnique": false
-        },
-        "uq_deletion_ledger": {
-          "name": "uq_deletion_ledger",
-          "columns": [
-            "subject",
-            "scope",
-            "at"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -1488,13 +1448,6 @@
             "food_ref"
           ],
           "isUnique": false
-        },
-        "idx_meal_item_user": {
-          "name": "idx_meal_item_user",
-          "columns": [
-            "user_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -2415,13 +2368,6 @@
           "name": "idx_recipe_item_recipe",
           "columns": [
             "recipe_id"
-          ],
-          "isUnique": false
-        },
-        "idx_recipe_item_user": {
-          "name": "idx_recipe_item_user",
-          "columns": [
-            "user_id"
           ],
           "isUnique": false
         }
@@ -3934,13 +3880,6 @@
             "saved_meal_id"
           ],
           "isUnique": false
-        },
-        "idx_saved_meal_item_user": {
-          "name": "idx_saved_meal_item_user",
-          "columns": [
-            "user_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -4688,6 +4627,170 @@
         "weight_entry_user_id_users_id_fk": {
           "name": "weight_entry_user_id_users_id_fk",
           "tableFrom": "weight_entry",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "workout_evaluation": {
+      "name": "workout_evaluation",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workout_id": {
+          "name": "workout_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'evaluating'"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "requeued": {
+          "name": "requeued",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "sent": {
+          "name": "sent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bundle_hash": {
+          "name": "bundle_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "evaluation": {
+          "name": "evaluation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ai_model": {
+          "name": "ai_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ai_provider": {
+          "name": "ai_provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reported_at": {
+          "name": "reported_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hevy_derived": {
+          "name": "hevy_derived",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "uq_workout_evaluation_workout": {
+          "name": "uq_workout_evaluation_workout",
+          "columns": [
+            "user_id",
+            "workout_id"
+          ],
+          "isUnique": true
+        },
+        "idx_workout_evaluation_user_run": {
+          "name": "idx_workout_evaluation_user_run",
+          "columns": [
+            "user_id",
+            "run_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "workout_evaluation_user_id_users_id_fk": {
+          "name": "workout_evaluation_user_id_users_id_fk",
+          "tableFrom": "workout_evaluation",
           "tableTo": "users",
           "columnsFrom": [
             "user_id"

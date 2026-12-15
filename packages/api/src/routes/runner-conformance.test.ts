@@ -1,6 +1,6 @@
 // la conformidad del cable agent-runner/0 (runConformance de @platform/runner-host/testing) contra el host de jevi,
-// servido en loopback con su origen sacado de la petición: el daemon sintético con el perfil de jevi (sin las tools de
-// preguntas del kit: questionTools false) y, con JEVI_CONFORMANCE_DAEMON_DIR (un duckhunt-runner instalado:
+// servido en loopback con su origen sacado de la petición: el daemon sintético con el perfil de jevi (con las tools de
+// preguntas del kit: sus runs son revisiones semanales, que las registran) y, con JEVI_CONFORMANCE_DAEMON_DIR (un duckhunt-runner instalado:
 // <dir>/dist/index.js), el de verdad. con el claude falso de la conformidad (lista --model y --effort) reclama un ping y
 // lo cierra; el lanzador propio (su claude además responde a auth: backend_info) reclama el ping y la comida con foto
 // (baja el adjunto) y los cierra. siempre con un home temporal y parado por su pid exacto. sin esa variable no sale de
@@ -57,13 +57,14 @@ const users = Object.fromEntries(
 ) as Record<ConformanceUser, { userId: number; token: string }>;
 const machineOf = (user: ConformanceUser, clientId: string) => runnerHost.machines.list(users[user].userId).find((m) => m.clientId === clientId);
 
-// un ping (sin salud), o una comida con foto si pide adjunto
+// una revisión semanal sin semana (la clase con ask_user y get_answer; testUser da el consentimiento de salud), o una
+// comida con foto si pide adjunto
 const driver: ConformanceDriver = {
   approve: (user, url) => approveAuthorize(users[user].token, url),
   async createRun(user, opts = {}) {
     const { userId } = users[user];
     const requires = opts.requires ? { requires: [...opts.requires] } : {};
-    if (!opts.attachment) return runnerHost.runs.create({ userId, kind: 'ping', ...requires, ext: { subjectKind: null, subjectId: null } }).publicId;
+    if (!opts.attachment) return runnerHost.runs.create({ userId, kind: 'weekly', ...requires, ext: { subjectKind: 'week', subjectId: null } }).publicId;
     const estimate = createMealEstimate(userId, { localDate: DAY, slot: 'lunch', input: 'photo', inputText: null });
     await savePhoto(userId, estimate.id);
     const run = runnerHost.runs.create({ userId, kind: 'meal', ...requires, ext: { subjectKind: 'meal_estimate', subjectId: estimate.id } });
@@ -84,10 +85,10 @@ const driver: ConformanceDriver = {
     const run = runnerHost.runs.getByPublicId(users[user].userId, publicId);
     return run && { status: run.status, segment: run.segment };
   },
-  // un ping no propone comidas
+  // una revisión semanal no propone comidas
   deniedTool: { name: AGENT_TOOL.proposeMeal, arguments: {} },
-  // jevi no registra ask_user ni get_answer (questions-lite fuera)
-  questionTools: false,
+  // ask_user y get_answer del kit, en el registro de jevi para weekly y workout
+  questionTools: true,
 };
 
 test(`conformidad del host de jevi${DAEMON_DIR ? ' con duckhunt-runner de verdad' : ''}`, { timeout: DAEMON_WAIT_MS * 3 }, async () => {

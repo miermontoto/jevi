@@ -6,6 +6,7 @@ export * from './metrics.js';
 export * from './nutrition.js';
 export * from './routines.js';
 export * from './weekly.js';
+export * from './workout.js';
 
 export const LOCALES = ['en', 'es'] as const;
 export type Locale = (typeof LOCALES)[number];

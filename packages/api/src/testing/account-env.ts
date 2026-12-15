@@ -12,6 +12,7 @@ import { agentOptIn, hevyConnection, hevyRoutine, hevyStaleWeek, hevyTemplate, h
 import { addAgentReply, recordAgentFoodRefs } from '../queries/agent.js';
 import { createMealEstimate } from '../queries/meal-estimates.js';
 import { createWeeklyEvaluation, saveUserTargets, upsertWeeklyProposal } from '../queries/weekly.js';
+import { createWorkoutEvaluation } from '../queries/workout.js';
 import { mealPhotos, prepareMealPhoto } from '../services/agent/photos.js';
 import { runnerHost } from '../services/agent/runner.js';
 import { grantAiConsent, PHOTO } from './agent-env.js';
@@ -34,7 +35,8 @@ const nutrients = (kcal: number) => ({ kcal, protein: 0, carbs: 0, fat: 0, fiber
 
 // todo lo que se puede registrar: comida con línea (guardada también como comida guardada), estado del día, alimento
 // propio, receta, escaneo (off_seen), pesos manual y de hevy el mismo día, lo que deja un agente (estimación con su
-// foto, su run, alimento visto, respuesta), el objetivo con objetivos propios y una revisión semanal con su propuesta
+// foto, su run, alimento visto, respuesta), el objetivo con objetivos propios, una revisión semanal con su propuesta y
+// la evaluación de un entreno
 export async function logEverything(userId: number, token: string): Promise<void> {
   assert.equal((await send(token, 'POST', '/api/meals', { localDate: SEED_DAY, slot: 'lunch', items: [{ ref: FIXTURE_FOODS.chicken, grams: 150, basis: 'grams' }] })).status, 201);
   assert.equal((await send(token, 'PUT', `/api/days/${SEED_DAY}/completeness`, { completeness: 'complete' })).status, 200);
@@ -54,6 +56,7 @@ export async function logEverything(userId: number, token: string): Promise<void
   saveUserTargets(userId, { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, source: 'manual', setAt: Date.now() }, false);
   const review = createWeeklyEvaluation(userId, '2026-11-30', 'button')!;
   upsertWeeklyProposal(userId, { evaluationId: review.id, kind: 'targets', subject: '', payload: { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, reason: 'r' }, hevyDerived: false });
+  createWorkoutEvaluation(userId, 'w-purge', 'button');
 }
 
 /** cada tabla del titular con al menos una fila suya; devuelve su daemon (con el run reclamado) */

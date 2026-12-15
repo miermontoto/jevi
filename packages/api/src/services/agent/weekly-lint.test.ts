@@ -5,7 +5,7 @@
 // el motivo de una propuesta, con lintNumbers; y ningún problema lleva el valor que lo causó
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ANCHOR_DIMENSIONS, DEFAULT_GOAL, WEEKLY_EVAL_LIMITS } from '@jevi/contracts';
+import { ANCHOR_DIMENSIONS, DEFAULT_GOAL, WEEKLY_EVAL_LIMITS, WEEKLY_EVAL_SCHEMA } from '@jevi/contracts';
 import { buildWeekBundle, syntheticHistory } from '@jevi/metrics';
 import { citableOf, lintEvaluation, lintNumbers, type EvaluationInput } from './weekly-lint.js';
 import type { WeeklySent } from '../../db/schema.js';
@@ -25,7 +25,7 @@ const valid = (): EvaluationInput => ({
   recommendations: [{ text: 'Log every meal on 2 more days.', success_metric: `${WEEKLY_EVAL_LIMITS.recommendations} more complete days`, evidence: ['intake'] }],
 });
 const codes = (input: EvaluationInput) => {
-  const result = lintEvaluation(input, sent);
+  const result = lintEvaluation(input, sent, WEEKLY_EVAL_SCHEMA);
   return 'issues' in result ? result.issues : [];
 };
 
@@ -34,7 +34,7 @@ test('el bundle sintético trae lo que el lint necesita', () => {
 });
 
 test('una evaluación que solo cita lo enviado pasa, limpia y con sus anclas', () => {
-  const result = lintEvaluation({ ...valid(), summary: `  ${valid().summary}​  ` }, sent);
+  const result = lintEvaluation({ ...valid(), summary: `  ${valid().summary}​  ` }, sent, WEEKLY_EVAL_SCHEMA);
   assert.ok('evaluation' in result, JSON.stringify('issues' in result && result.issues));
   assert.equal(result.evaluation.schema, 'weekly_eval/1');
   assert.ok(!result.evaluation.summary.includes('​'));
@@ -96,7 +96,7 @@ test('como mucho 3 recomendaciones, cada una con su métrica de éxito', () => {
 
 test('contra lo enviado, no contra el bundle entero: sin esos campos, sus ids y sus números ya no valen', () => {
   const empty: WeeklySent = { ...sent, bundle: { ...bundle, fields: { ...bundle.fields, intake: null, weight: null, weightSlope: null, tdee: null, targets: null, nextTargets: null, prs: [], exercises: [], volume: [], progression: [] } } };
-  const result = lintEvaluation(valid(), empty);
+  const result = lintEvaluation(valid(), empty, WEEKLY_EVAL_SCHEMA);
   assert.ok('issues' in result && result.issues.some((issue) => issue.code === 'unknown_id') && result.issues.some((issue) => issue.code === 'number'));
 });
 
@@ -117,7 +117,7 @@ test('separadores de miles, decimales que fingen enteros y dígitos raros no se 
   assert.deepEqual(quote(`You ate ${shift(98765, FULLWIDTH_ZERO)} kcal.`), [{ path: 'summary', code: 'number', nth: 1 }]);
   assert.deepEqual(quote(`You ate ${shift(98765, BOLD_ZERO)} kcal.`), [{ path: 'summary', code: 'number', nth: 1 }]);
   assert.deepEqual(quote('You ate ١٢٣٤٥ kcal.'), [{ path: 'summary', code: 'digits' }], 'árabe: nfkc no lo lleva a ascii');
-  const wide = lintEvaluation({ ...valid(), summary: `You ate ${shift(kcal, FULLWIDTH_ZERO)} kcal.` }, sent);
+  const wide = lintEvaluation({ ...valid(), summary: `You ate ${shift(kcal, FULLWIDTH_ZERO)} kcal.` }, sent, WEEKLY_EVAL_SCHEMA);
   assert.ok('evaluation' in wide && wide.evaluation.summary === `You ate ${kcal} kcal.`, 'un número del bundle pasa, y se guarda en ascii');
   assert.deepEqual(quote(`You ate ${kcal} kcal.`), [], 'el número de verdad pasa');
 });

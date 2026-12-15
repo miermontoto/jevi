@@ -35,6 +35,7 @@ const SECRET_COLUMN_RE = /token|secret|_enc$|_hash$|password/;
 const NOT_SECRET: Readonly<Record<string, string>> = {
   'hevy_workout.input_hash': 'huella del entreno para detectar cambios, no una credencial',
   'weekly_evaluation.bundle_hash': 'huella del bundle que recibió el agente',
+  'workout_evaluation.bundle_hash': 'huella del bundle del entreno que recibió el agente',
 };
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
 const DELETE_PHRASE = { en: 'delete my account', es: 'eliminar mi cuenta' } as const;

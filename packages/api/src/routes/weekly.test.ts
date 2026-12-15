@@ -93,7 +93,7 @@ test('de punta a punta: el run lee el bundle, el lint rechaza lo inventado, prop
   assert.equal(audits(user.userId, 'ai.weekly').length, 1, 'y no gasta cupo');
 
   const { run, token, principal } = await claim(host, user.daemon!);
-  assert.ok(run.prompt.includes('weekly/1') && run.prompt.includes(AGENT_TOOL.submitEvaluation));
+  assert.ok(run.prompt.includes('weekly/2') && run.prompt.includes(AGENT_TOOL.submitEvaluation));
   assert.ok(run.prompt.includes(WEEKLY_WELLBEING_RULE), 'el prompt nunca deja felicitar un déficit');
   assert.ok(!run.policy.toolset.platformTools.includes(AGENT_TOOL.proposeRoutineChange), 'sin la puerta de hevy, sin cambios de rutina');
   const early = await callTool(host, token, AGENT_TOOL.submitEvaluation, { summary: 'ok', scores: [], findings: [], recommendations: [] });

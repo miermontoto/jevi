@@ -24,19 +24,18 @@ import {
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
-import { buildDayBundle, buildWorkoutBundle } from '@jevi/metrics';
+import { buildDayBundle } from '@jevi/metrics';
 import { getBodyProfile, updateBodyProfile } from '../queries/users.js';
 import { getUserGoal, saveUserGoal, saveUserTargets } from '../queries/weekly.js';
-import { goalOf, goalView, loadHistory, METRICS_HISTORY_DAYS, setUserTargets, weekBundle } from '../services/metrics.js';
+import { goalOf, goalView, loadHistory, METRICS_HISTORY_DAYS, setUserTargets, weekBundle, workoutBundle } from '../services/metrics.js';
 import { localDateSchema } from './nutrition-schemas.js';
-import { API_ERRORS, HTTP_STATUS } from '../constants.js';
+import { API_ERRORS, HEVY_ID_MAX_CHARS, HTTP_STATUS } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
 // un día de margen: la zona del navegador puede ir por delante de la guardada
 const FUTURE_MARGIN_DAYS = 1;
 const MAX_RATE = Math.max(...Object.values(GOAL_RATES).map((rate) => rate.max));
-const MAX_ID_LENGTH = 64;
 const YEAR_DIGITS = 4;
 
 const goalQuery = {
@@ -56,7 +55,7 @@ const targetsSchema = z
   .strict();
 const weekQuery = z.object({ start: localDateSchema.optional(), ...goalQuery });
 const dayQuery = z.object({ date: localDateSchema.optional(), ...goalQuery });
-const workoutQuery = z.object({ id: z.string().min(1).max(MAX_ID_LENGTH), ...goalQuery });
+const workoutQuery = z.object({ id: z.string().min(1).max(HEVY_ID_MAX_CHARS), ...goalQuery });
 const profileSchema = z
   .object({
     sex: z.enum(BMR_SEXES).nullable(),
@@ -101,8 +100,7 @@ metrics.get('/workout', (c) => {
   const timezone = timezoneOf(c);
   const today = localDate(Date.now(), timezone);
   if (!query.success) return invalid(c);
-  const history = loadHistory(c.get('user').id, timezone, addDays(today, -METRICS_HISTORY_DAYS), today);
-  const bundle = buildWorkoutBundle(history, { asOf: today, goal: goalFor(c, query.data) }, query.data.id);
+  const bundle = workoutBundle(c.get('user').id, timezone, query.data.id, goalFor(c, query.data), today);
   return bundle ? c.json<WorkoutBundle>(bundle) : c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
 });
 

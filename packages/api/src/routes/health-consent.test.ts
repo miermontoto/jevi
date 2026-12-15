@@ -42,6 +42,7 @@ import {
   weeklyEvaluation,
   weeklyProposal,
   weightEntry,
+  workoutEvaluation,
 } from '../db/schema.js';
 import { config } from '../config.js';
 import { HEALTH_USER_COLUMNS, purgeHealthData } from '../queries/health.js';
@@ -61,6 +62,7 @@ import recipes from './recipes.js';
 import savedMeals from './saved-meals.js';
 import weekly from './weekly.js';
 import weights from './weights.js';
+import workouts from './workouts.js';
 import type { AppEnv } from '../app-env.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-health-consent-');
@@ -79,6 +81,7 @@ const HEALTH_ROUTERS: readonly [string, Hono<AppEnv>][] = [
   ['/api/recipes', recipes],
   ['/api/saved-meals', savedMeals],
   ['/api/weekly', weekly],
+  ['/api/workouts', workouts],
 ];
 
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
@@ -106,6 +109,7 @@ const OWNED_TABLES = {
   goals: userGoal,
   weeklyEvaluations: weeklyEvaluation,
   weeklyProposals: weeklyProposal,
+  workoutEvaluations: workoutEvaluation,
 } as const;
 const PHOTO_SHA = prepareMealPhoto(PHOTO.bytes).sha256;
 const blobs = () => createBlobStore({ root: config.mediaDir });
@@ -161,6 +165,7 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
     goals: 1,
     weeklyEvaluations: 1,
     weeklyProposals: 1,
+    workoutEvaluations: 1,
   });
 
   assert.equal((await withdraw(owner.token)).status, 204);
@@ -176,7 +181,8 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
     audit.map((row) => row.counts),
     [
       {
-        hevy: 1,
+        // el peso de hevy y la evaluación del entreno (hevy_derived): la purga de hevy va antes
+        hevy: 2,
         mealPhotos: 1,
         mealEstimates: 1,
         agentRuns: 1,
@@ -184,6 +190,7 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
         agentReplies: 1,
         weeklyProposals: 1,
         weeklyEvaluations: 1,
+        workoutEvaluations: 0,
         goals: 1,
         mealItems: 1,
         meals: 1,

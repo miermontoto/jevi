@@ -11,6 +11,7 @@ import { getDb } from '../db/connection.js';
 import { authSession, consents, deletionLedger, hevyConnection, routineProposal } from '../db/schema.js';
 import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
+import { createWorkoutEvaluation } from '../queries/workout.js';
 import { applyRoutineProposal } from '../services/routines.js';
 import { consentRequest, hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
@@ -218,8 +219,10 @@ test('desconectar purga toda fila hevy_derived del titular en la petición, aunq
   fake.putWorkout('h-purge-other', makeWorkout('po1', now - DAY));
   await connect(token, 'h-purge');
   await connect(other.token, 'h-purge-other');
-  assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 6);
+  createWorkoutEvaluation(userId, 'p1', 'button');
+  assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 7);
   assert.equal(hevyDerivedCounts(userId).routine_proposal, 1);
+  assert.equal(hevyDerivedCounts(userId).workout_evaluation, 1, 'la evaluación de un entreno nace hevy_derived');
   // aplicada: guarda la rutina de antes del PUT y la del re-GET
   const proposal = getDb().select().from(routineProposal).where(eq(routineProposal.userId, userId)).get()!;
   process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
