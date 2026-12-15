@@ -14,6 +14,7 @@ const STAMP_RE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
 const TMP_PREFIX = '.tmp-';
 const DAY_MS = 24 * 60 * 60_000;
 const ISO_WEEK_DAYS = 7;
+const MISSING_DIR = 'ENOENT';
 
 /** el sello utc de un nombre de backup: 2026-12-14T03:15:00Z → 20261214T031500Z */
 export const backupStamp = (at: Date): string => at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -26,9 +27,9 @@ const stampTime = (stamp: string): number => {
 // semana iso (utc) como clave: su lunes en días desde epoch (getUTCDay cuenta desde el domingo)
 const isoWeek = (time: number): number => Math.floor(time / DAY_MS) - ((new Date(time).getUTCDay() + ISO_WEEK_DAYS - 1) % ISO_WEEK_DAYS);
 
-/** los backups (por nombre) que sobran a `now`: los de maxAgeMs o más, y los que quedan fuera de los keepDaily más
- * recientes sin ser el último de una de las keepWeekly semanas iso más recientes. un nombre que no es de backup nunca
- * se toca */
+/** los backups (por nombre) que sobran a `now`: los de maxAgeMs - checkMs o más (el siguiente tick llegaría tarde), y
+ * los que quedan fuera de los keepDaily más recientes sin ser el último de una de las keepWeekly semanas iso más
+ * recientes. un nombre que no es de backup nunca se toca */
 export function backupsToPrune(names: readonly string[], now: number): string[] {
   const dated = names
     .flatMap((name) => {
@@ -42,7 +43,7 @@ export function backupsToPrune(names: readonly string[], now: number): string[] 
     if (!newestPerWeek.has(week)) newestPerWeek.set(week, name);
   });
   const keep = new Set([...dated.slice(0, BACKUP.keepDaily).map((b) => b.name), ...[...newestPerWeek.values()].slice(0, BACKUP.keepWeekly)]);
-  return dated.filter((b) => !keep.has(b.name) || now - b.time >= BACKUP.maxAgeMs).map((b) => b.name);
+  return dated.filter((b) => !keep.has(b.name) || now - b.time >= BACKUP.maxAgeMs - BACKUP.checkMs).map((b) => b.name);
 }
 
 /** milisegundos desde el backup más reciente de `names`; Infinity si no hay ninguno */
@@ -54,7 +55,18 @@ export function msSinceLastBackup(names: readonly string[], now: number): number
   return times.length ? now - Math.max(...times) : Infinity;
 }
 
-/** copia, cifra y escribe un backup nuevo en `dir` y poda los que sobran; devuelve el nombre escrito */
+/** borra de `dir` los backups que sobran a `now`; sin el directorio (sin backups configurados), nada. devuelve cuántos */
+export async function pruneBackups(dir: string, now: number): Promise<number> {
+  const names = await readdir(dir).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === MISSING_DIR) return [];
+    throw err;
+  });
+  const pruned = backupsToPrune(names, now);
+  await Promise.all(pruned.map((file) => unlink(join(dir, file))));
+  return pruned.length;
+}
+
+/** copia, cifra y escribe un backup nuevo en `dir` (la poda va aparte, en cada tick); devuelve el nombre escrito */
 export async function createBackup({ dir, recipient }: BackupConfig, job: JobContext, now = new Date()): Promise<string> {
   const name = `jevi-${backupStamp(now)}.db.age`;
   const plain = join(tmpdir(), `${TMP_PREFIX}${name.replace(/\.age$/, '')}`);
@@ -73,8 +85,5 @@ export async function createBackup({ dir, recipient }: BackupConfig, job: JobCon
   } finally {
     await Promise.all([plain, partial].map((file) => unlink(file).catch(() => undefined)));
   }
-  const pruned = backupsToPrune(await readdir(dir), now.getTime());
-  await Promise.all(pruned.map((file) => unlink(join(dir, file))));
-  job.span.setAttribute('backup.pruned', pruned.length);
   return name;
 }

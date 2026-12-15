@@ -10,6 +10,7 @@ import { closeDb } from '../db/connection.js';
 import { createUser } from '../queries/users.js';
 import { config } from '../config.js';
 import { backupStamp, backupsToPrune, createBackup, msSinceLastBackup } from './backup.js';
+import { backupTick } from '../jobs/backup.js';
 import { BACKUP, BACKUP_FILE_RE } from '../constants.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'jevi-backup-'));
@@ -52,19 +53,24 @@ test('la poda guarda los keepDaily más nuevos y el último de cada una de las k
   assert.ok(pruned.has(daily.at(-1)!), 'la más vieja se poda');
 });
 
-// cada día de un año de copias diarias, y tras un mes sin copias: lo guardado nunca llega a los 28 días que promete
-// la política
+// un año de ticks por hora con copias cada 25 h (el día y la hora de retraso del tick) y 40 días de copias fallidas en
+// medio (lo guardado envejece sin copias nuevas que lo desplacen), y tras un mes sin copias: lo guardado nunca llega a
+// los 28 días que promete la política
 const POLICY_MAX_DAYS = 28;
-test(`ningún backup guardado llega a los ${POLICY_MAX_DAYS} días, ni tras semanas sin copias`, () => {
-  assert.ok(BACKUP.maxAgeMs <= POLICY_MAX_DAYS * DAY_MS);
+const HOUR_MS = 60 * 60_000;
+const LATE_BACKUP_MS = 25 * HOUR_MS;
+const OUTAGE = { from: NEWEST + 100 * DAY_MS, to: NEWEST + 140 * DAY_MS };
+test(`ningún backup guardado llega a los ${POLICY_MAX_DAYS} días, ni con ticks tardíos ni tras semanas sin copias`, () => {
+  assert.ok(BACKUP.maxAgeMs <= POLICY_MAX_DAYS * DAY_MS && BACKUP.checkMs === HOUR_MS);
   let kept: string[] = [];
-  for (let day = 0; day < 365; day++) {
-    const now = NEWEST + day * DAY_MS;
-    kept = [...kept, nameAt(now)];
+  let last = -Infinity;
+  for (let now = NEWEST; now < NEWEST + 365 * DAY_MS; now += HOUR_MS) {
+    const oldest = Math.min(...kept.map((name) => Date.parse(name.replace(/^jevi-(\d{4})(\d{2})(\d{2})T(\d{2}).*$/, '$1-$2-$3T$4:00:00Z'))));
+    assert.ok(!kept.length || now - oldest < POLICY_MAX_DAYS * DAY_MS, `${(now - oldest) / DAY_MS} días`);
     const pruned = new Set(backupsToPrune(kept, now));
     kept = kept.filter((name) => !pruned.has(name));
-    const oldest = Math.min(...kept.map((name) => Date.parse(name.replace(/^jevi-(\d{4})(\d{2})(\d{2})T(\d{2}).*$/, '$1-$2-$3T$4:00:00Z'))));
-    assert.ok(now - oldest < POLICY_MAX_DAYS * DAY_MS, `día ${day}: ${(now - oldest) / DAY_MS} días`);
+    const failing = now >= OUTAGE.from && now < OUTAGE.to;
+    if (!failing && now - last >= LATE_BACKUP_MS) [kept, last] = [[...kept, nameAt(now)], now];
   }
   const afterGap = NEWEST + 400 * DAY_MS;
   assert.deepEqual(backupsToPrune([...kept, nameAt(afterGap)], afterGap).sort(), [...kept].sort(), 'tras el hueco solo queda la copia nueva');
@@ -75,13 +81,11 @@ test('msSinceLastBackup mira el sello más reciente; sin backups, Infinity', () 
   assert.equal(msSinceLastBackup(['otro.txt', ...daily.slice(3)], NEWEST), 3 * DAY_MS);
 });
 
-test('un backup se cifra para el destinatario, queda 0600, sin claro, y poda los viejos', async () => {
+test('un backup se cifra para el destinatario, queda 0600 y sin claro', async () => {
   const identity = await generateIdentity();
   const recipient = await identityToRecipient(identity);
   createUser({ sub: 'backup-sub-marker', email: null, name: null });
   mkdirSync(out);
-  const stale = daily.slice(20);
-  stale.forEach((name) => writeFileSync(join(out, name), ''));
 
   const name = await createBackup({ dir: out, recipient }, job, new Date(NEWEST + DAY_MS));
   const files = readdirSync(out);
@@ -89,7 +93,6 @@ test('un backup se cifra para el destinatario, queda 0600, sin claro, y poda los
   assert.ok(!files.some((f) => f.startsWith('.tmp-')), 'sin parciales');
   assert.ok(!readdirSync(tmpdir()).some((f) => f.startsWith(`.tmp-${name.replace(/\.age$/, '')}`)), 'el claro se borra');
   assert.equal(statSync(join(out, name)).mode & FILE_MODE_MASK, BACKUP.fileMode);
-  assert.ok(files.length < stale.length + 1, 'poda las copias viejas');
 
   const sealed = readFileSync(join(out, name));
   assert.ok(!sealed.includes('backup-sub-marker'), 'cifrado: el dato no aparece en claro');
@@ -102,6 +105,39 @@ test('un backup se cifra para el destinatario, queda 0600, sin claro, y poda los
   const other = new Decrypter();
   other.addIdentity(await generateIdentity());
   await assert.rejects(other.decrypt(sealed), 'otra identidad no abre el backup');
+});
+
+// la poda no depende de la copia: sin destinatario, sin copia que toque o con la copia fallando, el tick poda igual
+test('cada tick poda primero: sin destinatario, sin copia que toque y con la copia fallando', async () => {
+  const ticks = join(dir, 'ticks');
+  mkdirSync(ticks);
+  process.env.BACKUP_DIR = ticks;
+  const stale = nameAt(NEWEST - BACKUP.maxAgeMs);
+  const files = (...names: string[]) => {
+    names.forEach((name) => writeFileSync(join(ticks, name), ''));
+    return () => readdirSync(ticks).sort();
+  };
+  try {
+    delete process.env.BACKUP_AGE_RECIPIENT;
+    const recent = nameAt(NEWEST - 2 * DAY_MS);
+    let left = files(stale, recent);
+    await backupTick(job, NEWEST);
+    assert.deepEqual(left(), [recent], 'sin destinatario');
+
+    process.env.BACKUP_AGE_RECIPIENT = await identityToRecipient(await generateIdentity());
+    const fresh = nameAt(NEWEST - DAY_MS / 2);
+    left = files(stale, fresh);
+    await backupTick(job, NEWEST);
+    assert.deepEqual(left(), [recent, fresh].sort(), 'sin copia que toque');
+
+    process.env.BACKUP_AGE_RECIPIENT = `age1${'q'.repeat(58)}`;
+    left = files(stale);
+    await assert.rejects(backupTick(job, NEWEST + DAY_MS), 'la copia falla');
+    assert.deepEqual(left(), [recent, fresh].sort(), 'pero la poda ya se hizo');
+  } finally {
+    delete process.env.BACKUP_DIR;
+    delete process.env.BACKUP_AGE_RECIPIENT;
+  }
 });
 
 test('BACKUP_AGE_RECIPIENT: vacío apaga, una identidad pegada por error lanza sin repetir el valor', () => {

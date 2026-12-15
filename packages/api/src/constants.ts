@@ -21,7 +21,8 @@ export const MEDIA_DIR_DEFAULT = './data/media';
 
 // backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
 // día); se guardan los 14 más recientes y el último de cada una de las 4 semanas iso más recientes, y ninguno llega a
-// los 28 días (la política: un dato borrado no sobrevive en un backup más de eso, ni tras días sin copias)
+// los 28 días (la política: un dato borrado no sobrevive en un backup más de eso, ni tras días sin copias): cada tick
+// poda los de maxAgeMs - checkMs, así que ni el retraso de un tick los deja pasar
 export const BACKUP = {
   checkMs: 60 * 60_000,
   intervalMs: 24 * 60 * 60_000,
