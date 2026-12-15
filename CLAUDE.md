@@ -68,7 +68,7 @@ docker compose run --rm --no-deps jevi node dist/replay-ledger.js --from <db> [-
 - `data/` holds health data: excluded from git, Docker context and Syncthing (`/jevi/data`, `/jevi/packages/api/data` and `/jevi/packages/foods/.cache` in `~/dev/.stignore`). Secrets live in `/home/mier/secrets/jevi.env`, backups in `/home/mier/backups/jevi`.
 - **Backups**:
   - `jobs/backup.ts` runs hourly and takes a backup when the newest file is more than a day old. It makes an SQLite online backup to the container's tmp, age-encrypts it to `BACKUP_AGE_RECIPIENT` (Juan's public key only), and writes `jevi-<utc>.db.age` 0600, owned by the host dir's owner.
-  - It keeps 14 daily copies plus the newest of each of the last 8 ISO weeks. Without the recipient, the job is off.
+  - It keeps 14 daily copies plus the newest of each of the last 4 ISO weeks, and prunes anything `BACKUP.maxAgeMs` (28 days) old or older, even after a gap without backups: the privacy policy promises deleted data leaves the backups within 28 days (`backup.test.ts` simulates a year). Without the recipient, the job is off.
   - Restore (the deletion ledger is re-applied before the service starts):
     1. On Juan's machine: `age -d -i <identity> jevi-<utc>.db.age > jevi.db`.
     2. `docker compose stop jevi` (a clean stop checkpoints the WAL).

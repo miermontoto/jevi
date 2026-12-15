@@ -36,7 +36,7 @@ test('el sello del nombre es utc compacto y casa con el patrón', () => {
 });
 
 test('la poda guarda los keepDaily más nuevos y el último de cada una de las keepWeekly semanas', () => {
-  const pruned = new Set(backupsToPrune([...daily, 'notas.txt', `.tmp-${daily[0]}`]));
+  const pruned = new Set(backupsToPrune([...daily, 'notas.txt', `.tmp-${daily[0]}`], NEWEST));
   const kept = daily.filter((name) => !pruned.has(name));
   assert.deepEqual(daily.slice(0, BACKUP.keepDaily).filter((name) => pruned.has(name)), [], 'ningún diario reciente se poda');
   assert.ok(!pruned.has('notas.txt') && !pruned.has(`.tmp-${daily[0]}`), 'lo que no es un backup no se toca');
@@ -50,6 +50,24 @@ test('la poda guarda los keepDaily más nuevos y el último de cada una de las k
   const weekly = kept.slice(BACKUP.keepDaily);
   assert.equal(new Set(weekly.map(monday)).size, weekly.length, 'fuera de los diarios, una copia por semana');
   assert.ok(pruned.has(daily.at(-1)!), 'la más vieja se poda');
+});
+
+// cada día de un año de copias diarias, y tras un mes sin copias: lo guardado nunca llega a los 28 días que promete
+// la política
+const POLICY_MAX_DAYS = 28;
+test(`ningún backup guardado llega a los ${POLICY_MAX_DAYS} días, ni tras semanas sin copias`, () => {
+  assert.ok(BACKUP.maxAgeMs <= POLICY_MAX_DAYS * DAY_MS);
+  let kept: string[] = [];
+  for (let day = 0; day < 365; day++) {
+    const now = NEWEST + day * DAY_MS;
+    kept = [...kept, nameAt(now)];
+    const pruned = new Set(backupsToPrune(kept, now));
+    kept = kept.filter((name) => !pruned.has(name));
+    const oldest = Math.min(...kept.map((name) => Date.parse(name.replace(/^jevi-(\d{4})(\d{2})(\d{2})T(\d{2}).*$/, '$1-$2-$3T$4:00:00Z'))));
+    assert.ok(now - oldest < POLICY_MAX_DAYS * DAY_MS, `día ${day}: ${(now - oldest) / DAY_MS} días`);
+  }
+  const afterGap = NEWEST + 400 * DAY_MS;
+  assert.deepEqual(backupsToPrune([...kept, nameAt(afterGap)], afterGap).sort(), [...kept].sort(), 'tras el hueco solo queda la copia nueva');
 });
 
 test('msSinceLastBackup mira el sello más reciente; sin backups, Infinity', () => {

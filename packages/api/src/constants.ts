@@ -20,12 +20,14 @@ export const FOODS_DB_DEFAULT_PATH = './data/foods.sqlite';
 export const MEDIA_DIR_DEFAULT = './data/media';
 
 // backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
-// día); se guardan los 14 más recientes y el último de cada una de las 8 semanas iso más recientes
+// día); se guardan los 14 más recientes y el último de cada una de las 4 semanas iso más recientes, y ninguno llega a
+// los 28 días (la política: un dato borrado no sobrevive en un backup más de eso, ni tras días sin copias)
 export const BACKUP = {
   checkMs: 60 * 60_000,
   intervalMs: 24 * 60 * 60_000,
   keepDaily: 14,
-  keepWeekly: 8,
+  keepWeekly: 4,
+  maxAgeMs: 28 * 24 * 60 * 60_000,
   fileMode: 0o600,
   dirDefault: '/app/backups',
 } as const;

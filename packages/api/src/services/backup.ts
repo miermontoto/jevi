@@ -26,9 +26,10 @@ const stampTime = (stamp: string): number => {
 // semana iso (utc) como clave: su lunes en días desde epoch (getUTCDay cuenta desde el domingo)
 const isoWeek = (time: number): number => Math.floor(time / DAY_MS) - ((new Date(time).getUTCDay() + ISO_WEEK_DAYS - 1) % ISO_WEEK_DAYS);
 
-/** los backups (por nombre) que sobran: fuera de los keepDaily más recientes y sin ser el último de una de las
- * keepWeekly semanas iso más recientes. un nombre que no es de backup nunca se toca */
-export function backupsToPrune(names: readonly string[]): string[] {
+/** los backups (por nombre) que sobran a `now`: los de maxAgeMs o más, y los que quedan fuera de los keepDaily más
+ * recientes sin ser el último de una de las keepWeekly semanas iso más recientes. un nombre que no es de backup nunca
+ * se toca */
+export function backupsToPrune(names: readonly string[], now: number): string[] {
   const dated = names
     .flatMap((name) => {
       const stamp = BACKUP_FILE_RE.exec(name)?.[1];
@@ -41,7 +42,7 @@ export function backupsToPrune(names: readonly string[]): string[] {
     if (!newestPerWeek.has(week)) newestPerWeek.set(week, name);
   });
   const keep = new Set([...dated.slice(0, BACKUP.keepDaily).map((b) => b.name), ...[...newestPerWeek.values()].slice(0, BACKUP.keepWeekly)]);
-  return dated.filter((b) => !keep.has(b.name)).map((b) => b.name);
+  return dated.filter((b) => !keep.has(b.name) || now - b.time >= BACKUP.maxAgeMs).map((b) => b.name);
 }
 
 /** milisegundos desde el backup más reciente de `names`; Infinity si no hay ninguno */
@@ -72,7 +73,7 @@ export async function createBackup({ dir, recipient }: BackupConfig, job: JobCon
   } finally {
     await Promise.all([plain, partial].map((file) => unlink(file).catch(() => undefined)));
   }
-  const pruned = backupsToPrune(await readdir(dir));
+  const pruned = backupsToPrune(await readdir(dir), now.getTime());
   await Promise.all(pruned.map((file) => unlink(join(dir, file))));
   job.span.setAttribute('backup.pruned', pruned.length);
   return name;
