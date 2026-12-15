@@ -25,15 +25,13 @@ import { recordAudit } from '../../queries/audit.js';
 import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_TOOL, API_ERRORS } from '../../constants.js';
 import { runAccess, runBlocked, type RunBlock } from './access.js';
 import { agentHost, type AgentRun } from './host.js';
-import { oneLine, plainText } from './untrusted.js';
+import { hasLink, oneLine, plainText } from './untrusted.js';
 
 // trabajando: en cola, en marcha o sin latido; waiting espera al titular (la web deja de sondear)
 const WORKING: ReadonlySet<string> = new Set(RUN_FEED_LIVE_STATUSES satisfies readonly RunStatus[]);
 // el nombre de una tool de jevi en el feed (claude code: mcp__<servidor>__<tool>)
 const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
 const optionsSchema = z.array(z.object({ id: z.string(), label: z.string() }));
-// un enlace o un dominio (también con caracteres de anchura completa, tras NFKC): jevi nunca manda a ningún sitio
-const URL_RE = /[a-z][a-z\d+.-]*:\/\/|\bwww\.|\b(?:[\p{L}\d-]+\.)+\p{L}{2,}\b/iu;
 
 export type AnswerError = typeof API_ERRORS.notFound | typeof API_ERRORS.invalid | typeof AGENT_ERRORS.closed | RunBlock;
 
@@ -67,15 +65,13 @@ const optionsOf = (row: QuestionRow): { id: string; label: string }[] => {
 
 const isLiteKind = (kind: string): kind is AgentQuestionKind => (AGENT_QUESTION_KINDS as readonly string[]).includes(kind);
 
-const hasUrl = (value: string): boolean => URL_RE.test(value.normalize('NFKC'));
-
 // la pregunta tal como la ve el titular: ninguna si no es de questions-lite, ya caducó (aunque el barrido aún no la
-// cerrara), se queda sin texto o lleva una url
+// cerrara), se queda sin texto o lleva un enlace (jevi nunca manda a ningún sitio)
 function shownQuestion(row: QuestionRow, now: number): Omit<AgentQuestionView, 'ai'> | null {
   if (!isLiteKind(row.kind) || row.expiresAt.getTime() <= now) return null;
   const text = plainText(row.text, QUESTION_TEXT_MAX_CHARS);
   const options = optionsOf(row);
-  if (!text || (row.kind === QUESTION_KIND.choice && !options.length) || [text, ...options.map((option) => option.label)].some(hasUrl)) return null;
+  if (!text || (row.kind === QUESTION_KIND.choice && !options.length) || [text, ...options.map((option) => option.label)].some(hasLink)) return null;
   return { id: row.id, kind: row.kind, text, options, expiresAt: row.expiresAt.getTime() };
 }
 
