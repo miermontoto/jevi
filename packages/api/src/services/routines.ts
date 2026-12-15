@@ -206,19 +206,26 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
   if (row.source === 'agent' && !agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
   if (!putLimiter.take(String(userId))) return { error: API_ERRORS.rateLimited };
   applying.add(row.id);
+  let done: RoutineOutcome;
   try {
-    const done = await writeBack(hevyApiFor(userId, conn.hevyUserId, { maxWaitMs: HEVY_INTERACTIVE_WAIT_MS }), row);
+    done = await writeBack(hevyApiFor(userId, conn.hevyUserId, { maxWaitMs: HEVY_INTERACTIVE_WAIT_MS }), row);
     if (!finishRoutineProposal(userId, conn.hevyUserId, seen, done)) return { error: API_ERRORS.closed };
-    applying.delete(row.id);
-    // la copia de la rutina se movió: las otras propuestas sobre ella pasan a su versión nueva
-    if (done.routine) refreshCodeRoutineProposals(userId, conn.hevyUserId, getUser(userId)?.timezone ?? DEFAULT_TIMEZONE, Date.now());
-    return { proposal: routineProposalView(getRoutineProposal(userId, row.id)!) };
   } catch (err) {
     log.warn(`cambio de rutina sin aplicar (titular ${userId}): ${codeOf(err)}`);
     return { error: errorOf(err) };
   } finally {
     applying.delete(row.id);
   }
+  // la copia de la rutina se movió: las otras propuestas sobre ella pasan a su versión nueva. lo escrito ya está
+  // guardado, así que un fallo aquí no lo deshace ni lo convierte en un error para el titular
+  if (done.routine) {
+    try {
+      refreshCodeRoutineProposals(userId, conn.hevyUserId, getUser(userId)?.timezone ?? DEFAULT_TIMEZONE, Date.now());
+    } catch (err) {
+      log.warn(`propuestas de rutina sin regenerar tras aplicar (titular ${userId}): ${codeOf(err)}`);
+    }
+  }
+  return { proposal: routineProposalView(getRoutineProposal(userId, row.id)!) };
 }
 
 export function dismissRoutineProposal(userId: number, seen: SeenProposal): RoutineApplyResult {

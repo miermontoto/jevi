@@ -15,7 +15,7 @@ import {
 } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { hevyConnection, routineProposal } from '../db/schema.js';
+import { hevyConnection, routineProposal, users } from '../db/schema.js';
 import { grantConsent } from '../queries/consents.js';
 import { getHevyRoutine } from '../queries/hevy.js';
 import { getRoutineProposalOfWeekly } from '../queries/routines.js';
@@ -233,6 +233,16 @@ test('la verificación compara el re-GET entero con lo enviado: otra cosa guarda
     routine.exercises![0]!.sets![1]!.weight_kg! += 0.001;
   };
   assert.equal((await decided(rounded.token, rounded.proposal)).status, 'applied', 'un redondeo de hevy no cuenta');
+});
+
+test('si regenerar las propuestas falla tras un PUT bueno, el titular ve lo aplicado y no un 503', async () => {
+  const user = await progressing('refresh-fails');
+  // una zona horaria que Intl no conoce: regenerar (localDate) lanza; escribir no la usa
+  getDb().update(users).set({ timezone: 'Not/AZone' }).where(eq(users.id, user.userId)).run();
+  const res = await decide(user.token, user.proposal);
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as RoutineProposalView).status, 'applied');
+  assert.equal(getDb().select().from(routineProposal).where(eq(routineProposal.id, user.proposal.id)).get()?.status, 'applied');
 });
 
 test('descartar: en la versión vista, una vez, y la misma evidencia no se vuelve a proponer', async () => {
