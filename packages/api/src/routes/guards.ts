@@ -17,6 +17,7 @@ import {
 
 const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SAME_ORIGIN = 'same-origin';
+const SEC_FETCH_SITE = 'sec-fetch-site';
 const COOKIE_SEPARATOR = ';';
 
 const matches = (path: string, exact: ReadonlySet<string>, prefixes: readonly string[]): boolean =>
@@ -36,9 +37,13 @@ export const rejectDuplicateSessionCookie: MiddlewareHandler = async (c, next) =
 export const requireSameOriginWrites: MiddlewareHandler = async (c, next) =>
   !isWrite(c.req.method) ||
   matches(c.req.path, MACHINE_WRITE_PATHS, MACHINE_WRITE_PREFIXES) ||
-  c.req.header('sec-fetch-site') === SAME_ORIGIN
+  c.req.header(SEC_FETCH_SITE) === SAME_ORIGIN
     ? next()
     : c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
+
+// también una lectura: la exportación, que una navegación de otro sitio dejaría en las descargas del titular
+export const requireSameOrigin: MiddlewareHandler = async (c, next) =>
+  c.req.header(SEC_FETCH_SITE) === SAME_ORIGIN ? next() : c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);
 
 // rgpd art. 9: sin el consentimiento de salud vigente no se lee ni se escribe nada de salud (el mismo que pide hevy)
 export const requireHealthConsent: MiddlewareHandler<AppEnv> = async (c, next) =>

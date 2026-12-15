@@ -27,6 +27,7 @@ import { consentText, isDeletePhrase } from '../messages.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { pullStream } from '../streaming.js';
 import { clearSessionCookie } from './cookies.js';
+import { requireSameOrigin } from './guards.js';
 import { ACCOUNT_EXPORT_FILE_PREFIX, ACCOUNT_EXPORT_LIMIT, API_ERRORS, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
 
@@ -119,8 +120,9 @@ account.post('/consents/withdraw', async (c) => {
 });
 
 // todo lo suyo en un json que se escribe por páginas según las pide el cliente (si se va, no se lee más; si una
-// página falla, la transferencia se corta); una sesión de solo lectura (el escaparate) no exporta
-account.get('/account/export', (c) => {
+// página falla, la transferencia se corta); solo desde la propia app y nunca con una sesión de solo lectura (el
+// escaparate)
+account.get('/account/export', requireSameOrigin, (c) => {
   if (c.get('readonly')) return c.json({ error: API_ERRORS.readonly }, HTTP_STATUS.forbidden);
   const userId = c.get('user').id;
   if (!exportLimiter.take(String(userId))) return c.json({ error: API_ERRORS.rateLimited }, HTTP_STATUS.tooManyRequests);
