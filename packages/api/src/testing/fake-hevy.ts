@@ -141,6 +141,8 @@ export function installFakeHevy() {
     routinePutIgnored: false,
     // el siguiente PUT responde `status`, aplicándolo o no
     routinePutFailure: null as { status: number; applied: boolean } | null,
+    // hevy guarda otra cosa que lo enviado (normaliza, pierde un campo o una serie)
+    routinePutTransform: null as ((routine: HevyRoutine) => void) | null,
   };
 
   const issue = (user: string) => {
@@ -246,6 +248,7 @@ export function installFakeHevy() {
         updated_at: iso(Math.max(Date.now(), Date.parse(current.updated_at!) + ROUTINE_UPDATE_STEP_MS)),
         exercises: exercises.map((e, index) => ({ ...e, index, title: titleOf(e.exercise_template_id as string), sets: e.sets!.map((set, i) => ({ ...set, index: i })) })),
       } as HevyRoutine;
+      state.routinePutTransform?.(user.routines[at]!);
     }
     return failure ? c.body(null, failure.status as 503) : c.json({ routine: user.routines[at] });
   });

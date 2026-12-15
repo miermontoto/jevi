@@ -37,6 +37,7 @@ afterEach(() => {
   delete process.env.HEVY_AI_APPROVAL;
   fake.state.routinePutIgnored = false;
   fake.state.routinePutFailure = null;
+  fake.state.routinePutTransform = null;
 });
 
 const DAY = 86_400_000;
@@ -210,6 +211,28 @@ test('el re-GET decide: un PUT ignorado falla, un 503 que llegó queda aplicado,
   fake.state.routinePutFailure = { status: 400, applied: false };
   const failed = await decided(rejected.token, rejected.proposal);
   assert.deepEqual([failed.status, failed.failure], ['failed', 'rejected']);
+});
+
+test('la verificación compara el re-GET entero con lo enviado: otra cosa guardada (un campo, una serie) queda en drift', async () => {
+  const lostField = await progressing('drift-field');
+  fake.state.routinePutTransform = (routine) => {
+    delete (routine as Record<string, unknown>).future_field;
+  };
+  const field = await decided(lostField.token, lostField.proposal);
+  assert.deepEqual([field.status, field.failure], ['failed', 'drift'], 'hevy perdió un campo de la rutina');
+
+  const lostSet = await progressing('drift-set');
+  fake.state.routinePutTransform = (routine) => {
+    routine.exercises![0]!.sets!.pop();
+  };
+  const set = await decided(lostSet.token, lostSet.proposal);
+  assert.deepEqual([set.status, set.failure], ['failed', 'drift'], 'una serie menos');
+
+  const rounded = await progressing('drift-rounded');
+  fake.state.routinePutTransform = (routine) => {
+    routine.exercises![0]!.sets![1]!.weight_kg! += 0.001;
+  };
+  assert.equal((await decided(rounded.token, rounded.proposal)).status, 'applied', 'un redondeo de hevy no cuenta');
 });
 
 test('descartar: en la versión vista, una vez, y la misma evidencia no se vuelve a proponer', async () => {

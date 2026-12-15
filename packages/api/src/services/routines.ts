@@ -38,7 +38,7 @@ import { BudgetBusyError } from '../request-budget.js';
 import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, type HevyApi } from './hevy/client.js';
-import { changeLanded, exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
+import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
 import { hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
 
@@ -46,6 +46,8 @@ const log = createLogger('hevy');
 const WEEKLY_BASIS_PREFIX = 'weekly:';
 const LOAD_EPSILON_KG = 1e-6;
 const REDUCE_ASSISTANCE: ProgressionAction = 'reduce_assistance';
+// rutas de una escritura distinta de la enviada que van al log (solo claves, nunca valores)
+const DRIFT_PATHS_LOGGED = 20;
 const NO_CHANGE: RoutineChange = { weightKg: null, repMin: null, repMax: null, restSeconds: null };
 const putLimiter = new WindowLimiter(HEVY_ROUTINE_PUT_BUDGET.perUser.max, HEVY_ROUTINE_PUT_BUDGET.perUser.windowMs);
 // las que se están aplicando en este proceso: ni otro clic, ni un descarte, ni la regeneración las tocan
@@ -175,10 +177,15 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
     return outcome('failed', 'unverified');
   }
   const verified = after === null ? null : writableRoutineSchema.safeParse(after);
-  if (verified?.success && changeLanded(verified.data, row.exerciseId, row.change)) return outcome('applied', null, verified.data);
+  const landed = verified?.success ? verified.data : null;
+  const drift = landed && routineDrift(body, landed);
+  if (drift && !drift.length) return outcome('applied', null, landed);
+  const moved = landed !== null && landed.updated_at !== routine.updated_at;
   // el PUT falló y la rutina sigue en su versión: no pasó nada
-  if (unknown && verified?.success && verified.data.updated_at === routine.updated_at) throw unknown;
-  return outcome('failed', 'not_landed', verified?.success ? verified.data : null);
+  if (unknown && landed && !moved) throw unknown;
+  if (!moved) return outcome('failed', 'not_landed', landed);
+  log.warn(`la rutina escrita no es la enviada (titular ${row.userId}): ${drift!.slice(0, DRIFT_PATHS_LOGGED).join(', ')}`);
+  return outcome('failed', 'drift', landed);
 }
 
 const errorOf = (err: unknown): RoutineApplyError => {

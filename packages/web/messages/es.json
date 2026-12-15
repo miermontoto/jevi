@@ -78,6 +78,7 @@
   "routine_failure_shape": "jevi no puede escribir esta rutina con seguridad.",
   "routine_failure_unsupported": "jevi no puede escribir este cambio sin tocar más de lo que dice: las series efectivas tienen pesos o rangos distintos, o el ejercicio aparece más de una vez en la rutina.",
   "routine_failure_unverified": "Enviado a Hevy, pero jevi no pudo comprobar que llegó. Revísalo en Hevy.",
+  "routine_failure_drift": "Hevy guardó la rutina distinta de lo que envió jevi. Revísala en Hevy.",
   "routine_error_hevy_unavailable": "Hevy no responde. No ha cambiado nada: inténtalo más tarde.",
   "routine_error_hevy_disconnected": "Vuelve a conectar Hevy para aplicar cambios.",
   "routine_error_hevy_gate": "Este servidor no puede escribir en Hevy los cambios que propone la IA.",

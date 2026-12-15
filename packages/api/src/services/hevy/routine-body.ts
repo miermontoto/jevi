@@ -143,21 +143,26 @@ export function routinePutBody(routine: WritableRoutine, exerciseId: string, cha
   return { body: { routine: { ...omit(routine, 'routine'), exercises } } as HevyRoutinePut };
 }
 
-/** el re-GET tiene el cambio: cada aparición del ejercicio con su descanso y cada serie efectiva con su peso y rango */
-export function changeLanded(routine: WritableRoutine, exerciseId: string, change: RoutineChange): boolean {
-  const found = occurrences(routine, exerciseId);
-  const working = found.flatMap((exercise) => exercise.sets.filter(isWorkingSet));
-  return (
-    found.length > 0 &&
-    (change.restSeconds === null || found.every((exercise) => exercise.rest_seconds === change.restSeconds)) &&
-    working.every(
-      (set) =>
-        (change.weightKg === null || (typeof set.weight_kg === 'number' && Math.abs(set.weight_kg - change.weightKg) < WEIGHT_EPSILON_KG)) &&
-        (change.repMin === null || set.rep_range?.start === change.repMin) &&
-        (change.repMax === null || set.rep_range?.end === change.repMax),
-    )
-  );
-}
+/** el GET llevado a la forma del PUT, sin cambios: sin los campos de solo lectura y en el orden de index */
+export const routinePutShape = (routine: WritableRoutine): HevyRoutinePut =>
+  ({
+    routine: { ...omit(routine, 'routine'), exercises: byIndex(routine.exercises).map((exercise) => ({ ...omit(exercise, 'exercise'), sets: byIndex(exercise.sets).map((set) => omit(set, 'set')) })) },
+  }) as HevyRoutinePut;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+// las rutas (solo claves e índices, nunca valores) donde difieren: números con tolerancia, ausente = null, listas de
+// la misma longitud
+const diffPaths = (a: unknown, b: unknown, path: string): string[] => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < WEIGHT_EPSILON_KG ? [] : [path];
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length ? a.flatMap((item, i) => diffPaths(item, b[i], `${path}[${i}]`)) : [path];
+  if (isRecord(a) && isRecord(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => diffPaths(a[key], b[key], `${path}.${key}`));
+  return (a ?? null) === (b ?? null) ? [] : [path];
+};
+
+/** lo que el re-GET (en la forma del PUT) no tiene como se envió: vacío si es exactamente el cuerpo, con las mismas
+ *  apariciones y series. solo rutas, para el log */
+export const routineDrift = (sent: HevyRoutinePut, after: WritableRoutine): string[] => diffPaths(sent.routine, routinePutShape(after).routine, 'routine');
 
 /** las claves de cada nivel del GET y del PUT de una rutina en una spec publicada (siguiendo sus $ref); null si no se
  *  encuentran */

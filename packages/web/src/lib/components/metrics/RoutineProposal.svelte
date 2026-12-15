@@ -27,6 +27,7 @@
     shape: m.routine_failure_shape,
     unsupported: m.routine_failure_unsupported,
     unverified: m.routine_failure_unverified,
+    drift: m.routine_failure_drift,
   };
   const STATUS_LABELS: Record<Exclude<RoutineProposalStatus, 'proposed'>, () => string> = {
     applied: m.routine_status_applied,

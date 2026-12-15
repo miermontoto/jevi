@@ -11,9 +11,10 @@ export type RoutineProposalSource = (typeof ROUTINE_PROPOSAL_SOURCES)[number];
 export const ROUTINE_PROPOSAL_STATUSES = ['proposed', 'applied', 'dismissed', 'superseded', 'failed'] as const;
 export type RoutineProposalStatus = (typeof ROUTINE_PROPOSAL_STATUSES)[number];
 
-// hevy rechazó el PUT, el re-GET no lo refleja, una rutina con una forma que jevi no conoce, un cambio que no se puede
-// escribir (las series de una propuesta semanal antigua), o hevy lo aceptó pero el re-GET falló
-export const ROUTINE_FAILURES = ['rejected', 'not_landed', 'shape', 'unsupported', 'unverified'] as const;
+// hevy rechazó el PUT, el re-GET no lo refleja (la rutina no se movió), una rutina con una forma que jevi no conoce (o
+// sin sus notas), un cambio que no se puede escribir sin tocar más de lo que dice o fuera de sus límites, hevy lo
+// aceptó pero el re-GET falló, o la rutina se movió pero no es lo que se envió (drift)
+export const ROUTINE_FAILURES = ['rejected', 'not_landed', 'shape', 'unsupported', 'unverified', 'drift'] as const;
 export type RoutineFailure = (typeof ROUTINE_FAILURES)[number];
 
 // lo que cambia en las series efectivas del ejercicio (normal y fallo) y en su descanso; null = igual. el estado de antes

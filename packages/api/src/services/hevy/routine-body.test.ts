@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RoutineChange } from '@jevi/contracts';
-import { changeLanded, checkRoutineChange, exerciseState, ROUTINE_READ_ONLY, routineChangeIssues, routinePutBody, writableRoutineSchema } from './routine-body.js';
+import { checkRoutineChange, exerciseState, ROUTINE_READ_ONLY, routineChangeIssues, routineDrift, routinePutBody, routinePutShape, writableRoutineSchema } from './routine-body.js';
 
 const NO_CHANGE: RoutineChange = { weightKg: null, repMin: null, repMax: null, restSeconds: null };
 const set = (index: number, type: string, weight_kg: number | null, rep_range: { start: number; end: number } | null, extra = {}) => ({ index, type, weight_kg, rep_range, ...extra });
@@ -50,7 +50,6 @@ test('el cuerpo va en el orden de index, con el rango nuevo solo en las series e
       },
     },
   });
-  assert.equal(changeLanded(routine, 'A', { ...NO_CHANGE, repMax: 11 }), false);
 });
 
 test('no hay cuerpo si el cambio tocaría más de lo que dice: series en rampa, el ejercicio dos veces, sin rango o rangos mezclados', () => {
@@ -98,4 +97,20 @@ test('límites de un cambio: paso de peso max(5 kg, 10 %), peso que cambiar, ran
   assert.deepEqual(routinePutBody(uniform, 'A', { ...NO_CHANGE, weightKg: 70 }), { failure: 'unsupported' }, 'el cuerpo del PUT lo vuelve a comprobar');
   const bodyweight = routineOf([{ exercise_template_id: 'P', sets: [set(0, 'normal', null, RANGE)] }]);
   assert.deepEqual(routineChangeIssues(bodyweight, 'P', { ...NO_CHANGE, weightKg: 5 }), ['no_weight']);
+});
+
+test('la deriva compara el re-GET sin sus campos de solo lectura con lo enviado y da solo rutas', () => {
+  const sent = routinePutShape(routine);
+  const echo = (mutate: (r: Record<string, unknown> & { exercises: Record<string, unknown>[] }) => void) => {
+    const copy = structuredClone(routine) as Record<string, unknown> & { exercises: Record<string, unknown>[] };
+    mutate(copy);
+    return writableRoutineSchema.parse(copy);
+  };
+  assert.deepEqual(routineDrift(sent, echo(() => undefined)), [], 'el mismo cuerpo, con id, index, title y updated_at de más');
+  assert.deepEqual(routineDrift(sent, echo((r) => (r.updated_at = '2026-12-02T00:00:00Z'))), [], 'updated_at es de solo lectura');
+  assert.deepEqual(routineDrift(sent, echo((r) => ((r.exercises[1]!.sets as Record<string, unknown>[])[0]!.weight_kg = 61))), ['routine.exercises[0].sets[1].weight_kg']);
+  assert.deepEqual(routineDrift(sent, echo((r) => (r.exercises[1]!.sets as unknown[]).pop())), ['routine.exercises[0].sets']);
+  assert.deepEqual(routineDrift(sent, echo((r) => r.exercises.pop())), ['routine.exercises']);
+  assert.deepEqual(routineDrift(sent, echo((r) => (r.folder = 3))), ['routine.folder']);
+  assert.ok(!routineDrift(sent, echo((r) => (r.title = 'secreto'))).some((path) => path.includes('secreto')), 'nunca valores');
 });

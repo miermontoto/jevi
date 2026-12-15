@@ -78,6 +78,7 @@
   "routine_failure_shape": "jevi can't write this routine safely.",
   "routine_failure_unsupported": "jevi can't write this change without touching more than it says: the working sets have different weights or rep ranges, or the exercise appears more than once in the routine.",
   "routine_failure_unverified": "Sent to Hevy, but jevi couldn't check that it landed. Check it in Hevy.",
+  "routine_failure_drift": "Hevy saved the routine differently from what jevi sent. Check it in Hevy.",
   "routine_error_hevy_unavailable": "Hevy isn't responding. Nothing changed: try again later.",
   "routine_error_hevy_disconnected": "Reconnect Hevy to apply changes.",
   "routine_error_hevy_gate": "This server can't write AI-proposed changes to Hevy.",
