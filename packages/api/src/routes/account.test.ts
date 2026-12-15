@@ -6,14 +6,14 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { eq, getTableColumns, getTableName } from 'drizzle-orm';
-import { createBlobStore } from '@platform/media';
+import { createBlobStore, type BlobStore } from '@platform/media';
 import { ACCOUNT_ERRORS, ACCOUNT_EXPORT_FORMAT } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb, getSqlite } from '../db/connection.js';
 import { authSession, deletionLedger, oauthClient, weightEntry } from '../db/schema.js';
 import { EXPORT_KEYS, EXPORT_OMIT, EXPORT_TABLES, exportPageQuery, type ExportTable } from '../queries/export.js';
-import { prepareMealPhoto } from '../services/agent/photos.js';
+import { mealPhotos, prepareMealPhoto } from '../services/agent/photos.js';
 import { OFF_PRODUCT, SEALED_TOKENS, SEED_EAN, seedAccount } from '../testing/account-env.js';
 import { PHOTO } from '../testing/agent-env.js';
 import { pairDaemon } from '../testing/runner-daemon.js';
@@ -178,4 +178,16 @@ test('borrar la cuenta pide la frase; después no queda fila suya en ninguna tab
   assert.deepEqual(Object.keys(getTableColumns(deletionLedger)).sort(), ['at', 'id', 'scope', 'subject'], 'el ledger no guarda datos personales');
   assert.equal((await deleteAccount(other.token, DELETE_PHRASE.en)).status, 204);
   assert.equal(await blobs().has(prepareMealPhoto(PHOTO.bytes).sha256), false, 'sin nadie que lo cite, el blob se va');
+});
+
+// la cuenta ya se borró cuando se borran los blobs: si eso falla, el titular no ve un error y el barrido los recoge
+test('si borrar los blobs falla tras el borrado, responde 204 y el barrido los recoge', async (t) => {
+  const owner = await seeded('forget-fails');
+  const sha = prepareMealPhoto(PHOTO.bytes).sha256;
+  t.mock.method((mealPhotos() as unknown as { blobs: BlobStore }).blobs, 'delete', () => Promise.reject(new Error('disco no disponible')));
+  assert.equal((await deleteAccount(owner.token, DELETE_PHRASE.en)).status, 204);
+  assert.ok(await blobs().has(sha), 'el blob sigue ahí');
+  t.mock.restoreAll();
+  await mealPhotos().sweep(Date.now());
+  assert.equal(await blobs().has(sha), false, 'el barrido lo recoge');
 });
