@@ -1,16 +1,18 @@
 <script lang="ts">
   // la revisión semanal con el agente del titular: la petición fija de los lunes (si este servidor los programa), el
   // botón de una semana cerrada, la evaluación con su etiqueta de ia y el control de informar, y sus propuestas
-  // (objetivos, cambios de rutina) que se aplican (solo los de la última semana cerrada) o descartan. mientras su ordenador
-  // trabaja (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo
+  // (objetivos, cambios de rutina) que se aplican (solo los de la última semana cerrada) o descartan; un cambio de rutina
+  // aceptado se escribe en hevy y desde entonces se ve (y se reintenta) en su tarjeta. mientras su ordenador trabaja
+  // (también tras enviar la evaluación: aún pueden llegar propuestas), el estado se sondea solo
   import { invalidate } from '$app/navigation';
-  import type { AgentError, WeeklyProposalView, WeeklyStatusResponse } from '@jevi/contracts';
+  import { NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type WeeklyProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { AGENT_ERROR_TEXT, AGENT_POLL_MS, aiLabel } from '$lib/agent';
   import { decimal, grams, kcal } from '$lib/nutrition';
   import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
+  import RoutineProposal from './RoutineProposal.svelte';
 
   let { initial, week, readonly }: { initial: WeeklyStatusResponse; week: string; readonly: boolean } = $props();
 
@@ -18,6 +20,13 @@
   const CLOSED_ERROR = 'closed';
   const SEPARATOR = ' · ';
   const STATUS_LABELS = { confirmed: m.weekly_status_confirmed, dismissed: m.weekly_status_dismissed } as const;
+  // escribir un cambio de rutina en hevy al aceptarlo
+  const ROUTINE_ERROR_TEXT: Readonly<Record<string, () => string>> = {
+    [ROUTINE_ERRORS.hevyUnavailable]: m.routine_error_hevy_unavailable,
+    [ROUTINE_ERRORS.hevyDisconnected]: m.routine_error_hevy_disconnected,
+    [ROUTINE_ERRORS.hevyGate]: m.routine_error_hevy_gate,
+    [NUTRITION_ERRORS.rateLimited]: m.rate_limited,
+  };
 
   // lo de la carga hasta que una acción o el sondeo lo sustituyen (y de nuevo al cambiar de semana)
   let status = $derived(initial);
@@ -48,7 +57,7 @@
     if (issues.length) return issues.map((issue) => TARGET_ISSUE_LABELS[issue]());
     const code = apiErrorCode(err);
     if (code === CLOSED_ERROR) return [m.weekly_closed()];
-    return [AGENT_ERROR_TEXT[code as AgentError]?.() ?? m.error_generic()];
+    return [(ROUTINE_ERROR_TEXT[code ?? ''] ?? AGENT_ERROR_TEXT[code as AgentError])?.() ?? m.error_generic()];
   };
 
   async function run(what: string, task: () => Promise<unknown>, { metrics = false } = {}) {
@@ -61,8 +70,9 @@
     } catch (err) {
       console.error(`[weekly] ${what} fallido:`, err);
       errors = errorText(err);
-      // decidida o cambiada mientras se miraba: la versión de ahora
-      if (apiErrorCode(err) === CLOSED_ERROR) await refresh();
+      // decidida o cambiada mientras se miraba, o un cambio de rutina aceptado que hevy no recibió: la versión de ahora
+      const code = apiErrorCode(err) ?? '';
+      if (code === CLOSED_ERROR || code in ROUTINE_ERROR_TEXT) await refresh();
     } finally {
       busy = false;
     }
@@ -71,7 +81,9 @@
   const changes = (p: Extract<WeeklyProposalView, { kind: 'routine_change' }>['payload']): string[] => [
     ...(p.weightKg === null ? [] : [m.weekly_routine_weight({ kg: decimal(p.weightKg) })]),
     ...(p.repMin === null && p.repMax === null ? [] : [m.weekly_routine_reps({ min: p.repMin ?? p.repMax ?? 0, max: p.repMax ?? p.repMin ?? 0 })]),
-    ...(p.sets === null ? [] : [m.weekly_routine_sets({ sets: p.sets })]),
+    ...(p.restSeconds === null || p.restSeconds === undefined ? [] : [m.weekly_routine_rest({ seconds: p.restSeconds })]),
+    // las de antes de la escritura en hevy podían cambiar el número de series
+    ...(typeof p.sets === 'number' ? [m.weekly_routine_sets({ sets: p.sets })] : []),
   ];
 </script>
 
@@ -138,39 +150,43 @@
       {/if}
 
       {#each evaluation.proposals as proposal (proposal.id)}
-        <article class="proposal">
-          {#if proposal.kind === 'targets'}
-            <h4>{m.weekly_proposal_targets()}</h4>
-            <p>
-              <strong>{kcal(proposal.payload.kcal)}</strong> · {m.macro_protein()} {grams(proposal.payload.proteinG)} · {m.macro_carbs()}
-              {grams(proposal.payload.carbsG)} · {m.macro_fat()} {grams(proposal.payload.fatG)}
-            </p>
-          {:else}
-            <h4>{m.weekly_proposal_routine({ exercise: proposal.payload.exerciseTitle ?? proposal.payload.exerciseId, routine: proposal.payload.routineTitle ?? proposal.payload.routineId })}</h4>
-            <p>{changes(proposal.payload).join(SEPARATOR)}</p>
-            <p class="muted small">{m.weekly_routine_note()}</p>
-          {/if}
-          <p class="muted small"><q>{proposal.payload.reason}</q></p>
-          {#if proposal.status !== 'proposed'}
-            <span class="badge neutral">{STATUS_LABELS[proposal.status]()}</span>
-          {:else if !readonly}
-            <div class="row">
-              {#if lastClosedWeek}
-                <button
-                  type="button"
-                  class="button"
-                  disabled={busy}
-                  onclick={() => run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), { metrics: proposal.kind === 'targets' })}
-                >
-                  {proposal.kind === 'targets' ? m.weekly_apply_targets() : m.weekly_accept()}
+        {#if proposal.kind === 'routine_change' && proposal.writeback}
+          <RoutineProposal proposal={proposal.writeback} {readonly} onchange={refresh} />
+        {:else}
+          <article class="proposal">
+            {#if proposal.kind === 'targets'}
+              <h4>{m.weekly_proposal_targets()}</h4>
+              <p>
+                <strong>{kcal(proposal.payload.kcal)}</strong> · {m.macro_protein()} {grams(proposal.payload.proteinG)} · {m.macro_carbs()}
+                {grams(proposal.payload.carbsG)} · {m.macro_fat()} {grams(proposal.payload.fatG)}
+              </p>
+            {:else}
+              <h4>{m.weekly_proposal_routine({ exercise: proposal.payload.exerciseTitle ?? proposal.payload.exerciseId, routine: proposal.payload.routineTitle ?? proposal.payload.routineId })}</h4>
+              <p>{changes(proposal.payload).join(SEPARATOR)}</p>
+              <p class="muted small">{m.weekly_routine_note()}</p>
+            {/if}
+            <p class="muted small"><q>{proposal.payload.reason}</q></p>
+            {#if proposal.status !== 'proposed'}
+              <span class="badge neutral">{STATUS_LABELS[proposal.status]()}</span>
+            {:else if !readonly}
+              <div class="row">
+                {#if lastClosedWeek}
+                  <button
+                    type="button"
+                    class="button"
+                    disabled={busy}
+                    onclick={() => run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), { metrics: proposal.kind === 'targets' })}
+                  >
+                    {proposal.kind === 'targets' ? m.weekly_apply_targets() : m.routine_apply()}
+                  </button>
+                {/if}
+                <button type="button" class="button secondary" disabled={busy} onclick={() => run('descarte', () => api.dismissWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }))}>
+                  {m.weekly_dismiss()}
                 </button>
-              {/if}
-              <button type="button" class="button secondary" disabled={busy} onclick={() => run('descarte', () => api.dismissWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }))}>
-                {m.weekly_dismiss()}
-              </button>
-            </div>
-          {/if}
-        </article>
+              </div>
+            {/if}
+          </article>
+        {/if}
       {/each}
 
       {#if evaluation.ai}<p class="muted small">{aiLabel(evaluation.ai)}</p>{/if}
