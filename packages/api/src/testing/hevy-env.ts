@@ -5,10 +5,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { CONSENT_VERSION } from '@jevi/contracts';
+import { CONSENT_VERSION, type ConsentRequest, type ConsentTextKind, type Locale } from '@jevi/contracts';
 import { closeDb, getDb } from '../db/connection.js';
 import { grantConsent } from '../queries/consents.js';
 import { createSession, findOrCreateUserByOidc } from '../services/auth.js';
+import { consentText } from '../messages.js';
 import { installFakeHevy } from './fake-hevy.js';
 
 export const TEST_ORIGIN = 'https://jevi.test';
@@ -42,6 +43,9 @@ export function testUser(sub: string, { consent = true } = {}) {
   if (consent) grantConsent(user.id, { kind: 'health_data', version: CONSENT_VERSION, textSha256: 'a'.repeat(64) });
   return { userId: user.id, token: createSession(user.id).token };
 }
+
+/** el cuerpo de POST /api/consents tal como lo manda la web: el sha256 del texto que sirvió el servidor */
+export const consentRequest = (kind: ConsentTextKind, locale: Locale = 'en'): ConsentRequest => ({ kind, version: CONSENT_VERSION, locale, textSha256: consentText(kind, locale).textSha256 });
 
 /** filas con hevy_derived = 1 por tabla (de un titular, o de todos): toda tabla con la columna cuenta */
 export function hevyDerivedCounts(userId?: number): Record<string, number> {

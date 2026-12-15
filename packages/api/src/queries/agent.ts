@@ -1,11 +1,28 @@
 // lo de los agentes por titular: los alimentos que vio cada run (la base de propose_meal), las respuestas en texto
 // plano, los avisos de vinculación, la marca de hevy de un run y la purga de lo generado por ia al retirar su
 // consentimiento (con los runs del kit: su input, su resultado y su feed; las revisiones semanales y la petición fija)
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, notInArray } from 'drizzle-orm';
 import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentOptIn, agentReply, deletionLedger, mealEstimate, mealPhoto, rhRun, routineProposal, runnerNotice, weeklyEvaluation, weeklyProposal, type RunnerNoticeRow } from '../db/schema.js';
+import {
+  agentFoodRef,
+  agentOptIn,
+  agentReply,
+  deletionLedger,
+  mealEstimate,
+  mealPhoto,
+  oauthAccessToken,
+  oauthClient,
+  oauthCode,
+  oauthRefreshToken,
+  rhRun,
+  routineProposal,
+  runnerNotice,
+  weeklyEvaluation,
+  weeklyProposal,
+  type RunnerNoticeRow,
+} from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const AI_SCOPE: DeletionScope = 'ai';
@@ -92,6 +109,35 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
     .where(and(eq(runnerNotice.userId, userId), eq(runnerNotice.runnerId, runnerId)))
     .run();
 };
+
+// los clientes dcr en los que el titular tiene algo (codes o tokens): el borrado de la cuenta revoca cada uno, también
+// los de un consent que nunca llegó a reclamar
+export const listOAuthClientIds = (userId: number): string[] => [
+  ...new Set(
+    [
+      ...getDb().selectDistinct({ id: oauthCode.clientId }).from(oauthCode).where(eq(oauthCode.userId, userId)).all(),
+      ...getDb().selectDistinct({ id: oauthAccessToken.clientId }).from(oauthAccessToken).where(eq(oauthAccessToken.userId, userId)).all(),
+      ...getDb().selectDistinct({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId)).all(),
+    ].map((row) => row.id),
+  ),
+];
+
+// de `clientIds`, los clientes dcr sin codes ni tokens de nadie (un cliente se comparte entre titulares): se borran con
+// su nombre autodeclarado; devuelve cuántos
+export const deleteOrphanOAuthClients = (clientIds: readonly string[]): number =>
+  clientIds.length
+    ? getDb()
+        .delete(oauthClient)
+        .where(
+          and(
+            inArray(oauthClient.clientId, [...clientIds]),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthCode.clientId }).from(oauthCode)),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthAccessToken.clientId }).from(oauthAccessToken)),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken)),
+          ),
+        )
+        .run().changes
+    : 0;
 
 /** lo que generó la ia para el titular (estimaciones con su foto y su propuesta, alimentos vistos, respuestas, los runs
  *  del kit con sus segmentos, feed, mensajes y preguntas en cascada, las revisiones semanales con sus propuestas y su

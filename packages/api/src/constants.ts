@@ -1,6 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
-import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { ACCOUNT_ERRORS, AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51g';
 export const APP_NAME = 'jevi';
@@ -152,6 +152,12 @@ export const MEAL_TEXT_LIMIT = { max: 20, windowMs: 5 * 60_000 } as const;
 export const WEIGHTS_DEFAULT_DAYS = 90;
 export const WEIGHTS_MAX_DAYS = 3_660;
 
+// cuenta (j7a): filas por página de la exportación (una fila de hevy_workout lleva el entreno entero) y su tope por
+// titular; el nombre del fichero que descarga la web
+export const EXPORT_PAGE_ROWS = 200;
+export const ACCOUNT_EXPORT_LIMIT = { max: 3, windowMs: 60 * 60_000 } as const;
+export const ACCOUNT_EXPORT_FILE_PREFIX = 'jevi-export-';
+
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
 export const DELETION_SUBJECT_USER_PREFIX = 'user:';
 export const DELETION_SUBJECT_ALL = 'all';
@@ -207,6 +213,7 @@ export const API_ERRORS = {
   ...MEAL_LIBRARY_ERRORS,
   ...AGENT_ERRORS,
   ...ROUTINE_ERRORS,
+  ...ACCOUNT_ERRORS,
 } as const;
 
 export const HTTP_STATUS = {

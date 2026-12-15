@@ -33,17 +33,37 @@ export const AI_PROCESSING_CONSENT = 'ai_processing' satisfies ConsentKind;
 // consentimiento de esta versión: cambiarla pide consentir otra vez
 export const CONSENT_VERSION = 'draft-2026-12-09';
 export const SHA256_HEX_LENGTH = 64;
+// las clases con un texto que se consiente (el servidor lo sirve y calcula su sha256)
+export const CONSENT_TEXT_KINDS = [HEALTH_DATA_CONSENT, AI_PROCESSING_CONSENT] as const;
+export type ConsentTextKind = (typeof CONSENT_TEXT_KINDS)[number];
 
-// el sha256 es del texto exacto que vio el titular, en su idioma
-export interface ConsentRequest {
-  kind: ConsentKind;
+// GET /api/consents/text: lo que se muestra para consentir, en un idioma, con el sha256 que calcula el servidor
+export interface ConsentTextResponse {
+  kind: ConsentTextKind;
   version: string;
+  locale: Locale;
+  paragraphs: string[];
+  textSha256: string;
+}
+// se consiente el texto servido: su sha256 vuelve como prueba de cuál se vio, y uno que ya no es el vigente es 409
+export interface ConsentRequest {
+  kind: ConsentTextKind;
+  version: string;
+  locale: Locale;
   textSha256: string;
 }
 export interface ConsentWithdrawRequest {
   kind: ConsentKind;
 }
 export const MIN_AGE_YEARS = 16;
+
+// cuenta (j7a): la exportación en json (GET /api/account/export, por páginas) y el borrado, que pide escribir la frase
+// de messages (account_delete_phrase, en cualquier idioma)
+export const ACCOUNT_EXPORT_FORMAT = 'export/1';
+export const ACCOUNT_ERRORS = { confirmation: 'confirmation_mismatch', consentTextChanged: 'consent_text_changed' } as const;
+export interface AccountDeleteRequest {
+  phrase: string;
+}
 
 // alcance de un borrado que se re-aplica tras restaurar un backup (ai: lo que generaron los agentes, al retirar su
 // consentimiento)

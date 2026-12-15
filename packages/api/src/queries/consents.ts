@@ -1,13 +1,15 @@
 // ledger de consentimientos (rgpd art. 9): conceder cierra el vigente del mismo tipo y abre uno nuevo
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { CONSENT_VERSION, type ConsentKind } from '@jevi/contracts';
+import { CONSENT_VERSION, type ConsentKind, type Locale } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { consents, type Consent } from '../db/schema.js';
 
+// textSha256: el del texto que sirvió el servidor en `locale` (messages.ts)
 export interface ConsentGrant {
   kind: ConsentKind;
   version: string;
   textSha256: string;
+  locale?: Locale;
 }
 
 export const listConsents = (userId: number): Consent[] =>

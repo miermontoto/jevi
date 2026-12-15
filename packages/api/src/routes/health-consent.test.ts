@@ -11,7 +11,6 @@ import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { createBlobStore } from '@platform/media';
 import {
   CONSENT_ERROR,
-  CONSENT_VERSION,
   type DayLogResponse,
   type RecipesResponse,
   type SavedMealsResponse,
@@ -51,7 +50,7 @@ import { getUser } from '../queries/users.js';
 import { prepareMealPhoto } from '../services/agent/photos.js';
 import { PHOTO } from '../testing/agent-env.js';
 import { logEverything, OFF_PRODUCT, SEED_DAY, SEED_EAN } from '../testing/account-env.js';
-import { testUser } from '../testing/hevy-env.js';
+import { consentRequest, testUser } from '../testing/hevy-env.js';
 import { schemaTables, userTables } from '../testing/schema-tables.js';
 import { FIXTURE_FOODS, nutritionTestEnv } from '../testing/nutrition-env.js';
 import { SESSION_COOKIE } from '../constants.js';
@@ -220,7 +219,7 @@ test('volver a consentir empieza con el registro vacío y funciona', async () =>
   const { userId, token } = testUser('purge-regrant');
   await logEverything(userId, token);
   assert.equal((await withdraw(token)).status, 204);
-  assert.equal((await send(token, 'POST', '/api/consents', { kind: 'health_data', version: CONSENT_VERSION, textSha256: 'c'.repeat(64) })).status, 204);
+  assert.equal((await send(token, 'POST', '/api/consents', consentRequest('health_data'))).status, 204);
 
   const empty = (await (await get(token, `/api/days/${DAY}`)).json()) as DayLogResponse;
   assert.deepEqual([empty.status, empty.meals], ['unlogged', []]);
