@@ -10,9 +10,10 @@
   import { trackNavigations } from '@platform/observability/browser';
   import PairingNotices from '$lib/components/PairingNotices.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
+  import TermsGate from '$lib/components/TermsGate.svelte';
   import { getLocale } from '$lib/i18n';
   import { m } from '$lib/paraglide/messages';
-  import { BARE_PATHS, HEVY_SETTINGS_PATH, SW_PATH } from '$lib/paths';
+  import { BARE_PATHS, HEVY_SETTINGS_PATH, PUBLIC_PATHS, SETTINGS_PATH, SW_PATH } from '$lib/paths';
 
   import type { LayoutProps } from './$types';
 
@@ -22,6 +23,11 @@
   trackNavigations({ beforeNavigate, afterNavigate });
 
   const bare = $derived(BARE_PATHS.has(page.url.pathname));
+  // sin los términos vigentes aceptados, la pantalla que los pide en lugar de la página (también la del consent de un
+  // runner); ajustes y sus pestañas quedan abiertos para reducir el tratamiento (cerrar sesión, exportar, borrar,
+  // desconectar hevy, desvincular una máquina) y el escaparate de solo lectura no los acepta
+  const ungated = (path: string): boolean => PUBLIC_PATHS.has(path) || path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
+  const pendingTerms = $derived(!data.readonly && data.termsStatus !== 'accepted' && !ungated(page.url.pathname) ? data.termsStatus : null);
   // hevy rechazó el acceso: aviso en toda la app salvo en la pantalla donde se reconecta
   const hevyBroken = $derived(data.hevy?.connection?.status === 'broken' && page.url.pathname !== HEVY_SETTINGS_PATH);
 
@@ -34,7 +40,9 @@
   });
 </script>
 
-{#if bare}
+{#if pendingTerms}
+  <TermsGate status={pendingTerms} />
+{:else if bare}
   {@render children()}
 {:else}
   <div class="app">

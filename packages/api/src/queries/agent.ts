@@ -1,7 +1,7 @@
 // lo de los agentes por titular: los alimentos que vio cada run (la base de propose_meal), las respuestas en texto
 // plano, los avisos de vinculación, la marca de hevy de un run y la purga de lo generado por ia al retirar su
 // consentimiento (con los runs del kit: su input, su resultado y su feed; las revisiones semanales y la petición fija)
-import { and, desc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notInArray } from 'drizzle-orm';
 import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
 import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
@@ -13,9 +13,15 @@ import {
   deletionLedger,
   mealEstimate,
   mealPhoto,
+  oauthAccessToken,
+  oauthClient,
+  oauthCode,
+  oauthRefreshToken,
   rhEvent,
   rhRun,
+  rhRunner,
   routineProposal,
+  runnerClient,
   runnerNotice,
   weeklyEvaluation,
   weeklyProposal,
@@ -122,12 +128,49 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
     .run();
 };
 
+// el cliente dcr de una máquina que el titular vinculó (lo apunta el evento de máquina, vinculada o no)
+export const recordRunnerClient = (userId: number, clientId: string): void => {
+  getDb().insert(runnerClient).values({ userId, clientId }).onConflictDoNothing().run();
+};
+
+// los clientes dcr del titular: en los que tiene codes o tokens (un consent que nunca llegó a reclamar también), los
+// de sus máquinas vinculadas y los de las que ya desvinculó. el borrado de la cuenta revoca cada uno
+export const listOAuthClientIds = (userId: number): string[] => [
+  ...new Set(
+    [
+      ...getDb().selectDistinct({ id: oauthCode.clientId }).from(oauthCode).where(eq(oauthCode.userId, userId)).all(),
+      ...getDb().selectDistinct({ id: oauthAccessToken.clientId }).from(oauthAccessToken).where(eq(oauthAccessToken.userId, userId)).all(),
+      ...getDb().selectDistinct({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId)).all(),
+      ...getDb().select({ id: rhRunner.clientId }).from(rhRunner).where(eq(rhRunner.userId, userId)).all(),
+      ...getDb().select({ id: runnerClient.clientId }).from(runnerClient).where(eq(runnerClient.userId, userId)).all(),
+    ].map((row) => row.id),
+  ),
+];
+
+// de `clientIds`, los clientes dcr sin codes, tokens ni máquina de nadie (un cliente se comparte entre titulares): se
+// borran con su nombre autodeclarado; devuelve cuántos
+export const deleteOrphanOAuthClients = (clientIds: readonly string[]): number =>
+  clientIds.length
+    ? getDb()
+        .delete(oauthClient)
+        .where(
+          and(
+            inArray(oauthClient.clientId, [...clientIds]),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthCode.clientId }).from(oauthCode)),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthAccessToken.clientId }).from(oauthAccessToken)),
+            notInArray(oauthClient.clientId, getDb().select({ id: oauthRefreshToken.clientId }).from(oauthRefreshToken)),
+            notInArray(oauthClient.clientId, getDb().select({ id: rhRunner.clientId }).from(rhRunner)),
+          ),
+        )
+        .run().changes
+    : 0;
+
 /** lo que generó la ia para el titular (estimaciones con su foto y su propuesta, alimentos vistos, respuestas, los runs
  *  del kit con sus segmentos, feed, mensajes y preguntas en cascada, las revisiones semanales con sus propuestas y su
  *  escritura en hevy, las evaluaciones de entrenos y las peticiones fijas) y su apunte en el ledger de borrados; las comidas ya confirmadas,
  *  los objetivos que el titular aceptó y lo ya escrito en su rutina de hevy son suyos y se quedan. los runs vivos se
  *  cancelan antes (revoke.ts), con sus tokens */
-export const purgeAiData = (userId: number): AuditCounts =>
+export const purgeAiData = (userId: number, at = new Date()): AuditCounts =>
   getDb().transaction((tx) => {
     const counts = {
       mealPhotos: tx.delete(mealPhoto).where(eq(mealPhoto.userId, userId)).run().changes,
@@ -142,6 +185,6 @@ export const purgeAiData = (userId: number): AuditCounts =>
       workoutEvaluations: tx.delete(workoutEvaluation).where(eq(workoutEvaluation.userId, userId)).run().changes,
       optIns: tx.delete(agentOptIn).where(eq(agentOptIn.userId, userId)).run().changes,
     };
-    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: AI_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: AI_SCOPE, at }).onConflictDoNothing().run();
     return counts;
   });

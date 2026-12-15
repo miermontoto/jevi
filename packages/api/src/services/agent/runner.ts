@@ -6,10 +6,11 @@ import { getCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import { createOAuthAs, REDIRECT_POLICY, type ConsentPageView } from '@platform/oauth-as';
 import { createRunnerHost, RUNNER_HOST_MOUNT } from '@platform/runner-host';
-import { RUNNER_CONNECTED_FLAG, RUNNER_PAGE_PARAM, RUNNER_PAGES, type AgentRunKind } from '@jevi/contracts';
+import { RUNNER_CONNECTED_FLAG, RUNNER_PAGE_PARAM, RUNNER_PAGES, TERMS_CONSENT, type AgentRunKind } from '@jevi/contracts';
 import { config } from '../../config.js';
 import { getDb } from '../../db/connection.js';
 import { oauthTables, rhTables } from '../../db/schema.js';
+import { hasActiveConsent } from '../../queries/consents.js';
 import { validateSession } from '../auth.js';
 import { agentHostOptions } from './policy.js';
 import type { AgentExt } from './host.js';
@@ -43,11 +44,14 @@ export const runnerOAuth = createOAuthAs<RunnerGrant, AppEnv>({
   authorizeAudiences: [RUNNER_OAUTH.audience],
   registration: { perIpPerHour: RUNNER_OAUTH.dcrPerIpPerHour, redirects: REDIRECT_POLICY.runner },
   consent: {
-    // una sesión de solo lectura (el escaparate) no vincula: la pantalla la trata como sin sesión
+    // una sesión de solo lectura (el escaparate) o sin los términos vigentes no vincula: la pantalla la trata como sin
+    // sesión (y la web pide antes los términos)
     user: (c) => {
       const token = getCookie(c, SESSION_COOKIE);
       const session = token ? validateSession(token) : null;
-      return session && !session.readonly ? { id: session.user.id, ...(session.user.email ? { label: session.user.email } : {}) } : null;
+      return session && !session.readonly && hasActiveConsent(session.user.id, TERMS_CONSENT)
+        ? { id: session.user.id, ...(session.user.email ? { label: session.user.email } : {}) }
+        : null;
     },
     page: (c, view) => c.redirect(pagePath(view)),
     // un consent nuevo para un cliente ya vinculado lo desvincula el kit (tokens.onConsent): el claim del code nuevo nace

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { AI_PROCESSING_CONSENT, CONSENT_VERSION, DEFAULT_TIMEZONE, type RoutineProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, CONSENT_VERSIONS, DEFAULT_TIMEZONE, type RoutineProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { routineProposal } from '../db/schema.js';
@@ -30,7 +30,7 @@ afterEach(() => {
 
 // una revisión hecha de la última semana cerrada con un cambio de rutina del agente sobre la sentadilla (5-7, 180 s)
 function weeklyRoutineChange(user: Awaited<ReturnType<typeof progressing>>) {
-  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
+  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSIONS[AI_PROCESSING_CONSENT], textSha256: 'b'.repeat(64) });
   const week = lastClosedWeek(Date.now(), DEFAULT_TIMEZONE);
   const evaluation = createWeeklyEvaluation(user.userId, week, 'button')!;
   assert.ok(saveWeeklyEvaluationResult(user.userId, evaluation.id, { schema: 'weekly_eval/1', summary: 'ok', scores: [], findings: [], recommendations: [] }, { model: null, provider: null }));
@@ -129,7 +129,7 @@ test('la del agente se reintenta solo con la puerta abierta', async () => {
   const res = await decide(user.token, seen);
   assert.equal(res.status, 403);
   assert.deepEqual(await res.json(), { error: 'hevy_gate' });
-  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
+  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSIONS[AI_PROCESSING_CONSENT], textSha256: 'b'.repeat(64) });
   process.env.HEVY_AI_APPROVAL = 'standing';
   assert.equal(((await (await decide(user.token, seen)).json()) as RoutineProposalView).status, 'applied');
   assert.equal(getDb().select().from(routineProposal).where(and(eq(routineProposal.userId, user.userId), eq(routineProposal.source, 'agent'))).get()?.status, 'applied');

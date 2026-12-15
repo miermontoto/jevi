@@ -85,7 +85,8 @@ export const authSession = sqliteTable(
 );
 
 // ledger de consentimientos: filas append-only; withdrawn_at cierra la vigencia (retirada o nueva versión).
-// como mucho un consentimiento vigente por titular y tipo
+// como mucho un consentimiento vigente por titular y tipo. el sha256 lo calcula el servidor del texto que sirvió en
+// ese idioma (null en filas de antes de la columna)
 export const consents = sqliteTable(
   'consents',
   {
@@ -94,6 +95,7 @@ export const consents = sqliteTable(
     kind: text('kind', { enum: CONSENT_KINDS }).notNull(),
     version: text('version').notNull(),
     textSha256: text('text_sha256').notNull(),
+    locale: text('locale', { enum: LOCALES }),
     grantedAt: integer('granted_at', { mode: 'timestamp_ms' }).notNull(),
     withdrawnAt: integer('withdrawn_at', { mode: 'timestamp_ms' }),
   },
@@ -116,7 +118,15 @@ export const auditLog = sqliteTable(
   (t) => [index('idx_audit_user_at').on(t.userId, t.at)],
 );
 
-// borrados hechos: sobrevive al titular (sin fk) y se re-aplica tras restaurar un backup
+// datos de esta instalación: instance_id, aleatorio, lo siembra la migración que crea la tabla y viaja en cada backup;
+// replay-ledger rechaza un --from de otra instalación
+export const appMeta = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
+// borrados hechos: sobrevive al titular (sin fk) y se re-aplica tras restaurar un backup (replay-ledger). un borrado es
+// (sujeto, alcance, instante): el replay lo copia tal cual y no lo repite
 export const deletionLedger = sqliteTable(
   'deletion_ledger',
   {
@@ -125,7 +135,7 @@ export const deletionLedger = sqliteTable(
     scope: text('scope', { enum: DELETION_SCOPES }).notNull(),
     at: integer('at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('idx_deletion_subject').on(t.subject)],
+  (t) => [index('idx_deletion_subject').on(t.subject), uniqueIndex('uq_deletion_ledger').on(t.subject, t.scope, t.at)],
 );
 
 // ---------- hevy ----------
@@ -313,7 +323,8 @@ export const mealItem = sqliteTable(
     basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_meal_item_meal').on(t.mealId), index('idx_meal_item_user_ref').on(t.userId, t.foodRef)],
+  // food_ref puede ser nulo: la exportación pagina por idx_meal_item_user (titular y rowid)
+  (t) => [index('idx_meal_item_meal').on(t.mealId), index('idx_meal_item_user_ref').on(t.userId, t.foodRef), index('idx_meal_item_user').on(t.userId)],
 );
 
 // completitud declarada de un día (sin fila: parcial con algo registrado, sin registrar si no)
@@ -361,7 +372,8 @@ export const recipeItem = sqliteTable(
     grams: real('grams').notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_recipe_item_recipe').on(t.recipeId)],
+  // por titular: la exportación pagina por él (con el rowid que cierra el índice)
+  (t) => [index('idx_recipe_item_recipe').on(t.recipeId), index('idx_recipe_item_user').on(t.userId)],
 );
 
 // comida guardada para volver a registrarla de un toque: copia de las líneas de un día y momento (con su foto)
@@ -394,7 +406,7 @@ export const savedMealItem = sqliteTable(
     basis: text('basis', { enum: MEAL_ITEM_BASES }).notNull(),
     ...nutrientColumns(),
   },
-  (t) => [index('idx_saved_meal_item_meal').on(t.savedMealId)],
+  (t) => [index('idx_saved_meal_item_meal').on(t.savedMealId), index('idx_saved_meal_item_user').on(t.userId)],
 );
 
 // ---------- open food facts ----------
@@ -526,6 +538,18 @@ export const runnerNotice = sqliteTable(
     dismissedAt: integer('dismissed_at', { mode: 'timestamp_ms' }),
   },
   (t) => [uniqueIndex('uq_runner_notice').on(t.userId, t.runnerId)],
+);
+
+// los clientes dcr con los que el titular vinculó una máquina, vinculada aún o ya no (desvincular borra rh_runner y sus
+// tokens: sin esto el cliente, con el nombre de máquina que declaró, no se ligaría a nadie). al borrar la cuenta, los
+// que ya no use nadie se borran. sin fk al cliente: la máquina simulada de desarrollo no tiene uno
+export const runnerClient = sqliteTable(
+  'runner_client',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
 );
 
 // ---------- revisión semanal ----------

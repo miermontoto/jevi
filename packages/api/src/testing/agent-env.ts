@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createFakeHost, type FakeAnnounce, type FakeDaemon } from '@platform/runner-host/testing';
 import { V0_BACKEND, type RunV0 } from '@platform/runner-protocol';
-import { AI_PROCESSING_CONSENT, CONSENT_VERSION, SUBSCRIPTION_AUTH_METHOD, type AgentRunKind } from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, CONSENT_VERSIONS, SUBSCRIPTION_AUTH_METHOD, type AgentRunKind } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { hevyConnection } from '../db/schema.js';
 import { grantConsent } from '../queries/consents.js';
@@ -56,7 +56,7 @@ export const savePhoto = (userId: number, estimateId: number): Promise<void> => 
 export type AgentTestHost = ReturnType<typeof agentTestEnv>['host'];
 
 export const grantAiConsent = (userId: number): void => {
-  grantConsent(userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
+  grantConsent(userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSIONS[AI_PROCESSING_CONSENT], textSha256: 'b'.repeat(64) });
 };
 
 /** una conexión de hevy sin tokens de verdad (las tools solo miran su estado) */

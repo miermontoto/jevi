@@ -1,7 +1,7 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
 import { RUNNER_HOST_TOOL } from '@platform/runner-host';
-import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { ACCOUNT_ERRORS, AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51h';
 export const APP_NAME = 'jevi';
@@ -20,12 +20,15 @@ export const FOODS_DB_DEFAULT_PATH = './data/foods.sqlite';
 export const MEDIA_DIR_DEFAULT = './data/media';
 
 // backups cifrados con age a la clave pública de juan: uno al día, comprobado cada hora (un deploy no se salta el
-// día); se guardan los 14 más recientes y el último de cada una de las 8 semanas iso más recientes
+// día); se guardan los 14 más recientes y el último de cada una de las 4 semanas iso más recientes, y ninguno llega a
+// los 28 días (la política: un dato borrado no sobrevive en un backup más de eso, ni tras días sin copias): cada tick
+// poda los de maxAgeMs - checkMs, así que ni el retraso de un tick los deja pasar
 export const BACKUP = {
   checkMs: 60 * 60_000,
   intervalMs: 24 * 60 * 60_000,
   keepDaily: 14,
-  keepWeekly: 8,
+  keepWeekly: 4,
+  maxAgeMs: 28 * 24 * 60 * 60_000,
   fileMode: 0o600,
   dirDefault: '/app/backups',
 } as const;
@@ -155,9 +158,17 @@ export const MEAL_TEXT_LIMIT = { max: 20, windowMs: 5 * 60_000 } as const;
 export const WEIGHTS_DEFAULT_DAYS = 90;
 export const WEIGHTS_MAX_DAYS = 3_660;
 
+// cuenta (j7a): filas por página de la exportación (una fila de hevy_workout lleva el entreno entero) y su tope por
+// titular; el nombre del fichero que descarga la web
+export const EXPORT_PAGE_ROWS = 200;
+export const ACCOUNT_EXPORT_LIMIT = { max: 3, windowMs: 60 * 60_000 } as const;
+export const ACCOUNT_EXPORT_FILE_PREFIX = 'jevi-export-';
+
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
 export const DELETION_SUBJECT_USER_PREFIX = 'user:';
 export const DELETION_SUBJECT_ALL = 'all';
+// la fila de app_meta con el id de la instalación (la siembra la migración que crea la tabla)
+export const INSTANCE_ID_KEY = 'instance_id';
 
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
@@ -168,6 +179,19 @@ export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
   HEVY_WEBHOOK_PATH,
 ]);
 export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/'] as const;
+// escrituras (`MÉTODO /ruta`) que no esperan a los términos: aceptarlos (o retirar un consentimiento), el idioma de la
+// pantalla que los pide, cerrar las otras sesiones, borrar la cuenta y lo que reduce el tratamiento (desconectar hevy,
+// desvincular una máquina, quitar una petición fija: la ruta no deja ponerla sin ellos). el logout es pre-auth y la
+// exportación, una lectura
+export const TERMS_EXEMPT_WRITES: readonly RegExp[] = [
+  /^POST \/api\/consents(\/withdraw)?$/,
+  /^PATCH \/api\/me$/,
+  /^POST \/api\/sessions\/logout-others$/,
+  /^POST \/api\/account\/delete$/,
+  /^POST \/api\/hevy\/disconnect$/,
+  /^DELETE \/api\/agent\/machines\/\d+$/,
+  /^PUT \/api\/(weekly|workouts)\/standing$/,
+];
 // escrituras de máquinas (webhook firmado, daemon del runner): sin navegador no hay Sec-Fetch-Site
 export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set([HEVY_WEBHOOK_PATH]);
 export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;
@@ -212,6 +236,7 @@ export const API_ERRORS = {
   ...MEAL_LIBRARY_ERRORS,
   ...AGENT_ERRORS,
   ...ROUTINE_ERRORS,
+  ...ACCOUNT_ERRORS,
 } as const;
 
 export const HTTP_STATUS = {

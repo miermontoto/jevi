@@ -6,7 +6,7 @@
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
   import { CONTACT_EMAIL } from '$lib/constants';
-  import { PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
+  import { LICENCES_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
 
   let { children } = $props();
 
@@ -18,6 +18,7 @@
     links: [
       { href: TERMS_PATH, label: m.legal_terms_link() },
       { href: PRIVACY_PATH, label: m.legal_privacy_link() },
+      { href: LICENCES_PATH, label: m.legal_licences_link() },
     ],
     get path() {
       return page.url.pathname;

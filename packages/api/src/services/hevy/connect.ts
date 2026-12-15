@@ -103,12 +103,12 @@ export async function linkHevyAccount(userId: number, code: string, relink: bool
   return 'connected';
 }
 
-/** desconecta y purga toda fila de hevy del titular; false si no tenía conexión */
-export function disconnectHevy(userId: number): boolean {
+/** desconecta y purga toda fila de hevy del titular (`at`: el instante del borrado); false si no tenía conexión */
+export function disconnectHevy(userId: number, at = new Date()): boolean {
   const connected = getHevyConnection(userId) !== null;
   // los runs vivos del titular pudieron ver datos de hevy: se cancelan con sus tokens antes de que la purga los borre
   cancelAgentRuns(userId);
-  purgeHevyData(userId);
+  purgeHevyData(userId, at);
   if (connected) recordAudit(userId, 'hevy.disconnect');
   return connected;
 }

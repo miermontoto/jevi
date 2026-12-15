@@ -1,8 +1,11 @@
 // titulares: cada lectura o escritura va por su id, salvo la resolución del login (sub de mier id) y el alta
 import { eq } from 'drizzle-orm';
-import type { BodyProfile, PrefsPatch } from '@jevi/contracts';
+import type { BodyProfile, DeletionScope, PrefsPatch } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { users, type User } from '../db/schema.js';
+import { authSession, deletionLedger, users, type User } from '../db/schema.js';
+import { DELETION_SUBJECT_USER_PREFIX } from '../constants.js';
+
+const ACCOUNT_SCOPE: DeletionScope = 'account';
 
 export const getUser = (userId: number): User | null =>
   getDb().select().from(users).where(eq(users.id, userId)).get() ?? null;
@@ -23,3 +26,13 @@ export const getBodyProfile = (userId: number): BodyProfile | null =>
 export const updateBodyProfile = (userId: number, { sex, birthYear, heightCm }: BodyProfile): void => {
   getDb().update(users).set({ bmrSex: sex, birthYear, heightCm }).where(eq(users.id, userId)).run();
 };
+
+/** el final del borrado de la cuenta: sus sesiones y su fila (el resto de sus tablas cae en cascada) y su apunte en el
+ *  ledger de borrados con `at`; false si no existía */
+export const deleteUserAccount = (userId: number, at = new Date()): boolean =>
+  getDb().transaction((tx) => {
+    tx.delete(authSession).where(eq(authSession.userId, userId)).run();
+    const deleted = tx.delete(users).where(eq(users.id, userId)).run().changes > 0;
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: ACCOUNT_SCOPE, at }).onConflictDoNothing().run();
+    return deleted;
+  });

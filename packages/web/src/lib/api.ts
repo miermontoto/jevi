@@ -4,10 +4,13 @@ import { CONSENT_ERROR, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFi
 import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
+  AccountDeleteRequest,
   AgentRunFeed,
   AgentStatusResponse,
   BarcodeResponse,
   ConsentRequest,
+  ConsentTextKind,
+  ConsentTextResponse,
   ConsentWithdrawRequest,
   DayCompleteness,
   DayLogResponse,
@@ -16,6 +19,7 @@ import type {
   FoodSearchResponse,
   HevyStatusResponse,
   HevyWorkoutsResponse,
+  Locale,
   MealCreateRequest,
   MealEstimateConfirm,
   MealEstimateRequest,
@@ -55,6 +59,8 @@ export { ApiError };
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
 const { get, post, put, patch, del } = createHttp({ base: API_BASE });
 const query = (params: Record<string, string>) => new URLSearchParams(params).toString();
+const EXPORT_FILE_RE = /filename="([^"]+)"/;
+const EXPORT_FILE_FALLBACK = 'jevi-export.json';
 
 export const api = {
   me: () => get<MeResponse>('/api/me'),
@@ -62,7 +68,10 @@ export const api = {
   sessions: () => get<SessionsResponse>('/api/sessions'),
   logoutOtherSessions: () => post<{ deleted: number }>('/api/sessions/logout-others'),
   logout: () => post<void>('/api/auth/logout'),
+  consentText: (kind: ConsentTextKind, locale: Locale) => get<ConsentTextResponse>(`/api/consents/text?${query({ kind, locale })}`),
   grantConsent: (consent: ConsentRequest) => post<void>('/api/consents', consent),
+  exportAccount,
+  deleteAccount: (request: AccountDeleteRequest) => post<void>('/api/account/delete', request),
   withdrawConsent: (request: ConsentWithdrawRequest) => post<void>('/api/consents/withdraw', request),
   hevy: () => get<HevyStatusResponse>('/api/hevy'),
   hevyWorkouts: () => get<HevyWorkoutsResponse>('/api/hevy/workouts'),
@@ -135,6 +144,17 @@ async function requestMealPhotoEstimate(fields: MealPhotoEstimateFields, photo: 
   const res = await fetch(`${API_BASE}/api/meal-estimates/photo`, { method: 'POST', credentials: 'include', body: form });
   if (!res.ok) throw new ApiError(await res.text(), res.status);
   return (await res.json()) as MealEstimateView;
+}
+
+// la exportación entera (export/1) como descarga, con el nombre que manda la api
+async function exportAccount(): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/account/export`, { credentials: 'include' });
+  if (!res.ok) throw new ApiError(await res.text(), res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: EXPORT_FILE_RE.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? EXPORT_FILE_FALLBACK });
+  link.click();
+  // tras el clic: la descarga ya tiene el blob
+  setTimeout(() => URL.revokeObjectURL(url));
 }
 
 // el cuerpo json de una respuesta fallida de la api; null si no lo hay (red caída, cuerpo no json)

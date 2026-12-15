@@ -7,7 +7,7 @@
 // una clase que solo lee hevy (workout) no trabaja sin ella. ask_user, mientras el run no haya gastado sus preguntas
 import { AGENT_ERRORS, AI_PROCESSING_CONSENT, CONSENT_ERROR, HEALTH_DATA_CONSENT, type WeeklyTrigger } from '@jevi/contracts';
 import { config } from '../../config.js';
-import { hasActiveConsent } from '../../queries/consents.js';
+import { consentInForce } from '../../queries/consents.js';
 import { getHevyConnection } from '../../queries/hevy.js';
 import { getMealEstimate } from '../../queries/meal-estimates.js';
 import { getUser } from '../../queries/users.js';
@@ -33,8 +33,8 @@ export function hevyAiAllowed(userId: number): boolean {
 }
 
 export function agentAccess(userId: number): AgentAccess {
-  const ai = hasActiveConsent(userId, AI_PROCESSING_CONSENT);
-  const health = hasActiveConsent(userId, HEALTH_DATA_CONSENT);
+  const ai = consentInForce(userId, AI_PROCESSING_CONSENT);
+  const health = consentInForce(userId, HEALTH_DATA_CONSENT);
   const hevy = ai && health && getHevyConnection(userId)?.status === 'active' && hevyAiAllowed(userId);
   return { ai, health, hevy };
 }

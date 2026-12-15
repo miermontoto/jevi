@@ -23,7 +23,7 @@ import {
 } from '@jevi/contracts';
 import { config } from '../../config.js';
 import { countAuditSince, recordAudit } from '../../queries/audit.js';
-import { hasActiveConsent } from '../../queries/consents.js';
+import { consentInForce } from '../../queries/consents.js';
 import { getUser } from '../../queries/users.js';
 import {
   createWeeklyEvaluation,
@@ -89,7 +89,7 @@ export function requestWeeklyEvaluation(userId: number, weekStart: string, trigg
   const ready = agentReady(userId);
   if ('error' in ready) return ready;
   // la ruta ya lo exige; la petición del lunes, aquí
-  if (!hasActiveConsent(userId, HEALTH_DATA_CONSENT)) return { error: AGENT_ERRORS.closed };
+  if (!consentInForce(userId, HEALTH_DATA_CONSENT)) return { error: AGENT_ERRORS.closed };
   if (addDays(weekStart, WEEK_LAST_DAY) >= localDate(now, timezoneOf(userId))) return { error: AGENT_ERRORS.weekOpen };
   const existing = getWeeklyEvaluationByWeek(userId, weekStart);
   // una fallida solo la reabre el botón: el lunes no reintenta en cada tick

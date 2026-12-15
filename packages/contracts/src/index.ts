@@ -24,27 +24,58 @@ export type BmrSex = (typeof BMR_SEXES)[number];
 // consentimientos versionados del ledger (rgpd art. 9: salud y ia van aparte)
 export const CONSENT_KINDS = ['terms', 'health_data', 'ai_processing'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
+// las condiciones de uso con la edad mínima: hasta aceptarlas (y otra vez si cambia la versión) no se escribe nada ni
+// se lee nada de salud, ni se conceden los otros dos
+export const TERMS_CONSENT = 'terms' satisfies ConsentKind;
 // rgpd art. 9: sin él no se conecta hevy, no se sincroniza y no se registra comida ni peso; retirarlo purga lo
 // derivado de hevy y todo lo registrado de comida y peso
 export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
 // aparte del de salud: sin él no corre ningún agente; retirarlo cancela los runs del titular, revoca sus tokens y
 // borra lo que generó la ia sin confirmar
 export const AI_PROCESSING_CONSENT = 'ai_processing' satisfies ConsentKind;
-// versión vigente de los textos que se consienten (los legales siguen en borrador hasta su revisión). solo cuenta un
-// consentimiento de esta versión: cambiarla pide consentir otra vez
-export const CONSENT_VERSION = 'draft-2026-12-09';
+const FIRST_CONSENT_VERSION = 'draft-2026-12-09';
+// versión vigente del texto de cada clase (los legales siguen en borrador hasta su revisión). solo cuenta un
+// consentimiento de la versión de su clase: subir una pide consentir otra vez esa clase, no las demás
+export const CONSENT_VERSIONS: Readonly<Record<ConsentKind, string>> = {
+  terms: FIRST_CONSENT_VERSION,
+  health_data: FIRST_CONSENT_VERSION,
+  ai_processing: FIRST_CONSENT_VERSION,
+};
 export const SHA256_HEX_LENGTH = 64;
+// las clases con un texto que se consiente (el servidor lo sirve y calcula su sha256)
+export const CONSENT_TEXT_KINDS = [TERMS_CONSENT, HEALTH_DATA_CONSENT, AI_PROCESSING_CONSENT] as const;
+export type ConsentTextKind = (typeof CONSENT_TEXT_KINDS)[number];
 
-// el sha256 es del texto exacto que vio el titular, en su idioma
-export interface ConsentRequest {
-  kind: ConsentKind;
+// GET /api/consents/text: lo que se muestra para consentir, en un idioma, con el sha256 que calcula el servidor
+export interface ConsentTextResponse {
+  kind: ConsentTextKind;
   version: string;
+  locale: Locale;
+  paragraphs: string[];
   textSha256: string;
+}
+// se consiente el texto servido: su sha256 vuelve como prueba de cuál se vio, y uno que ya no es el vigente es 409
+export interface ConsentRequest {
+  kind: ConsentTextKind;
+  version: string;
+  locale: Locale;
+  textSha256: string;
+  // los términos lo exigen: la casilla de MIN_AGE_YEARS o más
+  ageConfirmed?: true;
 }
 export interface ConsentWithdrawRequest {
   kind: ConsentKind;
 }
 export const MIN_AGE_YEARS = 16;
+
+// cuenta (j7a): la exportación en json (GET /api/account/export, por páginas) y el borrado, que pide escribir la frase
+// de messages (account_delete_phrase, en cualquier idioma)
+export const ACCOUNT_EXPORT_FORMAT = 'export/1';
+// terms: el 403 { error } de una escritura, una ruta de salud o un consentimiento sin los términos vigentes aceptados
+export const ACCOUNT_ERRORS = { confirmation: 'confirmation_mismatch', consentTextChanged: 'consent_text_changed', terms: 'terms' } as const;
+export interface AccountDeleteRequest {
+  phrase: string;
+}
 
 // alcance de un borrado que se re-aplica tras restaurar un backup (ai: lo que generaron los agentes, al retirar su
 // consentimiento)
@@ -128,9 +159,14 @@ export interface PublicUser {
   showcase: boolean;
 }
 
+// los términos del titular: aceptados en la versión vigente, nunca aceptados o aceptados en una anterior
+export const TERMS_STATUSES = ['accepted', 'new', 'changed'] as const;
+export type TermsStatus = (typeof TERMS_STATUSES)[number];
+
 export interface MeResponse {
   user: PublicUser;
   readonly: boolean;
+  termsStatus: TermsStatus;
 }
 
 export interface PrefsPatch {

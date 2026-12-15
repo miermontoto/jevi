@@ -7,8 +7,7 @@
 
   let { given = false, readonly }: { given?: boolean; readonly: boolean } = $props();
 
-  // lo que se consiente es exactamente lo que se muestra: la sección de ia de la política y la declaración
-  const paragraphs = [m.legal_privacy_ai_p1(), m.legal_privacy_ai_p2(), m.legal_privacy_ai_p3(), m.legal_privacy_ai_p4(), m.ai_consent_statement()];
+  // el texto que se consiente lo sirve la api (CONSENT_TEXT_KEYS en api/src/messages.ts) y ella calcula su sha256
   const text = {
     title: m.ai_consent_title(),
     given: m.ai_consent_given(),
@@ -18,4 +17,4 @@
   };
 </script>
 
-<ConsentCard kind={AI_PROCESSING_CONSENT} {paragraphs} {text} {given} {readonly} />
+<ConsentCard kind={AI_PROCESSING_CONSENT} {text} {given} {readonly} />

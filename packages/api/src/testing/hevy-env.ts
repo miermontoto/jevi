@@ -5,10 +5,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { CONSENT_VERSION } from '@jevi/contracts';
+import { CONSENT_VERSIONS, HEALTH_DATA_CONSENT, TERMS_CONSENT, type ConsentRequest, type ConsentTextKind, type Locale } from '@jevi/contracts';
 import { closeDb, getDb } from '../db/connection.js';
 import { grantConsent } from '../queries/consents.js';
 import { createSession, findOrCreateUserByOidc } from '../services/auth.js';
+import { consentText } from '../messages.js';
 import { installFakeHevy } from './fake-hevy.js';
 
 export const TEST_ORIGIN = 'https://jevi.test';
@@ -36,12 +37,23 @@ export function hevyTestEnv(prefix: string) {
   };
 }
 
-/** titular nuevo con sesión; con `consent`, el de datos de salud ya concedido */
-export function testUser(sub: string, { consent = true } = {}) {
+/** titular nuevo con sesión; con `terms`, los términos ya aceptados, y con `consent`, el de datos de salud concedido */
+export function testUser(sub: string, { consent = true, terms = true } = {}) {
   const user = findOrCreateUserByOidc({ sub, email: null, name: sub });
-  if (consent) grantConsent(user.id, { kind: 'health_data', version: CONSENT_VERSION, textSha256: 'a'.repeat(64) });
+  if (terms) grantConsent(user.id, { kind: TERMS_CONSENT, version: CONSENT_VERSIONS[TERMS_CONSENT], textSha256: 'a'.repeat(64) });
+  if (consent) grantConsent(user.id, { kind: HEALTH_DATA_CONSENT, version: CONSENT_VERSIONS[HEALTH_DATA_CONSENT], textSha256: 'a'.repeat(64) });
   return { userId: user.id, token: createSession(user.id).token };
 }
+
+/** el cuerpo de POST /api/consents tal como lo manda la web: el sha256 del texto que sirvió el servidor (y, los
+ *  términos, la casilla de la edad) */
+export const consentRequest = (kind: ConsentTextKind, locale: Locale = 'en'): ConsentRequest => ({
+  kind,
+  version: CONSENT_VERSIONS[kind],
+  locale,
+  textSha256: consentText(kind, locale).textSha256,
+  ...(kind === TERMS_CONSENT ? { ageConfirmed: true as const } : {}),
+});
 
 /** filas con hevy_derived = 1 por tabla (de un titular, o de todos): toda tabla con la columna cuenta */
 export function hevyDerivedCounts(userId?: number): Record<string, number> {

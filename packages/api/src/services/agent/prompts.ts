@@ -74,6 +74,10 @@ const askRule = (facts: PromptFacts, submit: AgentToolName): string =>
 
 const SAFE_TONE = 'Keep the tone of a supportive coach focused on general wellness: no diagnoses, no medical advice, no judgement about the body.';
 
+// salvaguarda de tca: un déficit nunca es un logro (weekly.test.ts comprueba que el prompt la lleva)
+export const WEEKLY_WELLBEING_RULE =
+  'Never praise eating less, a larger deficit or faster weight loss, and never present low intake or skipped meals as an achievement. If several complete days were below the energy floor in the bundle, mention it neutrally and kindly, without numbers you computed yourself, and suggest talking to someone they trust or to a health professional if eating less is becoming a goal in itself. Never propose targets below the floor.';
+
 // weekly_eval/1: el bundle de código es la única fuente de números; el lint de submit_evaluation lo comprueba
 const weeklySteps = (facts: PromptFacts): string =>
   [
@@ -90,6 +94,7 @@ const weeklySteps = (facts: PromptFacts): string =>
       .join('\n'),
     askRule(facts, AGENT_TOOL.submitEvaluation),
     `${SAFE_TONE} Finish with one short sentence saying the review is ready.`,
+    WEEKLY_WELLBEING_RULE,
   ]
     .filter(Boolean)
     .join(PARAGRAPH);

@@ -371,7 +371,9 @@ Unpairing from either side revokes the credential and cancels the user's runs.
 - **Legal texts.** es/en privacy policy and terms are final by Dec 17, so Juan's own consent is recorded against them.
 - **Full EIPD.** jevi meets four AEPD Art. 35.4 criteria: profiling, Art. 9 data, combined controllers' datasets and new technology. The EIPD uses AEPD's Gestiona method and covers photo error, eating-disorder harm, BYO-runner copies, the Hevy AI path, residual risk and Art. 36. It is done with the Art. 30 record before the first external account on Jan 12.
 - **Export, delete, retention.** JSON export for Labs (CSV and photos zip later). Delete is a hard cascade that unpairs runners and revokes tokens. Photos are purged 30 days after confirmation and run events after 90. EU hosting; logs carry the userId only.
-- **Wellness, not medical:** kcal floors, rate caps, a macros-only option, and a gentle message after 3 or more days below 800 kcal.
+  - Deferred: deletion re-auth, a platform follow-up after Labs. `@platform/oidc-rp` `completeLogin` returns and enforces `auth_time`/`max_age`, mier id honours `max_age`, and jevi then requires a login within the last 10 minutes to delete an account.
+  - Known limitation: DCR clients of machines unpaired before the J7a deploy have no link to their user (`runner_client` starts with that deploy), so account deletion can't find them. They keep only their self-declared machine name and need a one-off manual cleanup.
+- **Wellness, not medical:** kcal floors, rate caps, and a gentle message after 3 or more complete days below the user's personal energy floor.
 
 **AI and retention disclosure** (one text for Hevy, Apple 5.1.2(i) and AI Act Art. 50):
 - **Provider.** jevi never calls one. The user's own Claude Code backend decides it (Anthropic, Bedrock, Vertex, Foundry or a proxy), shown per machine and card. Hevy Data reaches AI only as `HEVY_AI_APPROVAL` allows.
@@ -657,6 +659,7 @@ Deliverables:
   - OFF Spain subset from the official dump via DuckDB with a published ODbL dump
   - Personal calibration from corrections; mesocycle evaluator; Forbes rho TDEE v2
   - CSV and photos-zip export; ws-hub realtime; @platform/api-client if a second consumer appears
+  - Deletion re-auth once `@platform/oidc-rp` returns and enforces `auth_time`/`max_age` and mier id honours `max_age`: deleting an account requires a login within the last 10 minutes
 
 ## Appendix B. Risks
 
@@ -683,7 +686,7 @@ Deliverables:
 | medium | Copies outside jevi (local Claude Code transcripts, runner attachment folders, /feedback sharing) undercut deletion promises and Hevy's retention disclosure. | The disclosure names them, with periods. Attachment folders are deleted per segment on v0 platforms. The provider is shown per machine and card, and jevi's promises are scoped to what jevi holds. |
 | medium | Publishing formerly private duckhunt and mier id code in public platform. | A public-code audit (grep for hosts, emails, tokens and internal refs; gh secret scanning; review of the moved diff) before each lifted package's first push. |
 | medium | Prompt injection through photo text, OFF names or user text, and direct /mcp calls by the runner owner. | No shell, web or memory; reads only in the attachments dir; capped, control-stripped JSON fields. Writes are proposals validated by schema, Atwater, ranges and anchors, rendered as plain text, with REST-grade limits on /mcp. |
-| medium | Photo calorie estimates are imprecise, and restrictive targets could harm users with eating disorders. | Gram ranges, macros computed in code, one clarifying question, user confirmation and learned priors. Kcal floors, rate and step caps, a macros-only option, a low-intake resource message, age 16+, and an EIPD risk entry. |
+| medium | Photo calorie estimates are imprecise, and restrictive targets could harm users with eating disorders. | Gram ranges, macros computed in code, one clarifying question, user confirmation and learned priors. Kcal floors, rate and step caps, a resource message after 3 or more complete days below the personal energy floor, age 16+, and an EIPD risk entry. |
 | medium | Store review (C1) can't exercise the BYO-runner features, and health and legal-entity requirements could block listing. | A nightly-reset review account owned by Juan on a separate API-key runner, review notes and video, and mier id sign-up for deletion. The Play Health apps and Health Connect declarations, plus an Apple 5.1.1(ix) check before submission. |
 | medium | Post-Labs changes to jevi prod disrupt judging (Jan 14–27). | Prod is frozen on a labs tag with the Stop hook off until Jan 27. C1 runs on a branch with a staging vhost, and jevi gets no D2 submodule bumps before Jan 27. |
 | medium | The D3 rename migration in duckhunt prod: agent_run can't be recreated, raw SQL names the tables, and the package's column nullability differs from the physical schema. | Core specs match duckhunt's physical nullability, with a PRAGMA table_info test and a NULL check on the prod snapshot. A raw-SQL ratchet, then ALTER TABLE RENAME, rehearsed with foreign_key_check, integrity_check, row counts and the full suite. |

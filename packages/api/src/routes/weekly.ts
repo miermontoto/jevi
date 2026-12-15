@@ -8,6 +8,7 @@ import {
   DEFAULT_TIMEZONE,
   isLocalDate,
   TARGETS_ERROR,
+  TERMS_CONSENT,
   WEEKLY_QUERY,
   weekStartOf,
   type GoalResponse,
@@ -16,6 +17,7 @@ import {
   type WeeklyStatusResponse,
 } from '@jevi/contracts';
 import { config } from '../config.js';
+import { hasActiveConsent } from '../queries/consents.js';
 import { setAgentOptIn, type SeenProposal } from '../queries/weekly.js';
 import { goalView } from '../services/metrics.js';
 import { confirmWeeklyProposal, dismissWeeklyProposal, lastClosedWeek, reportWeeklyEvaluation, requestWeeklyEvaluation, weeklyStatus, type ProposalDecision } from '../services/agent/weekly.js';
@@ -56,6 +58,8 @@ weekly.get('/', (c) => {
 weekly.put('/standing', async (c) => {
   const body = standingSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return invalid(c);
+  // quitarla no espera a los términos (TERMS_EXEMPT_WRITES); ponerla, sí
+  if (body.data.enabled && !hasActiveConsent(c.get('user').id, TERMS_CONSENT)) return c.json({ error: API_ERRORS.terms }, HTTP_STATUS.forbidden);
   if (body.data.enabled && config.hevyAiApproval === 'on_demand') return closed(c);
   setAgentOptIn(c.get('user').id, 'weekly', body.data.enabled);
   return c.body(null, HTTP_STATUS.noContent);

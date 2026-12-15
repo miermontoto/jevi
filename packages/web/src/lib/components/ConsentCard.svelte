@@ -1,10 +1,13 @@
 <script lang="ts">
-  // un consentimiento explícito del ledger (salud, ia): se da con el texto que se muestra (su sha256 queda en el
-  // registro) y se retira con confirmación; lo que borra retirarlo lo cuenta `text.withdrawConfirm`
+  // un consentimiento explícito del ledger (salud, ia): se da con el texto que sirve la api (ella calcula su sha256 y
+  // lo guarda con el idioma; si cambió entretanto, 409 y se vuelve a mostrar) y se retira en un panel que ofrece
+  // exportar antes; lo que borra retirarlo lo cuenta `text.withdrawConfirm`
   import { invalidateAll } from '$app/navigation';
-  import { CONSENT_VERSION, type ConsentKind } from '@jevi/contracts';
+  import { ACCOUNT_ERRORS, type ConsentTextKind, type ConsentTextResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { api } from '$lib/api';
+  import { api, apiErrorCode } from '$lib/api';
+  import { getLocale } from '$lib/i18n';
+  import ExportButton from './ExportButton.svelte';
 
   interface ConsentText {
     title: string;
@@ -14,47 +17,77 @@
     withdrawConfirm: string;
   }
 
-  let { kind, paragraphs, text, given = false, readonly }: { kind: ConsentKind; paragraphs: string[]; text: ConsentText; given?: boolean; readonly: boolean } = $props();
+  let { kind, text, given = false, readonly }: { kind: ConsentTextKind; text: ConsentText; given?: boolean; readonly: boolean } = $props();
+  let served = $state<ConsentTextResponse | null>(null);
+  let withdrawing = $state(false);
   let busy = $state(false);
-  let failed = $state(false);
+  let error = $state<string | null>(null);
 
-  const PARAGRAPH_BREAK = '\n\n';
+  async function load() {
+    try {
+      served = await api.consentText(kind, getLocale());
+    } catch (err) {
+      console.error('[consent] texto no disponible:', err);
+      error = m.error_generic();
+    }
+  }
+
+  $effect(() => {
+    if (!given) void load();
+  });
 
   async function run(task: () => Promise<void>, what: string) {
     busy = true;
-    failed = false;
+    error = null;
     try {
       await task();
       await invalidateAll();
     } catch (err) {
       console.error(`[consent] ${what} fallido:`, err);
-      failed = true;
+      const changed = apiErrorCode(err) === ACCOUNT_ERRORS.consentTextChanged;
+      error = changed ? m.consent_text_changed() : m.error_generic();
+      if (changed) await load();
     } finally {
       busy = false;
     }
   }
 
-  const grant = () =>
-    run(async () => {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(paragraphs.join(PARAGRAPH_BREAK)));
-      const textSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-      await api.grantConsent({ kind, version: CONSENT_VERSION, textSha256 });
-    }, 'consentimiento');
+  const grant = (consent: ConsentTextResponse) =>
+    run(() => api.grantConsent({ kind, version: consent.version, locale: consent.locale, textSha256: consent.textSha256 }), 'consentimiento');
 
-  function withdraw() {
-    if (confirm(text.withdrawConfirm)) void run(() => api.withdrawConsent({ kind }), 'retirada del consentimiento');
-  }
+  const withdraw = () =>
+    run(async () => {
+      await api.withdrawConsent({ kind });
+      withdrawing = false;
+    }, 'retirada del consentimiento');
 </script>
 
 <section class="card">
   <h2>{text.title}</h2>
   {#if given}
     <p>{text.given}</p>
-    <button type="button" class="button secondary" onclick={withdraw} disabled={busy || readonly}>{text.withdraw}</button>
-  {:else}
-    {#each paragraphs as paragraph, i (i)}<p>{paragraph}</p>{/each}
-    <button type="button" class="button" onclick={grant} disabled={busy || readonly}>{text.button}</button>
+    {#if withdrawing}
+      <p>{text.withdrawConfirm}</p>
+      <div class="actions">
+        <ExportButton label={m.consent_export_first()} {readonly} secondary />
+        <button type="button" class="button danger" onclick={withdraw} disabled={busy || readonly}>{text.withdraw}</button>
+        <button type="button" class="button secondary" onclick={() => (withdrawing = false)} disabled={busy}>{m.consent_withdraw_cancel()}</button>
+      </div>
+    {:else}
+      <button type="button" class="button secondary" onclick={() => (withdrawing = true)} disabled={busy || readonly}>{text.withdraw}</button>
+    {/if}
+  {:else if served}
+    {#each served.paragraphs as paragraph, i (i)}<p>{paragraph}</p>{/each}
+    <button type="button" class="button" onclick={() => grant(served!)} disabled={busy || readonly}>{text.button}</button>
   {/if}
   {#if readonly}<p class="muted">{m.settings_readonly()}</p>{/if}
-  {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
+
+<style>
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+</style>

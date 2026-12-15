@@ -1,7 +1,7 @@
 // filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
 // sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
 import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
-import { CONSENT_VERSION, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
+import { CONSENT_VERSIONS, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import {
   consents,
@@ -148,7 +148,7 @@ export const listDueHevyConnections = (now: number, { activeMs, idleMs, activeWi
               and(
                 eq(consents.userId, hevyConnection.userId),
                 eq(consents.kind, HEALTH_DATA_CONSENT),
-                eq(consents.version, CONSENT_VERSION),
+                eq(consents.version, CONSENT_VERSIONS[HEALTH_DATA_CONSENT]),
                 isNull(consents.withdrawnAt),
               ),
             ),
@@ -409,9 +409,9 @@ export const getHevyRoutine = (userId: number, id: string) =>
 // toda fila sacada de hevy del titular, conexión y tokens incluidos (y los runs de agentes que vieron un dato de hevy,
 // con su feed en cascada; las propuestas de cambio de rutina con la respuesta de hevy que guardan; las revisiones
 // semanales y propuestas que salieron de ellos y las evaluaciones de entrenos; y los objetivos propios que vinieron
-// de una de esas propuestas: se vacían, el objetivo se queda), y su apunte en el ledger de borrados (de momento solo registro: nada lo re-aplica aún tras
-// restaurar un backup, eso llega en J7a). devuelve las filas borradas
-export const purgeHevyData = (userId: number): number =>
+// de una de esas propuestas: se vacían, el objetivo se queda), y su apunte en el ledger de borrados (replay-ledger lo
+// re-aplica tras restaurar un backup, con su `at`). devuelve las filas borradas
+export const purgeHevyData = (userId: number, at = new Date()): number =>
   getDb().transaction((tx) => {
     const removed = [
       tx.delete(hevyWorkout).where(eq(hevyWorkout.userId, userId)).run(),
@@ -432,12 +432,12 @@ export const purgeHevyData = (userId: number): number =>
         .run(),
       tx.delete(hevyConnection).where(eq(hevyConnection.userId, userId)).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
-    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: HEVY_SCOPE, at }).onConflictDoNothing().run();
     return removed;
   });
 
 // purge-hevy --all: fin del acceso de la app a hevy, toda fila de hevy de todos los titulares
-export const purgeAllHevyData = (): number =>
+export const purgeAllHevyData = (at = new Date()): number =>
   getDb().transaction((tx) => {
     const removed = [
       tx.delete(hevyWorkout).run(),
@@ -453,6 +453,6 @@ export const purgeAllHevyData = (): number =>
       tx.update(userGoal).set({ targets: null, hevyDerived: false }).where(eq(userGoal.hevyDerived, true)).run(),
       tx.delete(hevyConnection).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
-    tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at: new Date() }).run();
+    tx.insert(deletionLedger).values({ subject: DELETION_SUBJECT_ALL, scope: HEVY_SCOPE, at }).onConflictDoNothing().run();
     return removed;
   });

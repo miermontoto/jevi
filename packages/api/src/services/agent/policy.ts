@@ -9,7 +9,7 @@
 import { AGENT_PROMPT_PROFILE, AGENT_RUN_ISOLATION, TOOLSET_SHELL, TOOLSET_V1, type ToolsetV1 } from '@platform/runner-protocol';
 import { MACHINE_STATE, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
 import type { AgentRunKind, WeeklyStatus } from '@jevi/contracts';
-import { createRunnerNotice, deleteRunnerNotices, getAgentReply } from '../../queries/agent.js';
+import { createRunnerNotice, deleteRunnerNotices, getAgentReply, recordRunnerClient } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
 import { getMealEstimate, markMealEstimateRequeued, setMealEstimateModel } from '../../queries/meal-estimates.js';
 import { getWeeklyEvaluation, markWeeklyEvaluationRequeued, moveWeeklyEvaluation, setWeeklyEvaluationModel } from '../../queries/weekly.js';
@@ -154,8 +154,9 @@ export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
   feed: () => {},
   question: () => {},
   // vinculada (aviso con revocación, una vez por máquina) o desvinculada desde cualquier lado (cancela los runs vivos
-  // del titular: los que no tomó esa máquina también)
+  // del titular: los que no tomó esa máquina también); su cliente dcr queda ligado al titular para el borrado de la cuenta
   machine: (m) => {
+    recordRunnerClient(m.userId, m.clientId);
     const paired = agentHost()?.machines.list(m.userId).some((other) => other.id === m.id) ?? false;
     if (paired) {
       if (createRunnerNotice(m.userId, m.id, m.name ?? m.label)) recordAudit(m.userId, 'runner.pair');

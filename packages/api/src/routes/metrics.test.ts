@@ -8,7 +8,6 @@ import { and, eq } from 'drizzle-orm';
 import {
   addDays,
   CONSENT_ERROR,
-  CONSENT_VERSION,
   DEFAULT_TIMEZONE,
   EMPTY_BODY_PROFILE,
   localDate,
@@ -26,7 +25,7 @@ import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, hevyWorkout } from '../db/schema.js';
 import { loadHistory, METRICS_HISTORY_DAYS } from '../services/metrics.js';
-import { testUser } from '../testing/hevy-env.js';
+import { consentRequest, testUser } from '../testing/hevy-env.js';
 import { storeHistory } from '../testing/metrics-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { SESSION_COOKIE } from '../constants.js';
@@ -178,7 +177,7 @@ test('retirar el consentimiento de salud borra el perfil corporal, con su recuen
   const { userId, token } = testUser('metrics-withdraw');
   assert.equal((await put(token, `${BASE}/profile`, PROFILE)).status, 204);
   assert.equal((await post(token, '/api/consents/withdraw', { kind: 'health_data' })).status, 204);
-  assert.equal((await post(token, '/api/consents', { kind: 'health_data', version: CONSENT_VERSION, textSha256: 'c'.repeat(64) })).status, 204);
+  assert.equal((await post(token, '/api/consents', consentRequest('health_data'))).status, 204);
   assert.deepEqual(await getJson(token, `${BASE}/profile`), EMPTY_BODY_PROFILE);
   const audit = getDb().select({ counts: auditLog.counts }).from(auditLog).where(and(eq(auditLog.userId, userId), eq(auditLog.action, 'health.purge'))).all();
   assert.deepEqual(

@@ -96,12 +96,16 @@ export const config = {
     const redirectUri = text('HEVY_REDIRECT_URI') ?? (origin && `${origin}${HEVY_CALLBACK_PATH}`);
     return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
   },
+  /** el directorio de los backups (BACKUP_DIR): se poda aunque no haya destinatario */
+  get backupDir(): string {
+    return text('BACKUP_DIR') ?? BACKUP.dirDefault;
+  },
   /** backups cifrados (BACKUP_AGE_RECIPIENT, BACKUP_DIR); null sin destinatario. lanza si no es una clave pública age */
   get backup(): BackupConfig | null {
     const recipient = text('BACKUP_AGE_RECIPIENT');
     if (!recipient) return null;
     if (!AGE_RECIPIENT_RE.test(recipient)) throw new Error('BACKUP_AGE_RECIPIENT inválido: debe ser la clave pública age (age1…), nunca la identidad');
-    return { dir: text('BACKUP_DIR') ?? BACKUP.dirDefault, recipient };
+    return { dir: this.backupDir, recipient };
   },
   /** claves de la secret box (tokens de hevy en reposo); null sin claves. el kid actual debe estar entre ellas */
   get secretBox(): SecretBoxConfig | null {
