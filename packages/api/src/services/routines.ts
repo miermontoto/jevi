@@ -156,7 +156,7 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
   let after: unknown;
   try {
     after = await api.routine(row.routineId);
-  } catch (err) {
+  } catch {
     if (unknown) throw unknown;
     return outcome('failed', 'unverified');
   }
