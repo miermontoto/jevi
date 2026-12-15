@@ -1,12 +1,13 @@
 // aviso de deriva de la spec contra el hevy falso: una spec distinta de la generada avisa, y aparte si cambió la forma
-// del GET o del PUT de una rutina (o ya no se encuentra); un error http falla el job
+// del GET o del PUT de una rutina (o ya no se encuentra), que cierra la escritura de rutinas; un error http falla el job
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { hevyTestEnv } from '../../testing/hevy-env.js';
+import type { RoutineProposalView } from '@jevi/contracts';
+import { routineTestEnv } from '../../testing/routine-env.js';
 import { ROUTINE_SPEC_KEYS } from './routine-body.js';
-import { checkHevySpecDrift } from './spec-drift.js';
+import { checkHevySpecDrift, routineWritesBlocked } from './spec-drift.js';
 
-const { fake, cleanup } = hevyTestEnv('jevi-hevy-spec-');
+const { fake, cleanup, decide, progressing } = routineTestEnv('jevi-hevy-spec-');
 after(cleanup);
 
 const props = (keys: readonly string[], nested: Record<string, unknown> = {}) => ({ type: 'object', properties: { ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])), ...nested } });
@@ -49,4 +50,23 @@ test('una spec publicada distinta de la generada se marca como deriva; si toca l
 test('un error http de la spec lanza (el job lo marca como fallido)', async () => {
   fake.failNext(503);
   await assert.rejects(checkHevySpecDrift(), /http 503/);
+});
+
+test('una deriva de la forma de la rutina cierra su escritura (hevy_unavailable, sin llamar a hevy) hasta que vuelve a coincidir', async () => {
+  const user = await progressing('spec-blocked');
+  fake.state.spec = specWith([...ROUTINE_SPEC_KEYS.put.set, 'rpe_target']);
+  assert.equal(await checkHevySpecDrift(), 'routine_put');
+  assert.ok(routineWritesBlocked());
+  const calls = fake.calls.length;
+  const blocked = await decide(user.token, user.proposal);
+  assert.equal(blocked.status, 503);
+  assert.deepEqual(await blocked.json(), { error: 'hevy_unavailable' });
+  assert.equal(fake.calls.length, calls, 'ni el GET');
+
+  fake.state.spec = specWith(undefined, { '/v1/otra': {} });
+  assert.equal(await checkHevySpecDrift(), 'drift', 'otra deriva, con la forma de rutina de routine-body.ts');
+  assert.ok(!routineWritesBlocked());
+  const res = await decide(user.token, user.proposal);
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as RoutineProposalView).status, 'applied');
 });

@@ -39,6 +39,7 @@ import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEV
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi } from './hevy/client.js';
 import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
+import { routineWritesBlocked } from './hevy/spec-drift.js';
 import { hevyAccessToken, hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
 
@@ -204,6 +205,7 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
   const routineKey = `${userId}:${row.routineId}`;
   if (row.status !== 'proposed' || row.updatedAt.getTime() !== seen.updatedAt || applying.has(row.id) || writingRoutines.has(routineKey)) return { error: API_ERRORS.closed };
   if (!writesOn()) return { error: API_ERRORS.writeOff };
+  if (routineWritesBlocked()) return { error: API_ERRORS.hevyUnavailable };
   const conn = getHevyConnection(userId);
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (row.source === 'agent' && !agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
@@ -246,6 +248,7 @@ export function dismissRoutineProposal(userId: number, seen: SeenProposal): Rout
  *  se aplica ya. con hevy conectado y la puerta de ia de hevy abierta; si no, no cambia nada */
 export async function confirmAgentRoutineChange(userId: number, proposal: WeeklyProposalRow, seen: SeenProposal): Promise<{ ok: true } | { error: RoutineApplyError }> {
   if (!writesOn()) return { error: API_ERRORS.writeOff };
+  if (routineWritesBlocked()) return { error: API_ERRORS.hevyUnavailable };
   const conn = getHevyConnection(userId);
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (!agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
