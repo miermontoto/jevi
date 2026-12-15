@@ -1,6 +1,7 @@
 // el historial del titular para el motor (@jevi/metrics), leído de lo guardado: entrenos de hevy (su payload con zod
-// tolerante: un ejercicio o una serie que no se entiende se salta, nunca tumba la petición), plantillas, rangos de
-// las rutinas, el peso que cuenta cada día y la ingesta con su completitud. con `hevy: false` no entra nada de hevy
+// tolerante: un ejercicio o una serie que no se entiende se salta, nunca tumba la petición; sus títulos, en una línea
+// sin caracteres de control: el bundle llega a un agente), plantillas, rangos de las rutinas, el peso que cuenta cada
+// día y la ingesta con su completitud. con `hevy: false` no entra nada de hevy
 // (para la puerta de ia de hevy). y el objetivo del titular con sus objetivos propios, que se fijan a mano o al
 // confirmar una propuesta de la revisión semanal por el mismo camino. ningún valor de salud va a logs ni spans
 import { z } from 'zod';
@@ -44,6 +45,8 @@ import { getBodyProfile } from '../queries/users.js';
 import { listEffectiveWeights } from '../queries/weights.js';
 import { getUserGoal, saveUserTargets, type SeenProposal } from '../queries/weekly.js';
 import type { UserGoalRow } from '../db/schema.js';
+import { oneLine } from './agent/untrusted.js';
+import { AGENT_TEXT_MAX } from '../constants.js';
 
 // dos años: de sobra para el kalman y los récords, y acota cada petición
 export const METRICS_HISTORY_DAYS = 728;
@@ -68,6 +71,7 @@ const payloadSchema = z.object({ exercises: z.array(z.unknown()).nullish() });
 
 type ParsedSet = z.infer<typeof setSchema>;
 
+const titleOf = (title: string | null | undefined): string => oneLine(title, AGENT_TEXT_MAX.name) ?? '';
 const oneOf = <T extends string>(values: readonly T[], value: string | null | undefined, fallback: T): T => values.find((v) => v === value) ?? fallback;
 
 // los ejercicios que se entienden de un payload guardado, con sus series
@@ -86,7 +90,7 @@ function exercisesOf(payloadJson: string | null): { templateId: string; title: s
       const set = setSchema.safeParse(value);
       return set.success ? [set.data] : [];
     });
-    return [{ templateId: exercise.data.exercise_template_id, title: exercise.data.title ?? '', sets }];
+    return [{ templateId: exercise.data.exercise_template_id, title: titleOf(exercise.data.title), sets }];
   });
 }
 
@@ -130,12 +134,12 @@ export function loadHistory(userId: number, timezone: string, from: string, to: 
     if (date < from || date > to) return [];
     const exercises = exercisesOf(row.payloadJson).map(({ sets, ...exercise }): ExerciseInput => ({ ...exercise, sets: sets.map(setInput) }));
     const durationMin = row.endTime ? Math.max(0, Math.round((row.endTime.getTime() - startMs) / MS_PER_MINUTE)) : 0;
-    return [{ id: row.id, title: row.title ?? '', date, startMs, durationMin, exercises, hevy_derived: row.hevyDerived }];
+    return [{ id: row.id, title: titleOf(row.title), date, startMs, durationMin, exercises, hevy_derived: row.hevyDerived }];
   });
   const templates = keep(listMetricsTemplates(userId)).map(
     (row): TemplateInput => ({
       id: row.id,
-      title: row.title ?? '',
+      title: titleOf(row.title),
       type: oneOf(EXERCISE_TYPES, row.type, DEFAULT_EXERCISE),
       primary: row.primary ?? '',
       secondary: row.secondary ?? [],

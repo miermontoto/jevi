@@ -24,22 +24,27 @@ export const PHOTO = {
 } as const;
 export const SUBSCRIPTION: FakeAnnounce = { version: RUNNER_VERSION, features: [...AGENT_DISCOVERY_FEATURES], backend: { id: V0_BACKEND.claudeCode, info: { auth_method: SUBSCRIPTION_AUTH_METHOD } } };
 
-export function agentTestEnv(prefix: string) {
-  const env = nutritionTestEnv(prefix);
+/** el host falso con lo de jevi, instalado; restore vuelve a poner el de verdad que instaló app.ts */
+export function installFakeAgentHost() {
   const host = createFakeHost<AgentRunKind, AgentExt>({
     ...agentHostOptions,
     mcp: { serverName: AGENT_MCP.serverName, url: `${TEST_ORIGIN}${AGENT_MCP.path}`, scope: AGENT_MCP.scope },
     defaults: { run: () => ({ subjectKind: null, subjectId: null, hevyDerived: false }), runner: () => ({}) },
   });
-  // el de verdad que instaló app.ts vuelve al limpiar
   const real: AgentHost | null = agentHost();
   installAgentHost(host);
+  return { host, real, restore: () => installAgentHost(real) };
+}
+
+export function agentTestEnv(prefix: string) {
+  const env = nutritionTestEnv(prefix);
+  const { host, real, restore } = installFakeAgentHost();
   return {
     ...env,
     host,
     real,
     cleanup: () => {
-      installAgentHost(real);
+      restore();
       env.cleanup();
     },
   };
