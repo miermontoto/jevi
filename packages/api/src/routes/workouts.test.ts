@@ -2,7 +2,7 @@
 // prompt y sus tools, el bundle enviado con su hash, el lint rechazando ids y números inventados, informar), idempotente
 // por entreno y con cupo de una al día, la puerta de ia de hevy (bajo none solo el responsable; sin hevy conectado,
 // tampoco; bajo on_demand solo el botón), el re-encolado, el fallo a la vista y su reapertura con el botón, las
-// evaluaciones previas, un run que se queda sin la puerta en cola y el feed en vivo
+// evaluaciones previas, un run que se queda sin la puerta en cola, el feed en vivo y una pregunta al titular
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
@@ -237,4 +237,29 @@ test('el feed en vivo por runs.events: las últimas tool calls, solo las de jevi
   );
   assert.ok(!raw.includes('98765') && !raw.includes('ssh') && !raw.includes('Read'), 'ni argumentos, ni prosa, ni otras tools');
   assert.equal((await app.request(`/api/agent/runs/${view.runId}/feed`, { headers: cookie(testUser('workout-feed-other').token) })).status, 404, 'solo el titular');
+});
+
+test('con el host falso el agente pregunta: el run espera, el titular contesta y el segmento siguiente lee la respuesta', async () => {
+  const user = await workoutUser('workout-ask');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const first = await claim(host, user.daemon!);
+  const options = [
+    { id: 'tired', label: 'Cansado' },
+    { id: 'time', label: 'Sin tiempo' },
+  ];
+  const asked = await callTool(host, first.token, AGENT_TOOL.askUser, { kind: 'choice', text: '¿Por qué cortaste la sesión?', options });
+  assert.ok(asked.ok, JSON.stringify(asked));
+  const questionId = asked.data.questionId as number;
+  assert.equal(host.questions.get(user.userId, questionId)?.runId, view.runId, 'guardada en el host instalado');
+  assert.ok(!toolNames(host, first.token).includes(AGENT_TOOL.askUser), 'una por run');
+  await done(user.daemon!, first.run);
+  assert.equal(host.runs.get(user.userId, view.runId!)?.status, RUN_STATUS.waiting);
+  const [waiting] = (await statusOf(user.token)).evaluations;
+  assert.deepEqual([waiting!.question?.id, waiting!.question?.options, waiting!.live], [questionId, options, false]);
+
+  assert.equal((await send(user.token, 'POST', `/api/agent/questions/${questionId}/answer`, { answer: 'time' })).status, 204);
+  const second = await claim(host, user.daemon!);
+  assert.ok(second.run.segment === 2 && second.run.prompt.includes(`${AGENT_TOOL.getAnswer} (questionId ${questionId})`), 'el prompt manda leer la respuesta');
+  const read = await callTool(host, second.token, AGENT_TOOL.getAnswer, { questionId });
+  assert.ok(read.ok && read.data.status === 'answered' && read.data.answer === 'time', JSON.stringify(read));
 });
