@@ -21,7 +21,7 @@ import {
   type MealSlot,
 } from '@jevi/contracts';
 import { countAuditSince, recordAudit } from '../../queries/audit.js';
-import { hasActiveConsent } from '../../queries/consents.js';
+import { consentInForce } from '../../queries/consents.js';
 import {
   confirmMealEstimate,
   createMealEstimate,
@@ -59,7 +59,7 @@ export const mealEstimateView = (row: MealEstimateRow): MealEstimateView => ({
 export function agentReady(userId: number): { host: AgentHost } | { error: AgentError } {
   const host = agentHost();
   if (!host) return { error: AGENT_ERRORS.noRunner };
-  if (!hasActiveConsent(userId, AI_PROCESSING_CONSENT)) return { error: AGENT_ERRORS.aiConsent };
+  if (!consentInForce(userId, AI_PROCESSING_CONSENT)) return { error: AGENT_ERRORS.aiConsent };
   if (!host.machines.list(userId).some((m) => m.confirmedAt !== null && !m.paused)) return { error: AGENT_ERRORS.noRunner };
   return { host };
 }

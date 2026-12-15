@@ -9,7 +9,7 @@ import { RUN_STATUS } from '@platform/runner-host';
 import { AGENT_ERRORS, HEALTH_DATA_CONSENT, type AgentError, type WeeklyTrigger, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
 import { config } from '../../config.js';
 import { countAuditSince, recordAudit } from '../../queries/audit.js';
-import { hasActiveConsent } from '../../queries/consents.js';
+import { consentInForce } from '../../queries/consents.js';
 import { hasSyncedHevyWorkout, latestSyncedWorkout, listRecentHevyWorkoutIds } from '../../queries/hevy.js';
 import { agentOptInSince, hasAgentOptIn } from '../../queries/weekly.js';
 import {
@@ -50,7 +50,7 @@ export const workoutEvaluationView = (row: WorkoutEvaluationRow): WorkoutEvaluat
 function workoutReady(userId: number): { host: AgentHost } | { error: AgentError } {
   const ready = agentReady(userId);
   if ('error' in ready) return ready;
-  if (!hasActiveConsent(userId, HEALTH_DATA_CONSENT)) return { error: AGENT_ERRORS.closed };
+  if (!consentInForce(userId, HEALTH_DATA_CONSENT)) return { error: AGENT_ERRORS.closed };
   return agentAccess(userId).hevy ? ready : { error: AGENT_ERRORS.hevyGate };
 }
 

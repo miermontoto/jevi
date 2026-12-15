@@ -48,7 +48,7 @@ export const requireSameOrigin: MiddlewareHandler = async (c, next) =>
 
 // una escritura sin los términos vigentes aceptados, fuera de TERMS_EXEMPT_WRITES (el gate la para)
 export const termsPending = (c: Context, userId: number): boolean =>
-  isWrite(c.req.method) && !TERMS_EXEMPT_WRITES.has(`${c.req.method} ${c.req.path}`) && !hasActiveConsent(userId, TERMS_CONSENT);
+  isWrite(c.req.method) && !TERMS_EXEMPT_WRITES.some((route) => route.test(`${c.req.method} ${c.req.path}`)) && !hasActiveConsent(userId, TERMS_CONSENT);
 
 // rgpd art. 9: sin el consentimiento de salud vigente no se lee ni se escribe nada de salud (el mismo que pide hevy), ni
 // sin los términos (una escritura ya los pasó en el gate; la sesión de solo lectura del escaparate no los acepta)

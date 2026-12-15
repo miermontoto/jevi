@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { createLogger, runJob, type JobContext } from '@platform/observability';
 import { DEFAULT_TIMEZONE, HEALTH_DATA_CONSENT } from '@jevi/contracts';
-import { hasActiveConsent } from '../../queries/consents.js';
+import { consentInForce } from '../../queries/consents.js';
 import {
   applyHevyWorkouts,
   findHevyConnectionByHevyUser,
@@ -218,12 +218,12 @@ async function pollEvents(run: SyncRun, conn: HevyConnection, watermark: Date): 
   });
 }
 
-// una pasada sobre la conexión activa del titular, solo con su consentimiento de datos de salud vigente (nada si no).
+// una pasada sobre la conexión activa del titular, solo con los términos y su consentimiento de salud vigentes (nada si no).
 // un 401 que sobrevive al refresh rompe ese enlace, y solo ese: si entretanto el titular se re-enlazó, el nuevo
 // sigue intacto
 async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection) => Promise<void>): Promise<void> {
   const conn = getHevyConnection(userId);
-  if (conn?.status !== 'active' || !hasActiveConsent(userId, HEALTH_DATA_CONSENT)) return;
+  if (conn?.status !== 'active' || !consentInForce(userId, HEALTH_DATA_CONSENT)) return;
   const run: SyncRun = {
     userId,
     hevyUserId: conn.hevyUserId,
@@ -359,7 +359,7 @@ export function receiveHevyWorkout(hevyUserId: string, workoutId: string): HevyW
   if (deliveries.has(key)) return 'duplicate';
   const conn = findHevyConnectionByHevyUser(hevyUserId);
   if (!conn) return 'unknown_user';
-  if (!hasActiveConsent(conn.userId, HEALTH_DATA_CONSENT)) return 'no_consent';
+  if (!consentInForce(conn.userId, HEALTH_DATA_CONSENT)) return 'no_consent';
   deliveries.set(key, now + HEVY_WEBHOOK_DEDUPE_MS);
   touchHevyActivity(conn.userId, new Date(now), HEVY_POLL.touchMs);
   enqueueHevySync(conn.userId, `workout:${workoutId}`, () => syncHevyWorkout(conn.userId, workoutId));

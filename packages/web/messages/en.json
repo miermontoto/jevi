@@ -272,7 +272,7 @@
   "terms_gate_body_changed": "The terms of use have been updated. Read them and accept them again to keep using jevi.",
   "terms_age_statement": "I'm 16 or older.",
   "terms_gate_accept": "Accept",
-  "terms_gate_decline": "Don't want to accept them? You can still sign out, download your data or delete your account in",
+  "terms_gate_decline": "Don't want to accept them? You can still disconnect Hevy, unpair your runners, download your data, delete your account or sign out in",
   "error_generic": "Something went wrong. Please try again.",
   "error_not_found": "This page doesn't exist.",
   "error_home": "Back to home",

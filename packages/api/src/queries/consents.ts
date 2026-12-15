@@ -1,6 +1,6 @@
 // ledger de consentimientos (rgpd art. 9): conceder cierra el vigente del mismo tipo y abre uno nuevo
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { CONSENT_VERSIONS, type ConsentKind, type Locale } from '@jevi/contracts';
+import { CONSENT_VERSIONS, TERMS_CONSENT, type ConsentKind, type Locale } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import { consents, type Consent } from '../db/schema.js';
 
@@ -48,3 +48,7 @@ export const hasActiveConsent = (userId: number, kind: ConsentKind): boolean =>
     .from(consents)
     .where(and(eq(consents.userId, userId), eq(consents.kind, kind), eq(consents.version, CONSENT_VERSIONS[kind]), isNull(consents.withdrawnAt)))
     .get() !== undefined;
+
+// lo que permite tratar datos de `kind` (sincronizar, programar, reclamar, conectar, vincular): los términos vigentes y
+// ese consentimiento. hasActiveConsent a secas solo dice si está dado (la tarjeta que lo retira)
+export const consentInForce = (userId: number, kind: ConsentKind): boolean => hasActiveConsent(userId, TERMS_CONSENT) && hasActiveConsent(userId, kind);

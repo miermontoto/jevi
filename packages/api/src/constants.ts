@@ -178,15 +178,19 @@ export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
   HEVY_WEBHOOK_PATH,
 ]);
 export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/'] as const;
-// escrituras que no esperan a los términos: aceptarlos (o retirar un consentimiento), el idioma de la pantalla que
-// los pide, cerrar las otras sesiones y borrar la cuenta (el logout es pre-auth y la exportación, una lectura)
-export const TERMS_EXEMPT_WRITES: ReadonlySet<string> = new Set([
-  'POST /api/consents',
-  'POST /api/consents/withdraw',
-  'PATCH /api/me',
-  'POST /api/sessions/logout-others',
-  'POST /api/account/delete',
-]);
+// escrituras (`MÉTODO /ruta`) que no esperan a los términos: aceptarlos (o retirar un consentimiento), el idioma de la
+// pantalla que los pide, cerrar las otras sesiones, borrar la cuenta y lo que reduce el tratamiento (desconectar hevy,
+// desvincular una máquina, quitar una petición fija: la ruta no deja ponerla sin ellos). el logout es pre-auth y la
+// exportación, una lectura
+export const TERMS_EXEMPT_WRITES: readonly RegExp[] = [
+  /^POST \/api\/consents(\/withdraw)?$/,
+  /^PATCH \/api\/me$/,
+  /^POST \/api\/sessions\/logout-others$/,
+  /^POST \/api\/account\/delete$/,
+  /^POST \/api\/hevy\/disconnect$/,
+  /^DELETE \/api\/agent\/machines\/\d+$/,
+  /^PUT \/api\/(weekly|workouts)\/standing$/,
+];
 // escrituras de máquinas (webhook firmado, daemon del runner): sin navegador no hay Sec-Fetch-Site
 export const MACHINE_WRITE_PATHS: ReadonlySet<string> = new Set([HEVY_WEBHOOK_PATH]);
 export const MACHINE_WRITE_PREFIXES = ['/api/runner/'] as const;

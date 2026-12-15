@@ -3,8 +3,9 @@
 // de salud; pedir, además, bajo el de ia, con un runner confirmado y la puerta de ia de hevy abierta
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import type { WorkoutEvaluationsResponse, WorkoutEvaluationView } from '@jevi/contracts';
+import { TERMS_CONSENT, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
 import { config } from '../config.js';
+import { hasActiveConsent } from '../queries/consents.js';
 import { setAgentOptIn } from '../queries/weekly.js';
 import { reportWorkoutEvaluation, requestWorkoutEvaluation, workoutStatus } from '../services/agent/workout.js';
 import { idSchema } from './nutrition-schemas.js';
@@ -27,6 +28,8 @@ workouts.get('/evaluations', (c) => c.json<WorkoutEvaluationsResponse>(workoutSt
 workouts.put('/standing', async (c) => {
   const body = standingSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return invalid(c);
+  // quitarla no espera a los términos (TERMS_EXEMPT_WRITES); ponerla, sí
+  if (body.data.enabled && !hasActiveConsent(c.get('user').id, TERMS_CONSENT)) return c.json({ error: API_ERRORS.terms }, HTTP_STATUS.forbidden);
   if (body.data.enabled && config.hevyAiApproval === 'on_demand') return c.json({ error: API_ERRORS.closed }, AGENT_ERROR_STATUS.closed);
   setAgentOptIn(c.get('user').id, 'workout', body.data.enabled);
   return c.body(null, HTTP_STATUS.noContent);
