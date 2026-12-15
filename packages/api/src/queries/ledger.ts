@@ -3,7 +3,7 @@
 // de instalación y el último id de titular que repartió, saber si un borrado ya está en esta, apuntarlo, adoptar el id
 // de instalación y que esta no vuelva a repartir un id que la otra ya usó
 import Database from 'better-sqlite3';
-import { and, asc, eq, getTableName, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableName, lt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import type { DeletionScope } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
@@ -67,6 +67,9 @@ export const hasLedgerEntry = ({ subject, scope, at }: LedgerEntry): boolean =>
 export const insertLedgerEntry = (entry: LedgerEntry): void => {
   getDb().insert(deletionLedger).values(entry).onConflictDoNothing().run();
 };
+
+// retención: los apuntes de antes de `before`
+export const pruneDeletionLedger = (before: Date): number => getDb().delete(deletionLedger).where(lt(deletionLedger.at, before)).run().changes;
 
 // una base restaurada de antes de app_meta recibe al migrarse un id nuevo: toma el de la instalación de la que viene
 export const setInstanceId = (instanceId: string): void => {

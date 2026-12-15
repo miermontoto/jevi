@@ -167,6 +167,10 @@ export const ACCOUNT_EXPORT_FILE_PREFIX = 'jevi-export-';
 // sujetos del ledger de borrados: un titular o todos (purge-hevy --all)
 export const DELETION_SUBJECT_USER_PREFIX = 'user:';
 export const DELETION_SUBJECT_ALL = 'all';
+// un apunte del ledger prueba 3 años (con un 29 de febrero) que el borrado se hizo, la prescripción de la lopdgdd; el
+// replay solo necesita los de BACKUP.maxAgeMs. se poda una vez al día
+export const DELETION_LEDGER_RETENTION_MS = (3 * 365 + 1) * 24 * 60 * 60_000;
+export const DELETION_LEDGER_PRUNE_INTERVAL_MS = 24 * 60 * 60_000;
 // la fila de app_meta con el id de la instalación (la siembra la migración que crea la tabla)
 export const INSTANCE_ID_KEY = 'instance_id';
 
