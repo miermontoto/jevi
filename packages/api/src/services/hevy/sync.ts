@@ -42,6 +42,7 @@ import {
 } from '../../constants.js';
 import { HevyConfigError, HevyHttpError, HevyInvalidGrantError, HevyShapeError, type HevyApi, type HevyPage } from './client.js';
 import { hevyApiFor, hevyAvailable, HevyNotConnectedError } from './tokens.js';
+import { refreshCodeRoutineProposals } from '../routines.js';
 
 const log = createLogger('hevy');
 
@@ -240,7 +241,7 @@ async function withRun(userId: number, task: (run: SyncRun, conn: HevyConnection
 }
 
 /** una pasada: backfill prioritario si falta, si no eventos, pesos recientes y un tramo del backfill perezoso; y
- * en ambos casos rutinas (si tocan) y las plantillas que falten. los cursores que devuelve cada recorrido se guardan
+ * en ambos casos rutinas (si tocan), las plantillas que falten y las propuestas de doble progresión. los cursores que devuelve cada recorrido se guardan
  * al final también: un recorrido sin página por el tope de la pasada deja su cursor intacto, no a null */
 export const syncHevy = (userId: number): Promise<void> =>
   withRun(userId, async (run, conn) => {
@@ -259,6 +260,7 @@ export const syncHevy = (userId: number): Promise<void> =>
     await syncRoutines(run, conn.routinesSyncedAt);
     await fillTemplates(run, conn.eventsWatermark ? conn.lastSyncAt : null);
     setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
+    refreshCodeRoutineProposals(userId, run.hevyUserId, run.timeZone, Date.now());
   });
 
 /** un entreno concreto (webhook workout.created); sin backfill hecho, ya lo traerá él. created es alta: si ya está
@@ -270,6 +272,7 @@ export const syncHevyWorkout = (userId: number, workoutId: string): Promise<void
     if (!workout) return;
     applyHevyWorkouts(userId, run.hevyUserId, { upserts: parseAll(workoutSchema, [workout], 'entreno').map(workoutRow), tombstones: [], timeZone: run.timeZone });
     await fillTemplates(run, run.startedAt);
+    refreshCodeRoutineProposals(userId, run.hevyUserId, run.timeZone, Date.now());
   });
 
 // ---------- cola por titular ----------

@@ -1,7 +1,8 @@
 // hevy falso en proceso para los tests: sustituye el fetch global y enruta hevy.com, api.hevyapp.com y
 // developers.hevy.com a una app hono con oauth (codes de un uso, refresh tokens rotativos de un uso), los
-// listados paginados (pageSize > 10 → 400), el feed de eventos y la spec con etag. cualquier otro host lanza: los
-// tests nunca salen a la red
+// listados paginados (pageSize > 10 → 400), el feed de eventos, el GET y el PUT de una rutina y la spec con etag.
+// cualquier otro host lanza: los tests nunca salen a la red
+import { context, trace } from '@opentelemetry/api';
 import { Hono, type Context } from 'hono';
 import type { HevyBodyMeasurement, HevyRoutine, HevyTemplate, HevyWorkout } from '../services/hevy/client.js';
 
@@ -11,6 +12,12 @@ const MAX_PAGE_SIZE = 10;
 const MAX_TEMPLATE_PAGE_SIZE = 100;
 const EPOCH = '1970-01-01T00:00:00Z';
 export const FAKE_SPEC_ETAG = '"spec-v1"';
+// lo que el GET de una rutina trae y su PUT no admite (spec de hevy): el PUT falso los rechaza con 400
+const ROUTINE_READ_ONLY = { routine: ['id', 'created_at', 'updated_at'], exercise: ['index', 'title'], set: ['index'] } as const;
+const ROUTINE_UPDATE_STEP_MS = 1000;
+
+type Json = Record<string, unknown>;
+const hasAny = (item: unknown, keys: readonly string[]): boolean => typeof item === 'object' && item !== null && keys.some((key) => key in item);
 
 type RawEvent = Record<string, unknown> & { at: number };
 
@@ -58,6 +65,48 @@ export function makeWorkout(id: string, startMs: number, { updatedMs = startMs +
   };
 }
 
+// una rutina de hevy como la documenta su GET (sin notas de rutina): por ejercicio un calentamiento y `sets` series
+// efectivas con su peso y rango; campos que jevi no conoce (de la rutina, del ejercicio, de la serie y de su rango) para
+// ver que el PUT los devuelve tal cual. con `notes`, un GET que sí trae las notas de la rutina
+export function makeRoutine(
+  id: string,
+  exercises: { template: string; weightKg: number; repMin: number; repMax: number; rest?: number; sets?: number }[],
+  { updatedMs = Date.now() - 86_400_000, title = `routine ${id}`, notes }: { updatedMs?: number; title?: string; notes?: string } = {},
+): HevyRoutine {
+  return {
+    id,
+    title,
+    folder_id: 7,
+    updated_at: iso(updatedMs),
+    created_at: iso(updatedMs - 86_400_000),
+    ...(notes === undefined ? {} : { notes }),
+    future_field: { kept: true },
+    exercises: exercises.map(({ template, weightKg, repMin, repMax, rest = 120, sets = 3 }, index) => ({
+      index,
+      title: template.toLowerCase(),
+      rest_seconds: rest,
+      notes: `notas ${template}`,
+      exercise_template_id: template,
+      superset_id: null,
+      tempo: '3-1-1',
+      sets: [
+        { index: 0, type: 'warmup', weight_kg: weightKg / 2, reps: 8, rep_range: null, distance_meters: null, duration_seconds: null, custom_metric: null },
+        ...Array.from({ length: sets }, (_, i) => ({
+          index: i + 1,
+          type: 'normal',
+          weight_kg: weightKg,
+          reps: null,
+          rep_range: { start: repMin, end: repMax, unit: 'reps' },
+          distance_meters: null,
+          duration_seconds: null,
+          custom_metric: null,
+          rest_hint: i,
+        })),
+      ],
+    })),
+  } as HevyRoutine;
+}
+
 // con `inflated`, hevy miente: anuncia ese page_count y sirve páginas vacías pasado el final
 const pageOf = <T>(inflated: number | null, c: Context, items: T[], max: number, key: string) => {
   const page = Number(c.req.query('page') ?? 1);
@@ -87,6 +136,18 @@ export function installFakeHevy() {
     // último formulario recibido en /api/token
     lastTokenForm: null as URLSearchParams | null,
     inflatedPageCount: null as number | null,
+    // los cuerpos de PUT de rutina recibidos, tal cual
+    routinePuts: [] as Json[],
+    // el PUT responde 200 sin aplicar nada (hevy lo ignora)
+    routinePutIgnored: false,
+    // el siguiente PUT responde `status`, aplicándolo o no
+    routinePutFailure: null as { status: number; applied: boolean } | null,
+    // hevy guarda otra cosa que lo enviado (normaliza, pierde un campo o una serie)
+    routinePutTransform: null as ((routine: HevyRoutine) => void) | null,
+    // el PUT no responde hasta que se resuelve (una escritura en curso)
+    routinePutHold: null as Promise<void> | null,
+    // las llamadas hechas dentro de un span activo (las que el fetch instrumentado trazaría y llevarían traceparent)
+    traced: [] as string[],
   };
 
   const issue = (user: string) => {
@@ -161,6 +222,42 @@ export function installFakeHevy() {
     return workout ? c.json(workout) : c.json({ error: 'not found' }, 404);
   });
   api.get('/routines', (c) => pageOf(state.inflatedPageCount, c, c.get('user').routines, MAX_PAGE_SIZE, 'routines'));
+  api.get('/routines/:id', (c) => {
+    const routine = c.get('user').routines.find((r) => r.id === c.req.param('id'));
+    return routine ? c.json({ routine }) : c.json({ error: 'not found' }, 404);
+  });
+  // como hevy: el cuerpo es {routine} sin los campos de solo lectura (400 si llega alguno), se guarda tal cual
+  // (también lo desconocido) con su id, su created_at, el index de cada ejercicio y serie, el título de cada ejercicio
+  // y un updated_at que siempre crece
+  api.put('/routines/:id', async (c) => {
+    const user = c.get('user');
+    const at = user.routines.findIndex((r) => r.id === c.req.param('id'));
+    if (at < 0) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => null)) as { routine?: Json & { exercises?: (Json & { sets?: Json[] })[] } } | null;
+    const routine = body?.routine;
+    const exercises = routine?.exercises;
+    if (!routine || !Array.isArray(exercises) || exercises.some((e) => typeof e.exercise_template_id !== 'string' || !Array.isArray(e.sets))) return c.json({ error: 'invalid body' }, 400);
+    const readOnly = hasAny(routine, ROUTINE_READ_ONLY.routine) || exercises.some((e) => hasAny(e, ROUTINE_READ_ONLY.exercise) || e.sets!.some((set) => hasAny(set, ROUTINE_READ_ONLY.set)));
+    if (readOnly) return c.json({ error: 'read-only field' }, 400);
+    state.routinePuts.push(body as Json);
+    await state.routinePutHold;
+    const failure = state.routinePutFailure;
+    state.routinePutFailure = null;
+    const current = user.routines[at]!;
+    if (!state.routinePutIgnored && (!failure || failure.applied)) {
+      const titleOf = (templateId: string) =>
+        current.exercises?.find((e) => e.exercise_template_id === templateId)?.title ?? [...BUILTIN_TEMPLATES, ...user.templates].find((t) => t.id === templateId)?.title ?? null;
+      user.routines[at] = {
+        ...routine,
+        id: current.id,
+        created_at: current.created_at,
+        updated_at: iso(Math.max(Date.now(), Date.parse(current.updated_at!) + ROUTINE_UPDATE_STEP_MS)),
+        exercises: exercises.map((e, index) => ({ ...e, index, title: titleOf(e.exercise_template_id as string), sets: e.sets!.map((set, i) => ({ ...set, index: i })) })),
+      } as HevyRoutine;
+      state.routinePutTransform?.(user.routines[at]!);
+    }
+    return failure ? c.body(null, failure.status as 503) : c.json({ routine: user.routines[at] });
+  });
   api.get('/exercise_templates', (c) => pageOf(state.inflatedPageCount, c, [...BUILTIN_TEMPLATES, ...c.get('user').templates], MAX_TEMPLATE_PAGE_SIZE, 'exercise_templates'));
   api.get('/exercise_templates/:id', (c) => {
     const template = [...BUILTIN_TEMPLATES, ...c.get('user').templates].find((t) => t.id === c.req.param('id'));
@@ -174,6 +271,7 @@ export function installFakeHevy() {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (!HOSTS.has(url.host)) throw new Error(`red bloqueada en los tests: ${url.origin}`);
+    if (trace.getSpan(context.active())) state.traced.push(`${request.method} ${url.host}${url.pathname}`);
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
     return app.fetch(new Request(`http://fake/${url.host}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body }));
   };
@@ -215,6 +313,7 @@ export function installFakeHevy() {
     setRoutines(id: string, routines: HevyRoutine[]): void {
       user(id).routines = routines;
     },
+    routine: (id: string, routineId: string): HevyRoutine | null => user(id).routines.find((r) => r.id === routineId) ?? null,
     setMeasurements(id: string, measurements: HevyBodyMeasurement[]): void {
       user(id).measurements = measurements;
     },

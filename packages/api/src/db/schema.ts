@@ -21,6 +21,9 @@ import {
   MEAL_ITEM_BASES,
   MEAL_SLOTS,
   MEAL_STATUSES,
+  ROUTINE_FAILURES,
+  ROUTINE_PROPOSAL_SOURCES,
+  ROUTINE_PROPOSAL_STATUSES,
   UNITS,
   WEEKLY_PROPOSAL_KINDS,
   WEEKLY_PROPOSAL_STATUSES,
@@ -30,7 +33,9 @@ import {
   type Goal,
   type MealProposal,
   type Nutrients,
+  type RoutineChange,
   type RoutineChangeProposal,
+  type RoutineEvidence,
   type TargetsProposal,
   type UserTargets,
   type WeekBundle,
@@ -605,6 +610,43 @@ export const weeklyProposal = sqliteTable(
   (t) => [uniqueIndex('uq_weekly_proposal').on(t.evaluationId, t.kind, t.subject), index('idx_weekly_proposal_user').on(t.userId)],
 );
 
+// ---------- escritura de rutinas (j6a) ----------
+// un cambio propuesto sobre un ejercicio de una rutina de hevy: de la doble progresión (code) o de una propuesta semanal
+// confirmada (agent). basis la identifica con la rutina y el ejercicio: el último entreno de la evidencia o la propuesta
+// semanal, así regenerar tras cada sync no duplica nada. todo sale de hevy: la desconexión y purge-hevy las borran con
+// la respuesta guardada
+export const routineProposal = sqliteTable(
+  'routine_proposal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    source: text('source', { enum: ROUTINE_PROPOSAL_SOURCES }).notNull(),
+    weeklyProposalId: integer('weekly_proposal_id').references(() => weeklyProposal.id, { onDelete: 'cascade' }),
+    routineId: text('routine_id').notNull(),
+    routineTitle: text('routine_title'),
+    exerciseId: text('exercise_id').notNull(),
+    exerciseTitle: text('exercise_title'),
+    basis: text('basis').notNull(),
+    change: text('change', { mode: 'json' }).$type<RoutineChange>().notNull(),
+    before: text('before_state', { mode: 'json' }).$type<RoutineChange>().notNull(),
+    evidence: text('evidence', { mode: 'json' }).$type<RoutineEvidence>().notNull(),
+    // updated_at de la rutina guardada al proponerla: si en hevy se movió, superseded. null = desconocido (igual)
+    baseUpdatedAt: integer('base_updated_at', { mode: 'timestamp_ms' }),
+    status: text('status', { enum: ROUTINE_PROPOSAL_STATUSES }).notNull().default('proposed'),
+    failure: text('failure', { enum: ROUTINE_FAILURES }),
+    // la rutina tal como la devolvió el GET de justo antes del PUT (en cuanto sale uno): lo que restore-routine vuelve a
+    // escribir
+    hevyBeforeJson: text('hevy_before_json'),
+    // la rutina tal como la devolvió el GET que verificó el PUT (aplicada o no)
+    hevyResponseJson: text('hevy_response_json'),
+    appliedAt: integer('applied_at', { mode: 'timestamp_ms' }),
+    hevyDerived: hevyDerived(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_routine_proposal').on(t.userId, t.routineId, t.exerciseId, t.basis), index('idx_routine_proposal_weekly').on(t.weeklyProposalId)],
+);
+
 // ---------- runners ----------
 // el servidor de autorización del daemon (dcr, consent, tokens; los per-run del mcp incluidos) y las tablas rh_* del kit
 // con las columnas de jevi (rh-extend.ts). sueltas para drizzle-kit y los trinquetes; los objetos, para los paquetes
@@ -629,3 +671,4 @@ export type MealPhotoRow = typeof mealPhoto.$inferSelect;
 export type UserGoalRow = typeof userGoal.$inferSelect;
 export type WeeklyEvaluationRow = typeof weeklyEvaluation.$inferSelect;
 export type WeeklyProposalRow = typeof weeklyProposal.$inferSelect;
+export type RoutineProposalRow = typeof routineProposal.$inferSelect;

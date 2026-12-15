@@ -1,6 +1,6 @@
 // la revisión semanal (/api/weekly): el estado de una semana (por defecto la última cerrada) con su evaluación y sus
 // propuestas, la petición fija de los lunes, el botón «revisa esta semana», informar de una evaluación y confirmar o
-// descartar una propuesta en la versión vista (los objetivos, por el mismo camino que a mano). todo bajo el consentimiento de salud;
+// descartar una propuesta en la versión vista (los objetivos, por el mismo camino que a mano; un cambio de rutina, escribiéndolo en hevy). todo bajo el consentimiento de salud;
 // pedir, además, bajo el de ia y con un runner confirmado
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
@@ -20,7 +20,7 @@ import { setAgentOptIn, type SeenProposal } from '../queries/weekly.js';
 import { goalView } from '../services/metrics.js';
 import { confirmWeeklyProposal, dismissWeeklyProposal, lastClosedWeek, reportWeeklyEvaluation, requestWeeklyEvaluation, weeklyStatus, type ProposalDecision } from '../services/agent/weekly.js';
 import { idSchema } from './nutrition-schemas.js';
-import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS } from '../constants.js';
+import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS, ROUTINE_ERROR_STATUS } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
@@ -35,9 +35,10 @@ const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HT
 const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
 const closed = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.closed }, AGENT_ERROR_STATUS.closed);
 const status = (c: Context<AppEnv>, weekStart: string) => c.json<WeeklyStatusResponse>(weeklyStatus(c.get('user').id, weekStart));
+// los de un cambio de rutina (escribirlo en hevy) además de no encontrada y ya decidida
 const decided = (c: Context<AppEnv>, result: ProposalDecision) => {
   if ('issues' in result) return c.json<TargetsErrorResponse>({ error: TARGETS_ERROR, issues: result.issues }, HTTP_STATUS.unprocessable);
-  if ('error' in result) return result.error === 'not_found' ? notFound(c) : closed(c);
+  if ('error' in result) return c.json({ error: result.error }, ROUTINE_ERROR_STATUS[result.error]);
   return c.json<GoalResponse>(goalView(c.get('user').id));
 };
 
@@ -74,7 +75,7 @@ weekly.post('/:id/report', (c) => {
 });
 
 // la propuesta vista (id y updatedAt); null si la petición no vale
-async function seenOf(c: Context<AppEnv>): Promise<SeenProposal | null> {
+export async function seenOf(c: Context<AppEnv>): Promise<SeenProposal | null> {
   const id = idSchema.safeParse(c.req.param('id'));
   const body = decisionSchema.safeParse(await c.req.json().catch(() => null));
   return id.success && body.success ? { id: id.data, updatedAt: body.data.updatedAt } : null;
@@ -82,7 +83,7 @@ async function seenOf(c: Context<AppEnv>): Promise<SeenProposal | null> {
 
 weekly.post('/proposals/:id/confirm', async (c) => {
   const seen = await seenOf(c);
-  return seen ? decided(c, confirmWeeklyProposal(c.get('user').id, seen, Date.now())) : invalid(c);
+  return seen ? decided(c, await confirmWeeklyProposal(c.get('user').id, seen, Date.now())) : invalid(c);
 });
 
 weekly.post('/proposals/:id/dismiss', async (c) => {

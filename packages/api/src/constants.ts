@@ -1,6 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
-import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51f';
 export const APP_NAME = 'jevi';
@@ -51,8 +51,9 @@ export const HEVY_PAGE_SIZE = 10;
 export const HEVY_TEMPLATE_PAGE_SIZE = 100;
 // fijados al crear la app oauth (el authorize no los lleva); se guardan con la conexión como constancia
 export const HEVY_SCOPES = 'read-workout read-routine modify-routine read-exercise read-body-measurement read-profile';
-// sin verificar en la documentación de hevy: ruta web de un entreno (el enlace "abrir en hevy")
+// sin verificar en la documentación de hevy: rutas web de un entreno y de una rutina (los enlaces "abrir en hevy")
 export const HEVY_WORKOUT_URL = 'https://hevy.com/workout/';
+export const HEVY_ROUTINE_URL = 'https://hevy.com/routine/';
 
 // oauth: state atado a la sesión en una cookie __Host- corta; el callback vuelve a ajustes → hevy
 export const HEVY_STATE_COOKIE = '__Host-jevi_hevy_state';
@@ -94,6 +95,23 @@ export const HEVY_POLL = {
   touchMs: 60 * 60_000,
 } as const;
 export const HEVY_RECENT_WORKOUTS = 20;
+
+// la escritura de rutinas en hevy (HEVY_ROUTINE_WRITE): apagada salvo on; un valor desconocido cuenta como off
+export const HEVY_ROUTINE_WRITE = { on: 'on', off: 'off' } as const;
+export type HevyRoutineWrite = (typeof HEVY_ROUTINE_WRITE)[keyof typeof HEVY_ROUTINE_WRITE];
+// la spec documenta notes en el cuerpo del PUT de una rutina pero no en su GET: si el PUT reemplaza la rutina entera,
+// escribirla sin ellas las borraría (y jevi nunca las vio para restaurarlas). mientras sea false, una rutina cuyo GET
+// no trae notes no se escribe (failed shape); la prueba en vivo de CLAUDE.md decide si pasa a true
+export const HEVY_PUT_KEEPS_ROUTINE_NOTES = false;
+// probe-routine --put solo escribe en una rutina con esta marca en el título: la copia desechable de la prueba en vivo
+export const HEVY_PROBE_TITLE_MARK = '[jevi-probe]';
+// escritura de rutinas (j6a): cada PUT de rutina gasta además un hueco de su propio presupuesto entre todos (plan §6: ≤ 18
+// por 5 min) y uno del tope del titular; ninguno espera (sin hueco, 429 y la propuesta sigue). cada aplicación son un GET,
+// el PUT y el GET que lo verifica, del presupuesto general
+export const HEVY_ROUTINE_PUT_BUDGET = { global: { requests: 18, windowMs: 5 * 60_000 }, perUser: { max: 6, windowMs: 5 * 60_000 } } as const;
+// propuestas de código: la doble progresión sobre los entrenos de los últimos 120 días, solo con la última sesión del
+// ejercicio en los últimos 28; las decididas se enseñan 14 días
+export const ROUTINE_PROPOSALS = { historyDays: 120, recentDays: 28, shownMs: 14 * 24 * 60 * 60_000 } as const;
 
 // webhook de la app oauth: hmac-sha256 del cuerpo crudo con el client secret; 200 en < 5 s o reintenta (1, 5 y 15
 // min), así que el mismo workoutId puede llegar varias veces
@@ -188,6 +206,7 @@ export const API_ERRORS = {
   ...NUTRITION_ERRORS,
   ...MEAL_LIBRARY_ERRORS,
   ...AGENT_ERRORS,
+  ...ROUTINE_ERRORS,
 } as const;
 
 export const HTTP_STATUS = {
@@ -204,7 +223,20 @@ export const HTTP_STATUS = {
   unsupportedMedia: 415,
   unprocessable: 422,
   tooManyRequests: 429,
+  unavailable: 503,
 } as const;
+
+// el http de cada motivo por el que no se aplicó una propuesta de rutina ahora (en hevy no cambió nada)
+export const ROUTINE_ERROR_STATUS = {
+  [API_ERRORS.notFound]: HTTP_STATUS.notFound,
+  [API_ERRORS.closed]: HTTP_STATUS.conflict,
+  [API_ERRORS.rateLimited]: HTTP_STATUS.tooManyRequests,
+  [API_ERRORS.hevyUnavailable]: HTTP_STATUS.unavailable,
+  [API_ERRORS.hevyDisconnected]: HTTP_STATUS.conflict,
+  [API_ERRORS.hevyGate]: HTTP_STATUS.forbidden,
+  [API_ERRORS.writeOff]: HTTP_STATUS.conflict,
+} as const;
+export type RoutineApplyError = keyof typeof ROUTINE_ERROR_STATUS;
 
 // ---------- agentes (j5) ----------
 // la puerta de ia de hevy (términos de hevy: sus datos solo llegan a una ia con su aprobación). none = solo las

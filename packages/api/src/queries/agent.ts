@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentOptIn, agentReply, deletionLedger, mealEstimate, mealPhoto, rhRun, runnerNotice, weeklyEvaluation, weeklyProposal, type RunnerNoticeRow } from '../db/schema.js';
+import { agentFoodRef, agentOptIn, agentReply, deletionLedger, mealEstimate, mealPhoto, rhRun, routineProposal, runnerNotice, weeklyEvaluation, weeklyProposal, type RunnerNoticeRow } from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const AI_SCOPE: DeletionScope = 'ai';
@@ -94,9 +94,10 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
 };
 
 /** lo que generó la ia para el titular (estimaciones con su foto y su propuesta, alimentos vistos, respuestas, los runs
- *  del kit con sus segmentos, feed, mensajes y preguntas en cascada, las revisiones semanales con sus propuestas y la
- *  petición fija de los lunes) y su apunte en el ledger de borrados; las comidas ya confirmadas y los objetivos que el
- *  titular aceptó son suyos y se quedan. los runs vivos se cancelan antes (revoke.ts), con sus tokens */
+ *  del kit con sus segmentos, feed, mensajes y preguntas en cascada, las revisiones semanales con sus propuestas y su
+ *  escritura en hevy, y la petición fija de los lunes) y su apunte en el ledger de borrados; las comidas ya confirmadas,
+ *  los objetivos que el titular aceptó y lo ya escrito en su rutina de hevy son suyos y se quedan. los runs vivos se
+ *  cancelan antes (revoke.ts), con sus tokens */
 export const purgeAiData = (userId: number): AuditCounts =>
   getDb().transaction((tx) => {
     const counts = {
@@ -105,6 +106,8 @@ export const purgeAiData = (userId: number): AuditCounts =>
       agentRuns: tx.delete(rhRun).where(eq(rhRun.userId, userId)).run().changes,
       agentFoodRefs: tx.delete(agentFoodRef).where(eq(agentFoodRef.userId, userId)).run().changes,
       agentReplies: tx.delete(agentReply).where(eq(agentReply.userId, userId)).run().changes,
+      // las escrituras en hevy de propuestas semanales, antes que ellas (la cascada no se contaría)
+      routineProposals: tx.delete(routineProposal).where(and(eq(routineProposal.userId, userId), eq(routineProposal.source, 'agent'))).run().changes,
       weeklyProposals: tx.delete(weeklyProposal).where(eq(weeklyProposal.userId, userId)).run().changes,
       weeklyEvaluations: tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.userId, userId)).run().changes,
       optIns: tx.delete(agentOptIn).where(eq(agentOptIn.userId, userId)).run().changes,

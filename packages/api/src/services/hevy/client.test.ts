@@ -2,11 +2,14 @@
 // sobres contra el hevy falso
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { makeWorkout } from '../../testing/fake-hevy.js';
+import { trace } from '@opentelemetry/api';
+import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { makeRoutine, makeWorkout } from '../../testing/fake-hevy.js';
 import { hevyTestEnv } from '../../testing/hevy-env.js';
 import { HEVY_BUDGET } from '../../constants.js';
 import { BudgetBusyError, createRequestBudget, type Clock } from '../../request-budget.js';
-import { createHevyApi, HevyConfigError, HevyHttpError, HevyInvalidGrantError, requestHevyTokens } from './client.js';
+import { createHevyApi, HevyConfigError, HevyHttpError, HevyInvalidGrantError, requestHevyTokens, reserveRoutineWrite } from './client.js';
+import { routinePutShape, writableRoutineSchema } from './routine-body.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-client-');
 after(cleanup);
@@ -112,4 +115,19 @@ test('un error del endpoint de tokens que no es invalid_grant es de configuraci�
   await assert.rejects(requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }), HevyConfigError);
   fake.state.clientSecret = null;
   await assert.rejects(requestHevyTokens({ grant_type: 'refresh_token', refresh_token: 'x' }), HevyInvalidGrantError);
+});
+
+test('el GET y el PUT de una rutina salen fuera de la traza en curso (sin span ni traceparent); el resto, dentro', async () => {
+  // un proveedor con contexto asíncrono, como en producción (sin exportador)
+  new NodeTracerProvider().register();
+  const api = await apiFor('u-untraced', await reserveRoutineWrite(0));
+  fake.setRoutines('u-untraced', [makeRoutine('rt-untraced', [{ template: 'BENCH', weightKg: 100, repMin: 3, repMax: 5 }])]);
+  fake.state.traced.length = 0;
+  await trace.getTracer('test').startActiveSpan('request', async (span) => {
+    const routine = writableRoutineSchema.parse(await api.routine('rt-untraced'));
+    assert.ok(await api.updateRoutine('rt-untraced', routinePutShape(routine)));
+    await api.workouts(1);
+    span.end();
+  });
+  assert.deepEqual(fake.state.traced, ['GET api.hevyapp.com/v1/workouts']);
 });

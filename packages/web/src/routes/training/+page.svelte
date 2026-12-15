@@ -1,12 +1,15 @@
 <script lang="ts">
   // /training: las métricas de la semana calculadas en código sobre los entrenos de hevy (resumen y descarga, series
-  // por músculo contra los umbrales de rp, la próxima sesión por doble progresión, récords y e1rm) y los entrenos
-  // sincronizados, solo lectura (las series se registran en hevy) con su enlace
+  // por músculo contra los umbrales de rp, la próxima sesión por doble progresión, récords y e1rm), los cambios de
+  // rutina que propone la doble progresión (se aplican en hevy a petición) y los entrenos sincronizados, solo lectura
+  // (las series se registran en hevy) con su enlace
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
   import { HEVY_SETTINGS_PATH } from '$lib/paths';
   import { decimal } from '$lib/nutrition';
-  import { MUSCLE_LABELS, percent, PR_LABELS, progressionText, signed, ZONE_LABELS } from '$lib/metrics';
+  import { METRICS_DEPENDENCY, MUSCLE_LABELS, percent, PR_LABELS, progressionText, signed, ZONE_LABELS } from '$lib/metrics';
+  import { invalidate } from '$app/navigation';
+  import RoutineProposal from '$lib/components/metrics/RoutineProposal.svelte';
   import WeekNav from '$lib/components/metrics/WeekNav.svelte';
   import Sparkline from '$lib/components/metrics/Sparkline.svelte';
   import type { PageProps } from './$types';
@@ -84,6 +87,18 @@
         {/each}
       </ul>
       <p class="muted small">{m.training_progression_hint()}</p>
+    </section>
+  {/if}
+
+  {#if data.proposals.length}
+    <section class="card">
+      <h2>{m.routine_proposals_title()}</h2>
+      <p class="muted small">{m.routine_proposals_hint()}</p>
+      <ul>
+        {#each data.proposals as proposal (proposal.id)}
+          <li><RoutineProposal {proposal} readonly={data.readonly} onchange={() => invalidate(METRICS_DEPENDENCY)} /></li>
+        {/each}
+      </ul>
     </section>
   {/if}
 

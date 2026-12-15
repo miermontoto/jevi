@@ -27,6 +27,9 @@ import type {
   Recipe,
   RecipeInput,
   RecipesResponse,
+  RoutineProposalDecision,
+  RoutineProposalsResponse,
+  RoutineProposalView,
   SavedMeal,
   SavedMealCreateRequest,
   SavedMealLogRequest,
@@ -102,6 +105,10 @@ export const api = {
   // la versión vista: si cambió (el agente la sustituyó), 409
   confirmWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`, decision),
   dismissWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`, decision),
+  routineProposals: () => get<RoutineProposalsResponse>('/api/routines/proposals'),
+  // aplicar la escribe en hevy; la versión vista: si cambió, 409
+  applyRoutineProposal: (id: number, decision: RoutineProposalDecision) => post<RoutineProposalView>(`/api/routines/proposals/${id}/apply`, decision),
+  dismissRoutineProposal: (id: number, decision: RoutineProposalDecision) => post<RoutineProposalView>(`/api/routines/proposals/${id}/dismiss`, decision),
   runnerRequest: (id: string) => get<RunnerConsentDetail>(`${OAUTH_REQUEST_PATH}/${encodeURIComponent(id)}`),
   runnerDecision: (decision: RunnerDecision) => post<{ redirectTo: string }>(OAUTH_DECISION_PATH, decision),
 };

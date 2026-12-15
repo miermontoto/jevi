@@ -1,9 +1,9 @@
 // doble progresión: con todas las series efectivas en lo alto del rango a rpe ≤ 8 durante 2 exposiciones seguidas con
 // el mismo peso anotado, +2,5 kg (o 2,5 kg menos de asistencia); donde la carga no se puede cambiar (solo
 // repeticiones, o asistencia ya en 0), +1 repetición. sin rpe anotado no se puede comprobar: se espera
-import type { Progression, ProgressionHold } from '@jevi/contracts';
-import type { RepRangeInput } from '../types.js';
-import type { Exposure } from './exposures.js';
+import type { Progression, ProgressionHold, RoutineEvidenceSession } from '@jevi/contracts';
+import type { History, RepRangeInput } from '../types.js';
+import { byTemplate, exposuresOf, type Exposure } from './exposures.js';
 import { isWorking } from './sets.js';
 
 export const PROGRESSION_EXPOSURES = 2;
@@ -56,4 +56,27 @@ export function progressionFor(exposures: readonly Exposure[], range: RepRangeIn
   if (latest.type === REPS_ONLY) return addRep;
   if (latest.type === ASSISTED) return from > 0 ? { ...done, action: 'reduce_assistance', fromKg: from, toKg: Math.max(0, from - LOAD_STEP_KG), reps: null } : addRep;
   return { ...done, action: 'add_load', fromKg: from, toKg: from + LOAD_STEP_KG, reps: null };
+}
+
+export interface RoutineProgression<R extends RepRangeInput> {
+  range: R;
+  progression: ProgressionEvent;
+  // el entreno de la última exposición: con la rutina y el ejercicio, identifica la propuesta
+  workoutId: string;
+  // las exposiciones que la justifican, con sus series efectivas
+  sessions: RoutineEvidenceSession[];
+}
+
+/** la doble progresión de cada rango (uno por ejercicio de una rutina) sobre las exposiciones hasta `asOf`: solo los
+ *  que progresan, con su evidencia */
+export function routineProgressions<R extends RepRangeInput>(history: History, asOf: string, ranges: readonly R[]): RoutineProgression<R>[] {
+  const groups = byTemplate(exposuresOf(history, asOf));
+  return ranges.flatMap((range) => {
+    const group = groups.get(range.templateId) ?? [];
+    const progression = progressionFor(group, range);
+    if (progression?.status !== 'progress') return [];
+    const last = group.slice(-PROGRESSION_EXPOSURES);
+    const sessions = last.map((exposure) => ({ date: exposure.date, sets: exposure.sets.filter(isWorking).map(({ weightKg, reps, rpe }) => ({ weightKg, reps, rpe })) }));
+    return [{ range, progression, workoutId: last.at(-1)!.workoutId, sessions }];
+  });
 }

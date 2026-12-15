@@ -252,11 +252,14 @@ Rules:
   - **Code, for every user.** Double progression: when every working set hits the top of its rep range at RPE ≤ 8 for 2 exposures, propose +2.5 kg, or +1 rep where load can't change.
   - **Agents**, where the AI gate allows (§9).
 - **Apply:** GET the routine, and mark the proposal `superseded` if `updated_at` moved. Otherwise PUT the full body with unknown fields kept verbatim, re-GET to verify, and store the response. Only weights, rep ranges and rest change, and jevi never POSTs a routine.
+  - **GET → PUT mapping** (`services/hevy/routine-body.ts`, from Hevy's OpenAPI): the PUT body is `{ routine }` built from the GET minus the keys the PUT doesn't accept (routine `id`, `created_at`, `updated_at`; exercise `index`, `title`; set `index`), exercises and sets in `index` order. Everything else travels as read (`folder_id`, `superset_id`, `notes`, `rep_range` extras, unknown fields). The key lists are type-checked against `openapi.d.ts`. The weekly spec-drift job flags `routine_put` if they move and blocks writes until a check matches again.
+  - **Safety:** off by default (`HEVY_ROUTINE_WRITE`). A change that would flatten sets (a repeated exercise, ramping weights, mixed or missing rep ranges) is never proposed or written, and agent changes have bounds (weight step at most max(5 kg, 10 %), rep range 1–50, rest 0–600 s). The verify step deep-compares the re-GET with the body sent (`drift`). One write per routine at a time.
+  - **Undo:** the pre-PUT GET is stored as `hevy_before_json` (purged with the row). The operator command `restore-routine <proposalId> [--force]` puts it back by the same path, and refuses if the routine changed since jevi's write unless forced.
 
 **Terms in the product.** No set-entry UI (an "Open in Hevy" link instead), the tagline "a companion for Hevy, not affiliated with Hevy", and a privacy policy that explains disconnection and deletion.
 
 **Disconnect and termination (within 24 h).**
-- Everything tagged `hevy_derived` is purged: `hevy_*`, Hevy weights, routine proposals and their responses, Hevy-derived bundles, evaluations and recommendations, and Hevy-derived `rh_run` rows with their messages and events.
+- Everything tagged `hevy_derived` is purged: `hevy_*`, Hevy weights, routine proposals with their before and after routines, Hevy-derived bundles, evaluations and recommendations, and Hevy-derived `rh_run` rows with their messages and events.
 - Open runs are cancelled and their tokens revoked.
 - The operator command `purge-hevy --all` handles app-level termination.
 - Backups age out within 28 days, and restores re-apply the deletion ledger.

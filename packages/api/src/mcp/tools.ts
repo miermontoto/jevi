@@ -33,6 +33,7 @@ import {
 import { checkTargets, nutritionOnly } from '@jevi/metrics';
 import { RUN_STATUS } from '@platform/runner-host';
 import { addAgentReply, markRunHevyDerived, recordAgentFoodRefs } from '../queries/agent.js';
+import { getHevyRoutine } from '../queries/hevy.js';
 import { getMealEstimate, saveMealProposal } from '../queries/meal-estimates.js';
 import { listRecentMealItems } from '../queries/meals.js';
 import { getUser } from '../queries/users.js';
@@ -57,6 +58,8 @@ import { mealPhotos } from '../services/agent/photos.js';
 import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-proposal.js';
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
 import { exerciseHistory, routines } from '../services/agent/training.js';
+import { routineChangeIssues, type RoutineChangeIssue } from '../services/hevy/routine-body.js';
+import { storedRoutine } from '../services/routines.js';
 import { oneLine, plainText } from '../services/agent/untrusted.js';
 import { citableOf, lintableText, lintEvaluation, lintNumbers, type Citable, type LintIssue } from '../services/agent/weekly-lint.js';
 import { WindowLimiter } from '../rate-limit.js';
@@ -205,6 +208,17 @@ function reasonOf(raw: string, citable: Citable): string {
   return reason;
 }
 
+const ROUTINE_CHANGE_HINT: Readonly<Record<RoutineChangeIssue, string>> = {
+  missing: 'that exercise is not in the stored routine',
+  repeated: 'the exercise appears more than once in the routine',
+  no_working_sets: 'the exercise has no working sets',
+  mixed_weights: 'its working sets have different weights',
+  mixed_ranges: 'its working sets have different rep ranges, or some have none',
+  no_weight: 'its working sets have no weight to change',
+  weight_step: `the weight moves more than ${ROUTINE_CHANGE_LIMITS.maxStepKg} kg or ${ROUTINE_CHANGE_LIMITS.maxStepRatio * 100}% from the current one`,
+  rep_bounds: `the resulting rep range must be ${ROUTINE_CHANGE_LIMITS.minReps} <= rep_min <= rep_max <= ${ROUTINE_CHANGE_LIMITS.maxReps}`,
+  rest_bounds: `rest must be ${ROUTINE_CHANGE_LIMITS.minRestSeconds}–${ROUTINE_CHANGE_LIMITS.maxRestSeconds} s`,
+};
 const TARGET_HINT: Readonly<Record<TargetIssue, string>> = {
   no_reference: 'the bundle has no targets to compare with',
   kcal_floor: 'below the energy floor of the bundle targets',
@@ -552,7 +566,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
   }),
   agentTool({
     name: AGENT_TOOL.proposeRoutineChange,
-    description: `Propose a change to one exercise of one of the user's Hevy routines (ids as in ${AGENT_TOOL.getRoutine}): its working weight, rep range or number of sets. Only a proposal: nothing changes in Hevy. At most ${WEEKLY.routineChanges} exercises per review; a new call for the same exercise replaces the previous one.`,
+    description: `Propose a change to one exercise of one of the user's Hevy routines (ids as in ${AGENT_TOOL.getRoutine}): the weight of its working sets, their rep range or its rest between sets. Only a proposal: nothing changes in Hevy until the user applies it, and it is dropped if the routine changed in Hevy since this review read it. At most ${WEEKLY.routineChanges} exercises per review; a new call for the same exercise replaces the previous one.`,
     input: z
       .object({
         routine: z.string().min(1).max(HEVY_ID_MAX_CHARS),
@@ -560,11 +574,11 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
         weight_kg: z.number().positive().max(ROUTINE_CHANGE_LIMITS.maxKg).optional(),
         rep_min: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxReps).optional(),
         rep_max: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxReps).optional(),
-        sets: z.number().int().min(1).max(ROUTINE_CHANGE_LIMITS.maxSets).optional(),
+        rest_seconds: z.number().int().min(0).max(ROUTINE_CHANGE_LIMITS.maxRestSeconds).optional(),
         reason: reasonInput,
       })
       .strict()
-      .refine((change) => [change.weight_kg, change.rep_min, change.rep_max, change.sets].some((value) => value !== undefined), 'change at least one of weight_kg, rep_min, rep_max or sets')
+      .refine((change) => [change.weight_kg, change.rep_min, change.rep_max, change.rest_seconds].some((value) => value !== undefined), 'change at least one of weight_kg, rep_min, rep_max or rest_seconds')
       .refine((change) => change.rep_min === undefined || change.rep_max === undefined || change.rep_min <= change.rep_max, 'expected rep_min <= rep_max'),
     access: TOOL_ACCESS.write,
     handler: ({ principal, input }) => {
@@ -574,6 +588,12 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       hevyDerived(principal);
       const exercise = routine.exercises.find((e) => e.templateId === input.exercise);
       if (!exercise) throw new ToolUserError('that exercise is not in this routine');
+      const proposed = { weightKg: input.weight_kg === undefined ? null : tenth(input.weight_kg), repMin: input.rep_min ?? null, repMax: input.rep_max ?? null, restSeconds: input.rest_seconds ?? null };
+      // lo mismo que comprobará el PUT: que se pueda escribir sin tocar más y dentro de los límites
+      const writable = storedRoutine(principal.userId, routine.id);
+      if (!writable) throw new ToolUserError('this routine cannot be written: its stored copy has no id or updated_at');
+      const issues = routineChangeIssues(writable, exercise.templateId, proposed);
+      if (issues.length) throw new ToolUserError(`routine change rejected: ${issues.map((issue) => `${issue} (${ROUTINE_CHANGE_HINT[issue]})`).join('; ')}`);
       const subject = `${routine.id}:${exercise.templateId}`;
       const others = listWeeklyProposals(principal.userId, evaluation.id).filter((p) => p.kind === 'routine_change' && p.subject !== subject);
       if (others.length >= WEEKLY.routineChanges) throw new ToolUserError(`at most ${WEEKLY.routineChanges} routine changes per review`);
@@ -588,11 +608,9 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
           routineTitle: routine.title,
           exerciseId: exercise.templateId,
           exerciseTitle: exercise.title,
-          weightKg: input.weight_kg === undefined ? null : tenth(input.weight_kg),
-          repMin: input.rep_min ?? null,
-          repMax: input.rep_max ?? null,
-          sets: input.sets ?? null,
+          ...proposed,
           reason,
+          baseUpdatedAt: getHevyRoutine(principal.userId, routine.id)?.updatedAt?.getTime() ?? null,
         },
         hevyDerived: true,
       });

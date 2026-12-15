@@ -3,6 +3,7 @@
 // hasta que el titular confirma. el objetivo y los objetivos propios viven en el servidor: la petición del lunes los usa
 import type { AgentError, AiLabel } from './agent.js';
 import type { AnchorDimension, Goal } from './metrics.js';
+import type { RoutineChange, RoutineProposalView } from './routines.js';
 
 export const WEEKLY_EVAL_SCHEMA = 'weekly_eval/1';
 
@@ -100,7 +101,9 @@ export interface TargetsProposal extends TargetsValues {
   reason: string;
 }
 
-// un ejercicio de una rutina de hevy: lo que cambiaría (null = igual). solo propuesta: escribirlo en hevy es j6a
+// un ejercicio de una rutina de hevy: lo que cambiaría (null = igual). confirmarla la escribe en hevy (j6a) si la rutina
+// sigue en baseUpdatedAt (su updated_at cuando la leyó el agente; null en las de antes de j6a: se tratan como cambiadas).
+// sets solo está en las de antes de j6a: el número de series no se escribe
 export interface RoutineChangeProposal {
   routineId: string;
   routineTitle: string | null;
@@ -109,16 +112,22 @@ export interface RoutineChangeProposal {
   weightKg: number | null;
   repMin: number | null;
   repMax: number | null;
-  sets: number | null;
+  restSeconds: number | null;
+  sets?: number | null;
+  baseUpdatedAt: number | null;
   reason: string;
 }
 
-export const ROUTINE_CHANGE_LIMITS = { maxKg: 500, maxReps: 50, maxSets: 10 } as const;
+// lo que un cambio de rutina puede fijar: el peso se mueve a lo sumo max(maxStepKg, maxStepRatio del actual) y solo
+// si las series efectivas ya tienen peso; el rango resultante, entre minReps y maxReps; el descanso, entre sus topes
+export const ROUTINE_CHANGE_LIMITS = { maxKg: 500, maxStepKg: 5, maxStepRatio: 0.1, minReps: 1, maxReps: 50, minRestSeconds: 0, maxRestSeconds: 600 } as const;
 
 // updatedAt: la versión que se vio; confirmar o descartar la manda (WeeklyProposalDecision) y una más nueva es 409
 export type WeeklyProposalView =
   | { id: number; kind: 'targets'; status: WeeklyProposalStatus; updatedAt: number; payload: TargetsProposal }
-  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; updatedAt: number; payload: RoutineChangeProposal };
+  // before: el ejercicio en la copia guardada de la rutina (lo que cambiaría); writeback: su escritura en hevy, desde que
+  // se confirmó
+  | { id: number; kind: 'routine_change'; status: WeeklyProposalStatus; updatedAt: number; payload: RoutineChangeProposal; before: RoutineChange | null; writeback: RoutineProposalView | null };
 
 export interface WeeklyEvaluationView {
   id: number;

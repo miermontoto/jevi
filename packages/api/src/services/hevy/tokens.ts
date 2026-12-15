@@ -8,7 +8,7 @@ import { createLogger } from '@platform/observability';
 import { config } from '../../config.js';
 import { getHevyConnection, saveHevyTokens, setHevyStatus, type SealedHevyTokens } from '../../queries/hevy.js';
 import { HEVY_TOKEN_SKEW_MS } from '../../constants.js';
-import { createHevyApi, HevyInvalidGrantError, requestHevyTokens, type HevyApi, type HevyTokens } from './client.js';
+import { createHevyApi, HevyInvalidGrantError, requestHevyTokens, type HevyApi, type HevyCallOptions, type HevyTokens } from './client.js';
 
 const log = createLogger('hevy');
 const MS_PER_S = 1000;
@@ -81,5 +81,6 @@ export async function hevyAccessToken(userId: number, hevyUserId: string, reject
   return pending;
 }
 
-export const hevyApiFor = (userId: number, hevyUserId: string): HevyApi =>
-  createHevyApi({ token: () => hevyAccessToken(userId, hevyUserId), renew: (rejected) => hevyAccessToken(userId, hevyUserId, rejected) });
+// con `options.maxWaitMs`, interactiva: no espera más al presupuesto y su 429 no lo pausa para todos
+export const hevyApiFor = (userId: number, hevyUserId: string, options?: HevyCallOptions): HevyApi =>
+  createHevyApi({ token: () => hevyAccessToken(userId, hevyUserId), renew: (rejected) => hevyAccessToken(userId, hevyUserId, rejected) }, options);
