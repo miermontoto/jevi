@@ -5,20 +5,20 @@
 // otro cita se queda y el ledger guarda el borrado sin datos personales
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { count, eq, getTableColumns, getTableName } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName } from 'drizzle-orm';
 import { createBlobStore } from '@platform/media';
 import { ACCOUNT_ERRORS, ACCOUNT_EXPORT_FORMAT } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb } from '../db/connection.js';
-import { authSession, deletionLedger, oauthClient, users, weightEntry } from '../db/schema.js';
+import { authSession, deletionLedger, oauthClient, weightEntry } from '../db/schema.js';
 import { EXPORT_OMIT, EXPORT_TABLES, type ExportTable } from '../queries/export.js';
 import { prepareMealPhoto } from '../services/agent/photos.js';
 import { OFF_PRODUCT, SEALED_TOKENS, SEED_EAN, seedAccount } from '../testing/account-env.js';
 import { PHOTO } from '../testing/agent-env.js';
 import { testUser } from '../testing/hevy-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
-import { OWNER_COLUMN, OWNER_TABLE, userTables } from '../testing/schema-tables.js';
+import { ownerColumn, rowsByTable, userTables } from '../testing/schema-tables.js';
 import { ACCOUNT_EXPORT_LIMIT, EXPORT_PAGE_ROWS, SESSION_COOKIE } from '../constants.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-account-');
@@ -42,10 +42,6 @@ const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
 const exportOf = (token: string) => app.request('/api/account/export', { headers: cookie(token) });
 const deleteAccount = (token: string, phrase: string) => app.request('/api/account/delete', { method: 'POST', headers: { ...cookie(token), ...WRITE }, body: JSON.stringify({ phrase }) });
 const blobs = () => createBlobStore({ root: config.mediaDir });
-const ownerColumn = (name: string) => (name === OWNER_TABLE ? users.id : Object.values(getTableColumns(userTables().get(name)!)).find((column) => column.name === OWNER_COLUMN)!);
-// filas de `userId` en cada tabla del titular
-const rowsByTable = (userId: number) =>
-  Object.fromEntries([...userTables()].map(([name, table]) => [name, getDb().select({ n: count() }).from(table).where(eq(ownerColumn(name), userId)).get()!.n]));
 
 interface ExportDoc {
   format: string;
@@ -62,7 +58,7 @@ async function seeded(sub: string) {
 test('toda tabla del titular sale en la exportación o está excluida con su porqué; el resto de tablas no es de nadie', () => {
   const owned = [...userTables().keys()];
   assert.ok(owned.includes('rhEvent') && owned.includes('oauthCode') && owned.includes('users'), 'la enumeración ve los objetos de tablas');
-  assert.ok(owned.every((name) => name === OWNER_TABLE || getTableColumns(userTables().get(name)!).userId), 'toda tabla del titular lleva user_id: una que cuelgue solo de su padre pide ampliar la exportación y el borrado');
+  assert.ok(owned.every((name) => ownerColumn(name, userTables().get(name)!)), 'toda tabla del titular lleva user_id: una que cuelgue solo de su padre pide ampliar la exportación y el borrado');
   assert.deepEqual(owned.filter((name) => !(name in EXPORT_TABLES) && !(name in EXPORT_EXCLUDED)), [], 'ni exportada ni excluida: decide dónde va');
   assert.deepEqual(Object.keys(EXPORT_TABLES).filter((name) => !owned.includes(name)), [], 'la exportación solo lleva tablas del titular');
   assert.deepEqual(Object.keys(EXPORT_EXCLUDED).filter((name) => !owned.includes(name) || name in EXPORT_TABLES), [], 'la exclusión solo encoge');

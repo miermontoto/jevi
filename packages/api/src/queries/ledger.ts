@@ -1,0 +1,61 @@
+// el ledger de borrados frente a otra base, para re-aplicarlo tras restaurar un backup: leer el de la otra (la de antes
+// de restaurar, o un backup más nuevo ya descifrado) de solo lectura con el último id de titular que repartió, saber si
+// un borrado ya está en esta, apuntarlo, y que esta no vuelva a repartir un id que la otra ya usó
+import Database from 'better-sqlite3';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import type { DeletionScope } from '@jevi/contracts';
+import { getDb } from '../db/connection.js';
+import { deletionLedger } from '../db/schema.js';
+
+const USERS_SEQUENCE = 'users';
+const NO_USERS = 0;
+
+export interface LedgerEntry {
+  subject: string;
+  scope: DeletionScope;
+  at: Date;
+}
+
+export interface LedgerFile {
+  entries: LedgerEntry[];
+  lastUserId: number;
+}
+
+/** el ledger de la base en `path` (en orden) y el último id de users que repartió; nunca la escribe */
+export function readLedgerFile(path: string): LedgerFile {
+  const sqlite = new Database(path, { readonly: true, fileMustExist: true });
+  try {
+    const db = drizzle(sqlite);
+    return {
+      entries: db
+        .select({ subject: deletionLedger.subject, scope: deletionLedger.scope, at: deletionLedger.at })
+        .from(deletionLedger)
+        .orderBy(asc(deletionLedger.at), asc(deletionLedger.id))
+        .all(),
+      lastUserId: db.get<{ seq: number } | undefined>(sql`select seq from sqlite_sequence where name = ${USERS_SEQUENCE}`)?.seq ?? NO_USERS,
+    };
+  } finally {
+    sqlite.close();
+  }
+}
+
+export const hasLedgerEntry = ({ subject, scope, at }: LedgerEntry): boolean =>
+  getDb()
+    .select({ id: deletionLedger.id })
+    .from(deletionLedger)
+    .where(and(eq(deletionLedger.subject, subject), eq(deletionLedger.scope, scope), eq(deletionLedger.at, at)))
+    .get() !== undefined;
+
+export const insertLedgerEntry = (entry: LedgerEntry): void => {
+  getDb().insert(deletionLedger).values(entry).onConflictDoNothing().run();
+};
+
+/** el siguiente titular de esta base tendrá un id mayor que `lastUserId`: tras restaurar, un id de los que repartió la
+ *  base perdida (y que su ledger nombra) nunca se da a otra persona */
+export const reserveUserIds = (lastUserId: number): void => {
+  getDb().transaction((tx) => {
+    tx.run(sql`update sqlite_sequence set seq = max(seq, ${lastUserId}) where name = ${USERS_SEQUENCE}`);
+    tx.run(sql`insert into sqlite_sequence (name, seq) select ${USERS_SEQUENCE}, ${lastUserId} where not exists (select 1 from sqlite_sequence where name = ${USERS_SEQUENCE})`);
+  });
+};

@@ -25,11 +25,11 @@ export const grantConsent = (userId: number, grant: ConsentGrant): Consent =>
     return tx.insert(consents).values({ userId, ...grant, grantedAt: now }).returning().get();
   });
 
-// número de consentimientos cerrados (0 si no había uno vigente)
-export const withdrawConsent = (userId: number, kind: ConsentKind): number =>
+// número de consentimientos cerrados (0 si no había uno vigente); `at`, el instante de una retirada que se re-aplica
+export const withdrawConsent = (userId: number, kind: ConsentKind, at = new Date()): number =>
   getDb()
     .update(consents)
-    .set({ withdrawnAt: new Date() })
+    .set({ withdrawnAt: at })
     .where(and(eq(consents.userId, userId), eq(consents.kind, kind), isNull(consents.withdrawnAt)))
     .run().changes;
 

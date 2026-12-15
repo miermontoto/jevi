@@ -2,8 +2,9 @@
 // con su export de primer nivel (las de un objeto de tablas, oauthTables y rhTables, se aplanan y, si además se
 // exportan sueltas, cuentan por ese nombre), y las de un titular: users, las que llevan user_id y, hasta el punto fijo,
 // las que cuelgan por fk de una de ellas
-import { getTableColumns, is } from 'drizzle-orm';
-import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { count, eq, getTableColumns, is } from 'drizzle-orm';
+import { getTableConfig, SQLiteTable, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { getDb } from '../db/connection.js';
 import * as schema from '../db/schema.js';
 
 export const OWNER_TABLE = 'users';
@@ -34,3 +35,11 @@ export function userTables(tables = schemaTables()): Map<string, SQLiteTable> {
   }
   return owned;
 }
+
+/** la columna que ata cada tabla al titular: users.id o su user_id (las que cuelgan de un padre no tienen) */
+export const ownerColumn = (name: string, table: SQLiteTable): SQLiteColumn | undefined =>
+  name === OWNER_TABLE ? schema.users.id : Object.values(getTableColumns(table)).find((column) => column.name === OWNER_COLUMN);
+
+/** filas de `userId` en cada tabla del titular, por su nombre */
+export const rowsByTable = (userId: number): Record<string, number> =>
+  Object.fromEntries([...userTables()].map(([name, table]) => [name, getDb().select({ n: count() }).from(table).where(eq(ownerColumn(name, table)!, userId)).get()!.n]));

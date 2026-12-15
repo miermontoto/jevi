@@ -15,8 +15,9 @@ import { listMealPhotoShas } from '../queries/meal-photos.js';
 import { mealPhotos } from './agent/photos.js';
 import { cancelAgentRuns } from './agent/revoke.js';
 
-/** cierra el consentimiento vigente de `kind`; false si no había ninguno */
-export async function withdrawUserConsent(userId: number, kind: ConsentKind): Promise<boolean> {
+/** cierra el consentimiento vigente de `kind`; false si no había ninguno. `at`: el instante de la retirada (el de su
+ *  apunte en el ledger, que replay-ledger re-aplica tal cual) */
+export async function withdrawUserConsent(userId: number, kind: ConsentKind, at = new Date()): Promise<boolean> {
   const health = kind === HEALTH_DATA_CONSENT;
   const ai = kind === AI_PROCESSING_CONSENT;
   const connected = health && getHevyConnection(userId) !== null;
@@ -24,10 +25,10 @@ export async function withdrawUserConsent(userId: number, kind: ConsentKind): Pr
   const shas = health || ai ? listMealPhotoShas(userId) : [];
   if (health || ai) cancelAgentRuns(userId);
   const withdrawn = getDb().transaction(() => {
-    const closed = withdrawConsent(userId, kind) > 0;
+    const closed = withdrawConsent(userId, kind, at) > 0;
     // hevy primero: sus pesos cuentan como suyos y la purga de salud borra el resto
-    if (health) recordAudit(userId, 'health.purge', { hevy: purgeHevyData(userId), ...purgeHealthData(userId) });
-    if (ai) recordAudit(userId, 'ai.purge', purgeAiData(userId));
+    if (health) recordAudit(userId, 'health.purge', { hevy: purgeHevyData(userId, at), ...purgeHealthData(userId, at) });
+    if (ai) recordAudit(userId, 'ai.purge', purgeAiData(userId, at));
     return closed;
   });
   if (connected) recordAudit(userId, 'hevy.disconnect');

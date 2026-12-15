@@ -28,6 +28,7 @@ pnpm --filter @jevi/api hevy:types  # regenerate services/hevy/openapi.d.ts + op
 docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every Hevy-derived row of every user (ledgered)
 docker compose exec jevi node dist/restore-routine.js <proposalId> [--force]  # operator: PUT back a proposal's hevy_before_json
 docker compose exec jevi node dist/probe-routine.js <routineId> [--put]  # operator: a routine's key shape; --put = identity write on a [jevi-probe] copy
+docker compose run --rm --no-deps jevi node dist/replay-ledger.js --from <db> [--from <db>…]  # operator, service stopped: re-apply newer deletions after a restore
 ```
 
 ## Rules
@@ -65,7 +66,13 @@ docker compose exec jevi node dist/probe-routine.js <routineId> [--put]  # opera
 - **Backups**:
   - `jobs/backup.ts` runs hourly and takes a backup when the newest file is more than a day old. It makes an SQLite online backup to the container's tmp, age-encrypts it to `BACKUP_AGE_RECIPIENT` (Juan's public key only), and writes `jevi-<utc>.db.age` 0600, owned by the host dir's owner.
   - It keeps 14 daily copies plus the newest of each of the last 8 ISO weeks. Without the recipient, the job is off.
-  - Restore on Juan's machine: `age -d -i <identity> jevi-<utc>.db.age > jevi.db`, then stop the container and replace `jevi.db` in the `jevi-data` volume, removing `-wal`/`-shm`. Hevy deletions since the backup are not replayed yet (J7a).
+  - Restore (the deletion ledger is re-applied before the service starts):
+    1. On Juan's machine: `age -d -i <identity> jevi-<utc>.db.age > jevi.db`.
+    2. `docker compose stop jevi` (a clean stop checkpoints the WAL).
+    3. In the `jevi-data` volume, rename `jevi.db` to `jevi.pre-restore.db` (with its `-wal`/`-shm`, same suffixes, if present), then put the decrypted copy in as `jevi.db` (`docker compose cp jevi.db jevi:/app/data/jevi.db`).
+    4. `docker compose run --rm --no-deps jevi node dist/replay-ledger.js --from /app/data/jevi.pre-restore.db`. Add one `--from` per newer decrypted backup when the old db is unreadable; deletions after the newest readable source are then lost.
+    5. `docker compose start jevi`, check, and delete `jevi.pre-restore.db*`.
+  - `replay-ledger` (`services/ledger.ts`) re-applies, in order and with their original instant, the source entries the restored ledger lacks, through the real paths (`deleteAccount`, `withdrawUserConsent`, `disconnectHevy`, `purgeAllHevyData`), so the copied entry is identical (`uq_deletion_ledger`) and a second run does nothing. Entries already in the restored ledger predate the copy and are skipped: re-applying them would erase what the user logged after re-consenting. It then reserves the source's user ids (`sqlite_sequence`, so a lost user's id never names someone new) and sweeps uncited photo blobs. Every purge takes an `at`; a new deletion path must too, and needs a `REPLAY` case.
 - Hevy env: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` (also the webhook HMAC key), `SECRET_BOX_KEYS` + `SECRET_BOX_CURRENT_KID` (sealed tokens), `PUBLIC_BASE_URL` (callback `…/api/hevy/oauth/callback`, or `HEVY_REDIRECT_URI`). Missing any → Hevy is off (status `available: false`, webhook 404). Hevy has no token revocation endpoint: disconnect deletes the sealed tokens. `HEVY_WORKOUT_URL` (Open in Hevy) is unverified.
 - fdc.nal.usda.gov's load balancer sometimes serves a stale, incomplete zip at the same URL: `sources.ts` retries a sha256 mismatch before failing. The Docker build keeps downloads in the BuildKit cache `jevi-foods-sources`.
 - `hevy:types` sanitizes the spec before openapi-typescript (one schema has `required: true`); the weekly drift job only logs.
