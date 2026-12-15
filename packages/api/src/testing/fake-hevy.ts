@@ -2,6 +2,7 @@
 // developers.hevy.com a una app hono con oauth (codes de un uso, refresh tokens rotativos de un uso), los
 // listados paginados (pageSize > 10 → 400), el feed de eventos, el GET y el PUT de una rutina y la spec con etag.
 // cualquier otro host lanza: los tests nunca salen a la red
+import { context, trace } from '@opentelemetry/api';
 import { Hono, type Context } from 'hono';
 import type { HevyBodyMeasurement, HevyRoutine, HevyTemplate, HevyWorkout } from '../services/hevy/client.js';
 
@@ -145,6 +146,8 @@ export function installFakeHevy() {
     routinePutTransform: null as ((routine: HevyRoutine) => void) | null,
     // el PUT no responde hasta que se resuelve (una escritura en curso)
     routinePutHold: null as Promise<void> | null,
+    // las llamadas hechas dentro de un span activo (las que el fetch instrumentado trazaría y llevarían traceparent)
+    traced: [] as string[],
   };
 
   const issue = (user: string) => {
@@ -268,6 +271,7 @@ export function installFakeHevy() {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (!HOSTS.has(url.host)) throw new Error(`red bloqueada en los tests: ${url.origin}`);
+    if (trace.getSpan(context.active())) state.traced.push(`${request.method} ${url.host}${url.pathname}`);
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
     return app.fetch(new Request(`http://fake/${url.host}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body }));
   };

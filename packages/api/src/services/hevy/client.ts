@@ -2,6 +2,7 @@
 // endpoint de tokens oauth y el adaptador que lleva los sobres dispares de cada endpoint ({workouts}, {events},
 // {data}, el entreno pelado…) a una forma común. la forma de cada objeto se valida donde se usa (sync, escritura de
 // rutinas). la única escritura es el PUT de una rutina, con su propio presupuesto; jevi nunca crea rutinas (sin POST)
+import { context, ROOT_CONTEXT } from '@opentelemetry/api';
 import { config } from '../../config.js';
 import { createRequestBudget, type RequestBudget } from '../../request-budget.js';
 import {
@@ -190,16 +191,17 @@ export function createHevyApi(auth: HevyAuth, options: HevyCallOptions = {}) {
     workouts: (n: number) => page('/v1/workouts', n),
     workoutEvents: (since: Date, n: number) => page('/v1/workouts/events', n, { since: since.toISOString() }),
     routines: (n: number) => page('/v1/routines', n),
-    // la rutina sin validar (la valida quien la escribe); null si ya no existe
+    // la rutina sin validar (la valida quien la escribe); null si ya no existe. el GET y el PUT de una rutina salen sin
+    // span ni traceparent, como off.ts: su url lleva la rutina de alguien
     routine: async (id: string): Promise<unknown> => {
-      const body = await get<Ok<'/v1/routines/{routineId}'>>(`/v1/routines/${encodeURIComponent(id)}`);
+      const body = await context.with(ROOT_CONTEXT, () => get<Ok<'/v1/routines/{routineId}'>>(`/v1/routines/${encodeURIComponent(id)}`));
       return body === null ? null : (body.routine ?? {});
     },
     // false si la rutina ya no existe (404); un 400 lanza HevyHttpError. solo con las opciones de reserveRoutineWrite.
     // la respuesta no se lee: lo que vale es el GET que lo verifica
     updateRoutine: async (id: string, body: HevyRoutinePut): Promise<boolean> => {
       if (!options.routineWrite) throw new Error('PUT de rutina sin reserveRoutineWrite');
-      const res = await request(`/v1/routines/${encodeURIComponent(id)}`, {}, body);
+      const res = await context.with(ROOT_CONTEXT, () => request(`/v1/routines/${encodeURIComponent(id)}`, {}, body));
       await res?.body?.cancel();
       return res !== null;
     },
