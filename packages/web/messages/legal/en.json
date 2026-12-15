@@ -1,7 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "legal_kicker": "Legal",
-  "legal_draft_notice": "DRAFT · pending legal review, not the final text.",
   "legal_privacy_title": "Privacy policy",
   "legal_privacy_intro": "This policy explains which data jevi processes, why, on what legal basis, for how long, and which rights you have.",
   "legal_privacy_controller_title": "Controller",

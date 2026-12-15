@@ -1,8 +1,7 @@
 <script lang="ts">
-  // /terms: BORRADOR de las condiciones de uso sobre el armazón DocPage de @platform/ui. cada clave legal_terms_* sale
-  // aquí (routes/terms.test.ts): el sha256 que se acepta es el de esas claves
+  // /terms: las condiciones de uso sobre el armazón DocPage de @platform/ui. cada clave legal_terms_* sale aquí
+  // (routes/terms.test.ts): el sha256 que se acepta es el de esas claves
   import DocPage from '@platform/ui/DocPage.svelte';
-  import DraftNotice from '$lib/components/DraftNotice.svelte';
   import LegalSection from '$lib/components/LegalSection.svelte';
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
@@ -27,7 +26,6 @@
   const toc = SECTIONS.map(({ id, title }) => ({ id, title: title() }));
 </script>
 
-<DraftNotice />
 <DocPage title={m.legal_terms_title()} kicker={m.legal_kicker()} updated={LEGAL_UPDATED} lang={getLocale()} {toc}>
   {#snippet intro()}<p>{m.legal_terms_intro()}</p>{/snippet}
   {#each SECTIONS as section (section.id)}

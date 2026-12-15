@@ -1,8 +1,7 @@
 <script lang="ts">
-  // /privacy: BORRADOR de la política de privacidad de jevi sobre el armazón DocPage (no la de @platform/ui, que describe
-  // otra app: cuenta propia, sin salud ni proveedores de IA)
+  // /privacy: la política de privacidad de jevi sobre el armazón DocPage (no la de @platform/ui, que describe otra app:
+  // cuenta propia, sin salud ni proveedores de IA)
   import DocPage from '@platform/ui/DocPage.svelte';
-  import DraftNotice from '$lib/components/DraftNotice.svelte';
   import LegalSection from '$lib/components/LegalSection.svelte';
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
@@ -33,7 +32,6 @@
   const toc = SECTIONS.map(({ id, title }) => ({ id, title: title() }));
 </script>
 
-<DraftNotice />
 <DocPage title={m.legal_privacy_title()} kicker={m.legal_kicker()} updated={LEGAL_UPDATED} lang={getLocale()} {toc}>
   {#snippet intro()}<p>{m.legal_privacy_intro()}</p>{/snippet}
   {#each SECTIONS as section (section.id)}

@@ -1,7 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "legal_kicker": "Legal",
-  "legal_draft_notice": "BORRADOR · pendiente de revisión legal, no es el texto definitivo.",
   "legal_privacy_title": "Política de privacidad",
   "legal_privacy_intro": "Esta política explica qué datos trata jevi, para qué, con qué base jurídica, durante cuánto tiempo y qué derechos tienes.",
   "legal_privacy_controller_title": "Responsable del tratamiento",

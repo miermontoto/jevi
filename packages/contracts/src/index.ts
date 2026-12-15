@@ -33,9 +33,9 @@ export const HEALTH_DATA_CONSENT = 'health_data' satisfies ConsentKind;
 // aparte del de salud: sin él no corre ningún agente; retirarlo cancela los runs del titular, revoca sus tokens y
 // borra lo que generó la ia sin confirmar
 export const AI_PROCESSING_CONSENT = 'ai_processing' satisfies ConsentKind;
-const FIRST_CONSENT_VERSION = 'draft-2026-12-09';
-// versión vigente del texto de cada clase (los legales siguen en borrador hasta su revisión). solo cuenta un
-// consentimiento de la versión de su clase: subir una pide consentir otra vez esa clase, no las demás
+const FIRST_CONSENT_VERSION = '2026-12-17';
+// versión vigente del texto de cada clase. solo cuenta un consentimiento de la versión de su clase: subir una pide
+// consentir otra vez esa clase, no las demás (comparten FIRST_CONSENT_VERSION hasta que una cambie sola)
 export const CONSENT_VERSIONS: Readonly<Record<ConsentKind, string>> = {
   terms: FIRST_CONSENT_VERSION,
   health_data: FIRST_CONSENT_VERSION,
