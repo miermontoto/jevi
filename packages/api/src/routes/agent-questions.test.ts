@@ -172,6 +172,26 @@ test('una pregunta de texto libre llega limpia y el prompt nunca la lleva; una q
   assert.equal((await answer(expiring.token, pending.data.questionId, 'yes')).status, 409, 'caducada: ya no se contesta');
 });
 
+test('las opciones: la etiqueta limpia o el id limpio, nunca el id tal cual; una sin ninguno no se enseña ni se contesta', async () => {
+  const user = await questionUser('questions-options');
+  assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);
+  const run = await claimRun(user.daemon);
+  const options = [
+    { id: '\u202Eab', label: '\u200b' },
+    { id: '\u200b', label: '\u2060' },
+    { id: 'ok', label: 'Vale' },
+  ];
+  const asked = await call(run.token, AGENT_TOOL.askUser, { kind: 'choice', text: '¿Seguimos?', options });
+  assert.ok(asked.ok, JSON.stringify(asked));
+  await finish(user.daemon, run.run);
+  assert.deepEqual((await workoutsOf(user.token))[0]!.question?.options, [
+    { id: '\u202Eab', label: 'ab' },
+    { id: 'ok', label: 'Vale' },
+  ]);
+  assert.equal((await answer(user.token, asked.data.questionId, '\u200b')).status, 400, 'la opción vacía no se contesta');
+  assert.equal((await answer(user.token, asked.data.questionId, '\u202Eab')).status, 204);
+});
+
 test('una pregunta con una url no se enseña ni deja el run esperando; informar de una cancela su run', async () => {
   const user = await questionUser('questions-url');
   assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);

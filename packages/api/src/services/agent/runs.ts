@@ -48,6 +48,8 @@ export function runAiLabel(run: AgentRun): AiLabel {
 /** el run sigue trabajando (la pantalla sondea) */
 export const runWorking = (userId: number, runId: number | null): boolean => WORKING.has(runOf(userId, runId)?.status ?? '');
 
+// la etiqueta limpia, o el id limpio si no le queda nada (nunca el id tal cual: puede llevar control o dirección); una
+// opción sin ninguno de los dos no se enseña ni se contesta
 const optionsOf = (row: QuestionRow): { id: string; label: string }[] => {
   let raw: unknown = null;
   try {
@@ -56,7 +58,11 @@ const optionsOf = (row: QuestionRow): { id: string; label: string }[] => {
     // una fila corrupta no tiene opciones
   }
   const parsed = optionsSchema.safeParse(raw);
-  return parsed.success ? parsed.data.map((option) => ({ id: option.id, label: oneLine(option.label, QUESTION_OPTION_LABEL_MAX_CHARS) ?? option.id })) : [];
+  if (!parsed.success) return [];
+  return parsed.data.flatMap((option) => {
+    const label = oneLine(option.label, QUESTION_OPTION_LABEL_MAX_CHARS) ?? oneLine(option.id, QUESTION_OPTION_LABEL_MAX_CHARS);
+    return label ? [{ id: option.id, label }] : [];
+  });
 };
 
 const isLiteKind = (kind: string): kind is AgentQuestionKind => (AGENT_QUESTION_KINDS as readonly string[]).includes(kind);
@@ -69,7 +75,7 @@ function shownQuestion(row: QuestionRow, now: number): Omit<AgentQuestionView, '
   if (!isLiteKind(row.kind) || row.expiresAt.getTime() <= now) return null;
   const text = plainText(row.text, QUESTION_TEXT_MAX_CHARS);
   const options = optionsOf(row);
-  if (!text || [text, ...options.map((option) => option.label)].some(hasUrl)) return null;
+  if (!text || (row.kind === QUESTION_KIND.choice && !options.length) || [text, ...options.map((option) => option.label)].some(hasUrl)) return null;
   return { id: row.id, kind: row.kind, text, options, expiresAt: row.expiresAt.getTime() };
 }
 
