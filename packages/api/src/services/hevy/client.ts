@@ -76,6 +76,22 @@ export type HevyRoutinePut = { routine: NonNullable<Schemas['PutRoutinesRequestB
 export interface HevyCallOptions {
   budget?: RequestBudget;
   maxWaitMs?: number;
+  // de reserveRoutineWrite: sin ella no sale un PUT de rutina
+  routineWrite?: true;
+}
+
+// las llamadas de una escritura de rutina: GET, PUT y re-GET
+const ROUTINE_WRITE_CALLS = 3;
+
+/** antes del primer GET, lo que necesita una escritura de rutina: su hueco en el presupuesto de PUT y los del general
+ *  para el GET, el PUT y el re-GET, que así van seguidos (un reintento por 401 vuelve al general). BudgetBusyError, sin
+ *  haber llamado a hevy, si no caben en `maxWaitMs` */
+export async function reserveRoutineWrite(maxWaitMs: number): Promise<HevyCallOptions> {
+  await hevyRoutinePutBudget.take(0);
+  await Promise.all(Array.from({ length: ROUTINE_WRITE_CALLS }, () => hevyBudget.take(maxWaitMs)));
+  let reserved = ROUTINE_WRITE_CALLS;
+  const budget: RequestBudget = { take: (wait) => (reserved-- > 0 ? Promise.resolve() : hevyBudget.take(wait)), pause: (ms) => hevyBudget.pause(ms) };
+  return { budget, maxWaitMs, routineWrite: true };
 }
 
 // toda petición a hevy pasa por aquí: turno del presupuesto, timeout y error ante 429/5xx. solo un 429 de la api
@@ -179,10 +195,10 @@ export function createHevyApi(auth: HevyAuth, options: HevyCallOptions = {}) {
       const body = await get<Ok<'/v1/routines/{routineId}'>>(`/v1/routines/${encodeURIComponent(id)}`);
       return body === null ? null : (body.routine ?? {});
     },
-    // false si la rutina ya no existe (404); un 400 lanza HevyHttpError. sin hueco en su presupuesto, BudgetBusyError
-    // antes de llegar a hevy. la respuesta no se lee: lo que vale es el GET que lo verifica
+    // false si la rutina ya no existe (404); un 400 lanza HevyHttpError. solo con las opciones de reserveRoutineWrite.
+    // la respuesta no se lee: lo que vale es el GET que lo verifica
     updateRoutine: async (id: string, body: HevyRoutinePut): Promise<boolean> => {
-      await hevyRoutinePutBudget.take(0);
+      if (!options.routineWrite) throw new Error('PUT de rutina sin reserveRoutineWrite');
       const res = await request(`/v1/routines/${encodeURIComponent(id)}`, {}, body);
       await res?.body?.cancel();
       return res !== null;

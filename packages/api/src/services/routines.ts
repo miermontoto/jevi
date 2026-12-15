@@ -37,9 +37,9 @@ import { WindowLimiter } from '../rate-limit.js';
 import { BudgetBusyError } from '../request-budget.js';
 import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
-import { HevyHttpError, HevyInvalidGrantError, type HevyApi } from './hevy/client.js';
+import { HevyHttpError, HevyInvalidGrantError, reserveRoutineWrite, type HevyApi } from './hevy/client.js';
 import { exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routineDrift, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
-import { hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
+import { hevyAccessToken, hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
 
 const log = createLogger('hevy');
@@ -208,7 +208,10 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
   applying.add(row.id);
   let done: RoutineOutcome;
   try {
-    done = await writeBack(hevyApiFor(userId, conn.hevyUserId, { maxWaitMs: HEVY_INTERACTIVE_WAIT_MS }), row);
+    const options = await reserveRoutineWrite(HEVY_INTERACTIVE_WAIT_MS);
+    // el token antes del GET: un refresh no se mete entre el GET y el PUT
+    await hevyAccessToken(userId, conn.hevyUserId);
+    done = await writeBack(hevyApiFor(userId, conn.hevyUserId, options), row);
     if (!finishRoutineProposal(userId, conn.hevyUserId, seen, done)) return { error: API_ERRORS.closed };
   } catch (err) {
     log.warn(`cambio de rutina sin aplicar (titular ${userId}): ${codeOf(err)}`);

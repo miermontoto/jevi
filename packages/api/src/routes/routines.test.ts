@@ -1,18 +1,12 @@
 // propuestas de cambio de rutina (j6a) contra la api entera y el hevy falso (nunca el de verdad): la doble progresión tras
 // la sync, idempotente; aplicar con GET, PUT del cuerpo entero (sin los campos de solo lectura, con lo desconocido tal
 // cual) y re-GET; superseded si la rutina se movió; los fallos del PUT y de su verificación; descartar; consentimiento,
-// conexión y puerta de ia de hevy; la propuesta semanal confirmada por el mismo camino; los presupuestos de PUT
+// conexión y puerta de ia de hevy; la propuesta semanal confirmada por el mismo camino (los presupuestos, en
+// routine-budgets.test.ts: su propio proceso)
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import {
-  AI_PROCESSING_CONSENT,
-  CONSENT_VERSION,
-  DEFAULT_TIMEZONE,
-  type RoutineProposalsResponse,
-  type RoutineProposalView,
-  type WeeklyStatusResponse,
-} from '@jevi/contracts';
+import { AI_PROCESSING_CONSENT, CONSENT_VERSION, DEFAULT_TIMEZONE, type RoutineProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { hevyConnection, routineProposal, users } from '../db/schema.js';
@@ -21,17 +15,16 @@ import { getHevyRoutine } from '../queries/hevy.js';
 import { getRoutineProposalOfWeekly } from '../queries/routines.js';
 import { createWeeklyEvaluation, getWeeklyProposal, listWeeklyProposals, saveWeeklyEvaluationResult, upsertWeeklyProposal } from '../queries/weekly.js';
 import { lastClosedWeek } from '../services/agent/weekly.js';
-import { hevyRoutinePutBudget } from '../services/hevy/client.js';
 import { linkHevyAccount } from '../services/hevy/connect.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
-import { hevyTestEnv, testUser } from '../testing/hevy-env.js';
-import { HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE, SESSION_COOKIE } from '../constants.js';
+import { testUser } from '../testing/hevy-env.js';
+import { BENCH, cookie, NEXT_KG, routineTestEnv, SQUAT, WRITE } from '../testing/routine-env.js';
+import { HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE } from '../constants.js';
 
-const { fake, cleanup } = hevyTestEnv('jevi-routines-');
+const { fake, cleanup, now, DAY, proposalsOf, decide, decided, progressing, puts } = routineTestEnv('jevi-routines-');
 after(cleanup);
 // la escritura encendida salvo en su propio test
-process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
 afterEach(() => {
   process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
   delete process.env.HEVY_AI_APPROVAL;
@@ -39,41 +32,6 @@ afterEach(() => {
   fake.state.routinePutFailure = null;
   fake.state.routinePutTransform = null;
 });
-
-const DAY = 86_400_000;
-const now = Date.now();
-const BENCH = 'BENCH';
-const SQUAT = 'SQUAT';
-const NEXT_KG = 102.5;
-const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
-const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
-const proposalsOf = async (token: string) => ((await (await app.request('/api/routines/proposals', { headers: cookie(token) })).json()) as RoutineProposalsResponse).proposals;
-const decide = (token: string, proposal: { id: number; updatedAt: number }, action = 'apply', updatedAt = proposal.updatedAt) =>
-  app.request(`/api/routines/proposals/${proposal.id}/${action}`, { method: 'POST', headers: { ...cookie(token), ...WRITE }, body: JSON.stringify({ updatedAt }) });
-const decided = async (token: string, proposal: RoutineProposalView, action = 'apply') => {
-  const res = await decide(token, proposal, action);
-  assert.equal(res.status, 200);
-  return (await res.json()) as RoutineProposalView;
-};
-const puts = () => fake.count('PUT ');
-
-// titular enlazado con una rutina (press de banca 3-5 a 100 kg y sentadilla 6-8 a 140 kg) y dos entrenos de 100 kg × 5
-// a rpe 8: la banca llega al tope de su rango dos veces (+2,5 kg); la sentadilla no. con `notes` (por defecto), un GET
-// que trae las notas de la rutina; null, uno como el de la spec
-async function progressing(sub: string, { notes = 'nota de la rutina' as string | null } = {}) {
-  const hevyUser = `h-${sub}`;
-  const routineId = `rt-${sub}`;
-  fake.addUser(hevyUser);
-  fake.setRoutines(hevyUser, [makeRoutine(routineId, [{ template: BENCH, weightKg: 100, repMin: 3, repMax: 5 }, { template: SQUAT, weightKg: 140, repMin: 6, repMax: 8 }], { notes: notes ?? undefined })]);
-  fake.putWorkout(hevyUser, makeWorkout(`${sub}-1`, now - 4 * DAY));
-  fake.putWorkout(hevyUser, makeWorkout(`${sub}-2`, now - DAY));
-  const user = testUser(sub);
-  assert.equal(await linkHevyAccount(user.userId, fake.code(hevyUser), false), 'connected');
-  await hevySyncIdle();
-  const proposals = await proposalsOf(user.token);
-  assert.equal(proposals.length, 1);
-  return { ...user, hevyUser, routineId, proposal: proposals[0]! };
-}
 
 test('tras la sync, la doble progresión propone +2,5 kg con su evidencia; otra sync no la duplica ni la mueve', async () => {
   const user = await progressing('gen');
@@ -245,6 +203,16 @@ test('si regenerar las propuestas falla tras un PUT bueno, el titular ve lo apli
   assert.equal(getDb().select().from(routineProposal).where(eq(routineProposal.id, user.proposal.id)).get()?.status, 'applied');
 });
 
+test('el token y los huecos del presupuesto van antes del GET: GET, PUT y re-GET seguidos', async () => {
+  const user = await progressing('back-to-back');
+  // el access token caduca en jevi: el refresh va primero, no entre el GET y el PUT
+  getDb().update(hevyConnection).set({ expiresAt: new Date(0) }).where(eq(hevyConnection.userId, user.userId)).run();
+  const from = fake.calls.length;
+  assert.equal((await decided(user.token, user.proposal)).status, 'applied');
+  const path = `/api.hevyapp.com/v1/routines/${user.routineId}`;
+  assert.deepEqual(fake.calls.slice(from), ['POST /hevy.com/api/token', `GET ${path}`, `PUT ${path}`, `GET ${path}`]);
+});
+
 test('descartar: en la versión vista, una vez, y la misma evidencia no se vuelve a proponer', async () => {
   const user = await progressing('dismiss');
   assert.equal((await decide(user.token, user.proposal, 'dismiss', user.proposal.updatedAt + 1)).status, 409);
@@ -367,26 +335,4 @@ test('la del agente se reintenta solo con la puerta abierta', async () => {
   process.env.HEVY_AI_APPROVAL = 'standing';
   assert.equal(((await (await decide(user.token, seen)).json()) as RoutineProposalView).status, 'applied');
   assert.equal(getDb().select().from(routineProposal).where(and(eq(routineProposal.userId, user.userId), eq(routineProposal.source, 'agent'))).get()?.status, 'applied');
-});
-
-// al final: agota los presupuestos de PUT de este proceso
-test('presupuestos de PUT: por titular corta antes de llamar a hevy; el global, antes del PUT', async () => {
-  const user = await progressing('budget');
-  const attempts = HEVY_ROUTINE_PUT_BUDGET.perUser.max;
-  for (let i = 0; i < attempts; i += 1) {
-    fake.failNext(503);
-    assert.equal((await decide(user.token, user.proposal)).status, 503, `intento ${i + 1}: hevy no responde`);
-  }
-  const calls = fake.calls.length;
-  const limited = await decide(user.token, user.proposal);
-  assert.equal(limited.status, 429);
-  assert.deepEqual(await limited.json(), { error: 'rate_limited' });
-  assert.equal(fake.calls.length, calls, 'sin hueco, ni el GET');
-
-  const other = await progressing('budget-global');
-  await Promise.allSettled(Array.from({ length: HEVY_ROUTINE_PUT_BUDGET.global.requests }, () => hevyRoutinePutBudget.take(0)));
-  const sent = puts();
-  assert.equal((await decide(other.token, other.proposal)).status, 429);
-  assert.equal(puts(), sent, 'el PUT no sale');
-  assert.deepEqual(await proposalsOf(other.token), [other.proposal]);
 });
