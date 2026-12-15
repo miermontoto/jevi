@@ -23,9 +23,11 @@ import {
   type UserTargets,
   type WeekBundle,
   type WeightSource,
+  type WorkoutBundle,
 } from '@jevi/contracts';
 import {
   buildWeekBundle,
+  buildWorkoutBundle,
   checkTargets,
   type DayInput,
   type ExerciseInput,
@@ -158,6 +160,12 @@ export function weekBundle(userId: number, timezone: string, weekStart: string, 
   const weekEnd = addDays(weekStart, WEEK_LAST_DAY);
   const history = loadHistory(userId, timezone, addDays(weekStart, -METRICS_HISTORY_DAYS), today < weekEnd ? today : weekEnd, { hevy });
   return buildWeekBundle(history, { asOf: today, goal }, weekStart);
+}
+
+/** el entreno `workoutId` visto hoy, con el historial que pide el motor; null si no existe */
+export function workoutBundle(userId: number, timezone: string, workoutId: string, goal: Goal, today: string): WorkoutBundle | null {
+  const history = loadHistory(userId, timezone, addDays(today, -METRICS_HISTORY_DAYS), today);
+  return buildWorkoutBundle(history, { asOf: today, goal }, workoutId);
 }
 
 /** el objetivo guardado; mantener si nunca eligió */

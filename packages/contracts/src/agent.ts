@@ -2,12 +2,14 @@
 // por /api/agent y /api/meal-estimates. los agentes corren en el runner de cada titular; jevi nunca llama a un proveedor
 import type { FoodRef, FoodSource, MealSlot, MealStatus, Nutrients } from './nutrition.js';
 
-// clases de run (rh_run.kind): ping tras confirmar la máquina, meal por cada estimación, weekly por cada revisión semanal
-export const AGENT_RUN_KINDS = ['ping', 'meal', 'weekly'] as const;
+// clases de run (rh_run.kind): ping tras confirmar la máquina, meal por cada estimación, weekly por cada revisión semanal,
+// workout por cada evaluación de un entreno
+export const AGENT_RUN_KINDS = ['ping', 'meal', 'weekly', 'workout'] as const;
 export type AgentRunKind = (typeof AGENT_RUN_KINDS)[number];
 
-// a qué apunta rh_run.subject_id: una estimación de comida o una revisión semanal (weekly_evaluation)
-export const AGENT_SUBJECT_KINDS = ['meal_estimate', 'week'] as const;
+// a qué apunta rh_run.subject_id: una estimación de comida, una revisión semanal (weekly_evaluation) o la evaluación de un
+// entreno (workout_evaluation)
+export const AGENT_SUBJECT_KINDS = ['meal_estimate', 'week', 'workout'] as const;
 export type AgentSubjectKind = (typeof AGENT_SUBJECT_KINDS)[number];
 
 // cómo llega una comida al agente: texto, dictado del teclado o foto (la foto, con @platform/media)
@@ -179,6 +181,8 @@ export const AGENT_ERRORS = {
   photoInvalid: 'photo_invalid',
   // la revisión de una semana que aún no ha acabado
   weekOpen: 'week_open',
+  // la puerta de ia de hevy cerrada para el titular (o hevy sin conectar): lo que solo lee datos de hevy no se pide
+  hevyGate: 'hevy_gate',
 } as const;
 export type AgentError = (typeof AGENT_ERRORS)[keyof typeof AGENT_ERRORS];
 
@@ -198,3 +202,33 @@ export const backendProvider = (info: { auth_method?: string; api_provider?: str
 export const RUNNER_PAGES = { consent: '/runner/authorize', code: '/runner/code' } as const;
 export const RUNNER_PAGE_PARAM = { request: 'request_token', code: 'code', error: 'error', connected: 'connected' } as const;
 export const RUNNER_CONNECTED_FLAG = '1';
+
+// ---------- preguntas y feed de un run ----------
+// las clases de pregunta del kit (questions-lite): sí o no, una opción o un texto corto; la respuesta reanuda el run
+export const AGENT_QUESTION_KINDS = ['yes_no', 'choice', 'text'] as const;
+export type AgentQuestionKind = (typeof AGENT_QUESTION_KINDS)[number];
+export const YES_NO_ANSWERS = ['yes', 'no'] as const;
+export type YesNoAnswer = (typeof YES_NO_ANSWERS)[number];
+export const AGENT_ANSWER_MAX_CHARS = 200;
+
+// la pregunta pendiente de un run que espera al titular: texto del agente, limpio (texto plano sin caracteres de control)
+export interface AgentQuestionView {
+  id: number;
+  kind: AgentQuestionKind;
+  text: string;
+  options: { id: string; label: string }[];
+  expiresAt: number;
+}
+
+// yes_no y choice: el id de la opción (yes, no o uno de options); text: el texto
+export interface AgentAnswerRequest {
+  answer: string;
+}
+
+// lo que el titular ve de un run mientras trabaja: su estado y las tools de jevi que llamó, solo por nombre (nunca sus
+// argumentos ni resultados, ni la prosa del agente)
+export interface AgentRunFeed {
+  status: string;
+  live: boolean;
+  tools: { seq: number; tool: string }[];
+}

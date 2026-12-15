@@ -1,7 +1,7 @@
 // la revisión semanal (j5): el agente del titular evalúa una semana iso cerrada sobre su week_bundle/1 (weekly_eval/1,
 // con lint en código) y puede proponer objetivos y, con la puerta de ia de hevy abierta, cambios de rutina; nada cambia
 // hasta que el titular confirma. el objetivo y los objetivos propios viven en el servidor: la petición del lunes los usa
-import type { AgentError, AiLabel } from './agent.js';
+import type { AgentError, AgentQuestionView, AiLabel } from './agent.js';
 import type { AnchorDimension, Goal } from './metrics.js';
 import type { RoutineChange, RoutineProposalView } from './routines.js';
 
@@ -15,8 +15,8 @@ export type WeeklyTrigger = (typeof WEEKLY_TRIGGERS)[number];
 export const WEEKLY_STATUSES = ['evaluating', 'done', 'failed'] as const;
 export type WeeklyStatus = (typeof WEEKLY_STATUSES)[number];
 
-// opt-ins de las peticiones fijas de un agente (plan §10: por evaluador)
-export const AGENT_OPT_IN_KINDS = ['weekly'] as const;
+// opt-ins de las peticiones fijas de un agente (plan §10: por evaluador): la revisión de los lunes y la de cada entreno
+export const AGENT_OPT_IN_KINDS = ['weekly', 'workout'] as const;
 export type AgentOptInKind = (typeof AGENT_OPT_IN_KINDS)[number];
 
 // topes de lo que escribe el agente, tras limpiar el texto: caracteres por campo y elementos por lista
@@ -42,12 +42,16 @@ export interface WeeklyRecommendation {
   evidence: string[];
 }
 
-export interface WeeklyEvaluation {
-  schema: typeof WEEKLY_EVAL_SCHEMA;
+// el cuerpo de una evaluación del agente sobre un bundle (weekly_eval/1, workout_eval/1), con el mismo lint
+export interface EvaluationBody {
   summary: string;
   scores: WeeklyScore[];
   findings: WeeklyFinding[];
   recommendations: WeeklyRecommendation[];
+}
+
+export interface WeeklyEvaluation extends EvaluationBody {
+  schema: typeof WEEKLY_EVAL_SCHEMA;
 }
 
 // ---------- objetivos ----------
@@ -140,6 +144,9 @@ export interface WeeklyEvaluationView {
   reported: boolean;
   // su run sigue en marcha: aún pueden llegar propuestas (la pantalla sigue sondeando)
   live: boolean;
+  // su run (el feed en vivo) y la pregunta que el agente espera que el titular conteste
+  runId: number | null;
+  question: AgentQuestionView | null;
   proposals: WeeklyProposalView[];
 }
 

@@ -4,15 +4,17 @@
 // solo las tools de jevi que la puerta deja. los consentimientos se miran en el claim (choose y segment) y en la
 // bajada de cada adjunto, no solo al crear el run: uno caducado por versión no canceló nada. nada de lo que una
 // decisión necesita viaja en RunSpec.host: tras un reinicio el host lo pierde (onResult recibe host undefined), así
-// que todo se deriva de las tablas de jevi
+// que todo se deriva de las tablas de jevi. una evaluación que acaba su turno con una pregunta pendiente se acepta: el
+// kit deja el run en waiting y la respuesta lo reanuda en el segmento siguiente
 import { AGENT_PROMPT_PROFILE, AGENT_RUN_ISOLATION, TOOLSET_SHELL, TOOLSET_V1, type ToolsetV1 } from '@platform/runner-protocol';
-import { MACHINE_STATE, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
-import type { AgentRunKind } from '@jevi/contracts';
+import { MACHINE_STATE, QUESTION_STATUS, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
+import type { AgentRunKind, WeeklyStatus } from '@jevi/contracts';
 import { createRunnerNotice, deleteRunnerNotices, getAgentReply } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
 import { getMealEstimate, markMealEstimateRequeued, setMealEstimateModel } from '../../queries/meal-estimates.js';
 import { getWeeklyEvaluation, markWeeklyEvaluationRequeued, moveWeeklyEvaluation, setWeeklyEvaluationModel } from '../../queries/weekly.js';
-import { AGENT_KIND, AGENT_KIND_PRIORITY, AGENT_MAX_MACHINES, AGENT_MIN_FEATURES, AGENT_RUN_ERRORS, WEEKLY } from '../../constants.js';
+import { getWorkoutEvaluation, markWorkoutEvaluationRequeued, moveWorkoutEvaluation, setWorkoutEvaluationModel } from '../../queries/workout.js';
+import { AGENT_KIND, AGENT_KIND_PRIORITY, AGENT_MAX_MACHINES, AGENT_MIN_FEATURES, AGENT_RUN_ERRORS, WEEKLY, WORKOUT } from '../../constants.js';
 import { agentAccess, agentToolsFor, photosAllowed, runAccess, runAllowed } from './access.js';
 import { agentHost, type AgentExt, type AgentRun } from './host.js';
 import { expireEstimateOfRun } from './meal-estimates.js';
@@ -20,6 +22,7 @@ import { mealPhotos } from './photos.js';
 import { AGENT_REQUEUE_INPUT, agentPrompts } from './prompts.js';
 import { cancelAgentRuns } from './revoke.js';
 import { failEvaluationOfRun } from './weekly.js';
+import { failWorkoutEvaluationOfRun } from './workout.js';
 
 const accept: ResultDecision = { action: RESULT_ACTION.accept };
 const requeue: ResultDecision = { action: RESULT_ACTION.requeue, input: AGENT_REQUEUE_INPUT };
@@ -43,12 +46,11 @@ export const agentToolset = (platformTools: string[]): ToolsetV1 => ({
 export const agentPolicy: HostPolicy<AgentRunKind, AgentExt> = {
   // pending hasta «es mi ordenador» (en el cable, paused)
   machine: (m) => (m.confirmedAt ? MACHINE_STATE.ok : MACHINE_STATE.pending),
-  // meal > ping > weekly; dentro de una clase, el más antiguo (la cola llega ordenada). un run cuyo titular ya no tiene
-  // el consentimiento que su clase pide no se reclama (null: el claim sale sin trabajo y el arranque o su caducidad lo
-  // cierran)
-  choose: (queue, m) => {
-    const access = agentAccess(m.userId);
-    const rank = (run: AgentRun) => (runAllowed(run, access) ? AGENT_KIND_PRIORITY.indexOf(run.kind) : Infinity);
+  // meal > ping > workout > weekly; dentro de una clase, el más antiguo (la cola llega ordenada). un run cuyo titular ya
+  // no tiene el consentimiento o la puerta que su clase pide no se reclama (null: el claim sale sin trabajo y el
+  // arranque o su caducidad lo cierran)
+  choose: (queue) => {
+    const rank = (run: AgentRun) => (runAllowed(run, runAccess(run)) ? AGENT_KIND_PRIORITY.indexOf(run.kind) : Infinity);
     const best = Math.min(...queue.map(rank));
     return best === Infinity ? null : queue.findIndex((run) => rank(run) === best);
   },
@@ -70,8 +72,8 @@ export const agentPolicy: HostPolicy<AgentRunKind, AgentExt> = {
   },
 };
 
-// meal: la propuesta; ping: la respuesta; weekly: la evaluación. sin su artefacto, se re-encola una vez y luego falla a
-// la vista
+// meal: la propuesta; ping: la respuesta; weekly y workout: la evaluación. sin su artefacto, se re-encola una vez y luego
+// falla a la vista
 function mealResult(run: AgentRun, model: string | undefined): ResultDecision {
   const estimate = run.subjectId === null ? null : getMealEstimate(run.userId, run.subjectId);
   if (!estimate) return fail(AGENT_RUN_ERRORS.subjectGone);
@@ -86,21 +88,60 @@ function mealResult(run: AgentRun, model: string | undefined): ResultDecision {
 const pingResult = (run: AgentRun): ResultDecision =>
   getAgentReply(run.userId, run.id) !== null ? accept : (run.segment ?? 1) <= 1 ? requeue : fail(AGENT_RUN_ERRORS.noReply);
 
-// una evaluación que gastó sus intentos de submit_evaluation no se re-encola; la de otro run (reabierta) no es suya
-function weeklyResult(run: AgentRun, model: string | undefined): ResultDecision {
-  const evaluation = run.subjectId === null ? null : getWeeklyEvaluation(run.userId, run.subjectId);
-  if (!evaluation || evaluation.runId !== run.id) return fail(AGENT_RUN_ERRORS.subjectGone);
-  if (model) setWeeklyEvaluationModel(run.userId, evaluation.id, model);
-  if (evaluation.status === 'done') return accept;
-  if (evaluation.requeued || evaluation.status !== 'evaluating' || evaluation.attempts >= WEEKLY.maxAttempts) {
-    moveWeeklyEvaluation(run.userId, evaluation.id, ['evaluating'], 'failed');
-    return fail(AGENT_RUN_ERRORS.noEvaluation);
-  }
-  markWeeklyEvaluationRequeued(run.userId, evaluation.id);
-  return requeue;
+// las queries de una tabla de evaluaciones (weekly_evaluation, workout_evaluation) que decide su resultado
+interface EvaluationStore {
+  get(userId: number, id: number): { id: number; runId: number | null; status: WeeklyStatus; requeued: boolean; attempts: number } | null;
+  setModel(userId: number, id: number, model: string): void;
+  markRequeued(userId: number, id: number): void;
+  move(userId: number, id: number, from: readonly WeeklyStatus[], to: WeeklyStatus): boolean;
+  maxAttempts: number;
 }
 
-const RESULTS: Readonly<Record<AgentRunKind, (run: AgentRun, model: string | undefined) => ResultDecision>> = { meal: mealResult, ping: pingResult, weekly: weeklyResult };
+const pendingQuestion = (run: AgentRun): boolean => (agentHost()?.questions.list(run.userId, { runId: run.id, status: [QUESTION_STATUS.pending] }).length ?? 0) > 0;
+
+// una evaluación que gastó sus intentos de envío no se re-encola; la de otro run (reabierta) no es suya; con una
+// pregunta pendiente, el kit la deja esperando al titular
+const evaluationResult =
+  (store: EvaluationStore) =>
+  (run: AgentRun, model: string | undefined): ResultDecision => {
+    const evaluation = run.subjectId === null ? null : store.get(run.userId, run.subjectId);
+    if (!evaluation || evaluation.runId !== run.id) return fail(AGENT_RUN_ERRORS.subjectGone);
+    if (model) store.setModel(run.userId, evaluation.id, model);
+    if (evaluation.status === 'done' || (evaluation.status === 'evaluating' && pendingQuestion(run))) return accept;
+    if (evaluation.requeued || evaluation.status !== 'evaluating' || evaluation.attempts >= store.maxAttempts) {
+      store.move(run.userId, evaluation.id, ['evaluating'], 'failed');
+      return fail(AGENT_RUN_ERRORS.noEvaluation);
+    }
+    store.markRequeued(run.userId, evaluation.id);
+    return requeue;
+  };
+
+const RESULTS: Readonly<Record<AgentRunKind, (run: AgentRun, model: string | undefined) => ResultDecision>> = {
+  meal: mealResult,
+  ping: pingResult,
+  weekly: evaluationResult({
+    get: getWeeklyEvaluation,
+    setModel: setWeeklyEvaluationModel,
+    markRequeued: markWeeklyEvaluationRequeued,
+    move: moveWeeklyEvaluation,
+    maxAttempts: WEEKLY.maxAttempts,
+  }),
+  workout: evaluationResult({
+    get: getWorkoutEvaluation,
+    setModel: setWorkoutEvaluationModel,
+    markRequeued: markWorkoutEvaluationRequeued,
+    move: moveWorkoutEvaluation,
+    maxAttempts: WORKOUT.maxAttempts,
+  }),
+};
+
+// el cierre de un run sin su artefacto, por clase
+const CLOSED: Readonly<Record<AgentRunKind, (run: AgentRun) => void>> = {
+  meal: expireEstimateOfRun,
+  ping: () => {},
+  weekly: failEvaluationOfRun,
+  workout: failWorkoutEvaluationOfRun,
+};
 
 export const agentHooks: RunHooks<AgentRunKind, AgentExt> = {
   // `host` nunca se usa: tras un reinicio llega undefined y la decisión sale igual de las tablas
@@ -108,9 +149,9 @@ export const agentHooks: RunHooks<AgentRunKind, AgentExt> = {
 };
 
 export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
-  // cerrado sin su artefacto (también pasado su tope: failed con RH_CLOSE_REASON.timeout, sin onResult): la estimación
-  // caduca, la evaluación falla
-  run: (run) => (run.kind === 'meal' ? expireEstimateOfRun(run) : failEvaluationOfRun(run)),
+  // cerrado sin su artefacto (también pasado su tope: failed con RH_CLOSE_REASON.timeout, sin onResult; o cancelado con
+  // su pregunta caducada): la estimación caduca, la evaluación falla
+  run: (run) => CLOSED[run.kind](run),
   feed: () => {},
   question: () => {},
   // vinculada (aviso con revocación, una vez por máquina) o desvinculada desde cualquier lado (cancela los runs vivos

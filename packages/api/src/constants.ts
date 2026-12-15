@@ -1,5 +1,6 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
+import { RUNNER_HOST_TOOL } from '@platform/runner-host';
 import { AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
 
 export const VERSION = '26w51g';
@@ -95,6 +96,8 @@ export const HEVY_POLL = {
   touchMs: 60 * 60_000,
 } as const;
 export const HEVY_RECENT_WORKOUTS = 20;
+// tope de un id de hevy (entreno, rutina, plantilla) que llega en una petición
+export const HEVY_ID_MAX_CHARS = 64;
 
 // la escritura de rutinas en hevy (HEVY_ROUTINE_WRITE): apagada salvo on; un valor desconocido cuenta como off
 export const HEVY_ROUTINE_WRITE = { on: 'on', off: 'off' } as const;
@@ -188,6 +191,8 @@ export const AUDIT_ACTIONS = [
   'ai.estimate',
   // una revisión semanal pedida (el botón o el lunes): su cupo, como el de las estimaciones
   'ai.weekly',
+  // la evaluación de un entreno pedida (el botón o tras sincronizarse uno nuevo): su cupo
+  'ai.workout',
   // el titular marcó una salida de la ia como problemática (el control «informar» de su tarjeta)
   'ai.report',
 ] as const;
@@ -279,6 +284,7 @@ export const AGENT_ERROR_STATUS = {
   photo_too_large: HTTP_STATUS.payloadTooLarge,
   photo_invalid: HTTP_STATUS.unprocessable,
   week_open: HTTP_STATUS.conflict,
+  hevy_gate: HTTP_STATUS.forbidden,
 } as const satisfies Record<AgentError, number>;
 // la foto de una comida (@platform/media): tope por lado (la web manda MEAL_PHOTO_CLIENT_PX), el cuerpo multipart que
 // acepta su ruta (la foto y sus campos), cuánto vive tras cerrar su estimación (plan §12) y las subidas por titular
@@ -312,12 +318,18 @@ export const AGENT_TOOL = {
   submitEvaluation: 'submit_evaluation',
   proposeTargets: 'propose_targets',
   proposeRoutineChange: 'propose_routine_change',
+  getWorkoutBundle: 'get_workout_bundle',
+  getPriorWorkoutEvaluations: 'get_prior_workout_evaluations',
+  submitWorkoutEvaluation: 'submit_workout_evaluation',
+  // las del kit (questions-lite): preguntar al titular y leer su respuesta
+  askUser: RUNNER_HOST_TOOL.ask,
+  getAnswer: RUNNER_HOST_TOOL.answer,
 } as const;
 export type AgentToolName = (typeof AGENT_TOOL)[keyof typeof AGENT_TOOL];
 
-// datos que toca una tool: nutrition (salud), hevy (la puerta de ia de hevy) y photo (la foto de la comida). sin
-// scope, el registro pregunta por su acceso (read, write)
-export const AGENT_TOOL_SCOPE = { nutrition: 'nutrition', hevy: 'hevy', photo: 'photo' } as const;
+// datos que toca una tool: nutrition (salud), hevy (la puerta de ia de hevy), photo (la foto de la comida) y question (el
+// cupo de preguntas del run). sin scope, el registro pregunta por su acceso (read, write)
+export const AGENT_TOOL_SCOPE = { nutrition: 'nutrition', hevy: 'hevy', photo: 'photo', question: 'question' } as const;
 export type AgentToolScope = (typeof AGENT_TOOL_SCOPE)[keyof typeof AGENT_TOOL_SCOPE];
 export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | null>> = {
   get_context: null,
@@ -338,17 +350,25 @@ export const AGENT_TOOL_SCOPES: Readonly<Record<AgentToolName, AgentToolScope | 
   submit_evaluation: AGENT_TOOL_SCOPE.nutrition,
   propose_targets: AGENT_TOOL_SCOPE.nutrition,
   propose_routine_change: AGENT_TOOL_SCOPE.hevy,
+  // el entreno entero sale de hevy
+  get_workout_bundle: AGENT_TOOL_SCOPE.hevy,
+  get_prior_workout_evaluations: AGENT_TOOL_SCOPE.hevy,
+  submit_workout_evaluation: AGENT_TOOL_SCOPE.hevy,
+  ask_user: AGENT_TOOL_SCOPE.question,
+  get_answer: null,
 };
 
 // cada clase de run (plan §9): modelo y esfuerzo, tope del segmento (pasado él y RUN_SEGMENT_GRACE_MS, el kit lo cierra
 // como failed y el token per-run muere con él), caducidad en cola y sus tools antes de la puerta. health: sus tools leen
-// datos de salud (sin ese consentimiento, choose no la reclama). el lunes de weekly: bajo HEVY_AI_APPROVAL on_demand no
-// se programa, solo el botón (WEEKLY)
+// datos de salud (sin ese consentimiento, choose no la reclama); hevy: solo trabaja con la puerta de ia de hevy abierta.
+// las evaluaciones pueden preguntar al titular (ask_user, hasta AGENT_QUESTIONS_PER_RUN por run). el lunes de weekly y
+// la petición fija de workout: bajo HEVY_AI_APPROVAL on_demand no se programan, solo el botón
 export const AGENT_KIND = {
-  ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, health: false, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
+  ping: { model: 'haiku', effort: 'low', timeoutMs: 2 * 60_000, ttlMs: 60 * 60_000, health: false, hevy: false, tools: [AGENT_TOOL.getContext, AGENT_TOOL.reply] },
   meal: {
     model: 'sonnet',
     health: true,
+    hevy: false,
     effort: 'low',
     timeoutMs: 5 * 60_000,
     ttlMs: 6 * 60 * 60_000,
@@ -367,6 +387,7 @@ export const AGENT_KIND = {
   weekly: {
     model: 'opus',
     health: true,
+    hevy: false,
     effort: 'high',
     timeoutMs: 20 * 60_000,
     ttlMs: 48 * 60 * 60_000,
@@ -380,11 +401,26 @@ export const AGENT_KIND = {
       AGENT_TOOL.submitEvaluation,
       AGENT_TOOL.proposeTargets,
       AGENT_TOOL.proposeRoutineChange,
+      AGENT_TOOL.askUser,
+      AGENT_TOOL.getAnswer,
     ],
   },
-} as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; tools: readonly AgentToolName[] }>;
+  workout: {
+    model: 'sonnet',
+    health: true,
+    hevy: true,
+    effort: 'medium',
+    timeoutMs: 10 * 60_000,
+    ttlMs: 48 * 60 * 60_000,
+    tools: [AGENT_TOOL.getContext, AGENT_TOOL.getWorkoutBundle, AGENT_TOOL.getPriorWorkoutEvaluations, AGENT_TOOL.submitWorkoutEvaluation, AGENT_TOOL.askUser, AGENT_TOOL.getAnswer],
+  },
+} as const satisfies Record<AgentRunKind, { model: string; effort: RunEffort; timeoutMs: number; ttlMs: number; health: boolean; hevy: boolean; tools: readonly AgentToolName[] }>;
 // orden en que una máquina reclama la cola del titular (choose)
-export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'weekly'];
+export const AGENT_KIND_PRIORITY: readonly AgentRunKind[] = ['meal', 'ping', 'workout', 'weekly'];
+// preguntas al titular por run (ask_user): una basta para aclarar; su caducidad es la del kit (QUESTION_TTL_MS)
+export const AGENT_QUESTIONS_PER_RUN = 1;
+// las últimas tools de jevi que enseña el feed en vivo de un run
+export const AGENT_FEED_LIMIT = 40;
 
 // cupos por titular: estimaciones de comida en 24 h y pings por hora
 export const MEAL_ESTIMATE_DAILY_QUOTA = 30;
@@ -402,6 +438,16 @@ export const WEEKLY = {
   priorEvaluations: 4,
   maxAttempts: 3,
   routineChanges: 3,
+} as const;
+// la evaluación de un entreno (j6b): una por titular en 24 h (botón o tras sincronizarse uno nuevo, contadas en el audit),
+// la petición fija solo para un entreno empezado tras pedirla y hace menos de freshMs, las evaluaciones previas que ve
+// el agente y sus intentos de submit_workout_evaluation
+export const WORKOUT = {
+  dailyQuota: 1,
+  quotaWindowMs: 24 * 60 * 60_000,
+  freshMs: 24 * 60 * 60_000,
+  priorEvaluations: 3,
+  maxAttempts: 3,
 } as const;
 // el lint de una evaluación: un número citado vale si está a un 1 % de uno del bundle (o es uno suyo redondeado), y
 // los enteros pequeños (días, series, puntuaciones) no se comprueban

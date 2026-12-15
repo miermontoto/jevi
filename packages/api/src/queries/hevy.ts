@@ -1,6 +1,6 @@
 // filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
 // sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
-import { and, desc, eq, exists, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { CONSENT_VERSION, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import {
@@ -17,6 +17,7 @@ import {
   weeklyEvaluation,
   weeklyProposal,
   weightEntry,
+  workoutEvaluation,
   type HevyConnection,
 } from '../db/schema.js';
 import { DELETION_SUBJECT_ALL, DELETION_SUBJECT_USER_PREFIX } from '../constants.js';
@@ -351,6 +352,17 @@ export const hasHevyWorkout = (userId: number, id: string): boolean =>
     .where(and(eq(hevyWorkout.userId, userId), eq(hevyWorkout.id, id)))
     .get() !== undefined;
 
+// el entreno más reciente que una pasada de sync escribió (desde `since`) y que empezó desde `startedSince`: lo que evalúa
+// la petición fija tras un entreno nuevo
+export const latestSyncedWorkout = (userId: number, since: Date, startedSince: Date): string | null =>
+  getDb()
+    .select({ id: hevyWorkout.id })
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), isNull(hevyWorkout.deletedAt), isNotNull(hevyWorkout.payloadJson), gte(hevyWorkout.syncedAt, since), gte(hevyWorkout.startTime, startedSince)))
+    .orderBy(desc(hevyWorkout.startTime))
+    .limit(1)
+    .get()?.id ?? null;
+
 export const listHevyWorkouts = (userId: number, limit: number) =>
   getDb()
     .select({ id: hevyWorkout.id, title: hevyWorkout.title, startTime: hevyWorkout.startTime, endTime: hevyWorkout.endTime, payloadJson: hevyWorkout.payloadJson })
@@ -377,8 +389,8 @@ export const getHevyRoutine = (userId: number, id: string) =>
 
 // toda fila sacada de hevy del titular, conexión y tokens incluidos (y los runs de agentes que vieron un dato de hevy,
 // con su feed en cascada; las propuestas de cambio de rutina con la respuesta de hevy que guardan; las revisiones
-// semanales y propuestas que salieron de ellos, y los objetivos propios que vinieron de una de esas propuestas: se
-// vacían, el objetivo se queda), y su apunte en el ledger de borrados (de momento solo registro: nada lo re-aplica aún tras
+// semanales y propuestas que salieron de ellos y las evaluaciones de entrenos; y los objetivos propios que vinieron
+// de una de esas propuestas: se vacían, el objetivo se queda), y su apunte en el ledger de borrados (de momento solo registro: nada lo re-aplica aún tras
 // restaurar un backup, eso llega en J7a). devuelve las filas borradas
 export const purgeHevyData = (userId: number): number =>
   getDb().transaction((tx) => {
@@ -393,6 +405,7 @@ export const purgeHevyData = (userId: number): number =>
       tx.delete(routineProposal).where(and(eq(routineProposal.userId, userId), eq(routineProposal.hevyDerived, true))).run(),
       tx.delete(weeklyProposal).where(and(eq(weeklyProposal.userId, userId), eq(weeklyProposal.hevyDerived, true))).run(),
       tx.delete(weeklyEvaluation).where(and(eq(weeklyEvaluation.userId, userId), eq(weeklyEvaluation.hevyDerived, true))).run(),
+      tx.delete(workoutEvaluation).where(and(eq(workoutEvaluation.userId, userId), eq(workoutEvaluation.hevyDerived, true))).run(),
       tx
         .update(userGoal)
         .set({ targets: null, hevyDerived: false })
@@ -417,6 +430,7 @@ export const purgeAllHevyData = (): number =>
       tx.delete(routineProposal).where(eq(routineProposal.hevyDerived, true)).run(),
       tx.delete(weeklyProposal).where(eq(weeklyProposal.hevyDerived, true)).run(),
       tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.hevyDerived, true)).run(),
+      tx.delete(workoutEvaluation).where(eq(workoutEvaluation.hevyDerived, true)).run(),
       tx.update(userGoal).set({ targets: null, hevyDerived: false }).where(eq(userGoal.hevyDerived, true)).run(),
       tx.delete(hevyConnection).run(),
     ].reduce((sum, result) => sum + result.changes, 0);
