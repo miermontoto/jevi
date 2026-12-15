@@ -8,7 +8,7 @@
 // rango de sus series efectivas (normal y fallo; calentamientos y dropsets no) y su descanso. las listas de claves se
 // comprueban contra los tipos generados al compilar (keysOf) y contra la spec publicada en el aviso de deriva
 import { z } from 'zod';
-import type { RoutineChange } from '@jevi/contracts';
+import type { RoutineChange, RoutineFailure } from '@jevi/contracts';
 import type { HevyRoutinePut } from './client.js';
 import type { components } from './openapi.js';
 
@@ -86,25 +86,45 @@ const omit = (item: Record<string, unknown>, level: RoutineLevel): Record<string
 // en el orden de su index si todos lo traen; si no, el que vino
 const byIndex = <T extends { index?: number | null }>(items: readonly T[]): T[] => (items.every((item) => typeof item.index === 'number') ? [...items].sort((a, b) => a.index! - b.index!) : [...items]);
 
-/** el cuerpo del PUT a partir del GET con `change` sobre el ejercicio; null si el ejercicio no está o el cambio toca
- *  series y no tiene ninguna efectiva */
-export function routinePutBody(routine: WritableRoutine, exerciseId: string, change: RoutineChange): HevyRoutinePut | null {
-  const state = exerciseState(routine, exerciseId);
-  const setsChange = change.weightKg !== null || change.repMin !== null || change.repMax !== null;
-  if (!state || (setsChange && !occurrences(routine, exerciseId).some((exercise) => exercise.sets.some(isWorkingSet)))) return null;
+// por qué un cambio no se puede escribir sin tocar más de lo que dice: el ejercicio no está, aparece más de una vez
+// (una aparición de descarga recibiría el mismo peso), no tiene series efectivas, o estas no comparten el peso (series
+// en rampa) o el rango (o alguna no lo tiene: repeticiones fijas) que el cambio fija
+export const ROUTINE_CHANGE_ISSUES = ['missing', 'repeated', 'no_working_sets', 'mixed_weights', 'mixed_ranges'] as const;
+export type RoutineChangeIssue = (typeof ROUTINE_CHANGE_ISSUES)[number];
+
+const weightChange = (change: RoutineChange): boolean => change.weightKg !== null;
+const rangeChange = (change: RoutineChange): boolean => change.repMin !== null || change.repMax !== null;
+const distinct = (values: readonly unknown[]): number => new Set(values.map((value) => JSON.stringify(value ?? null))).size;
+
+/** lo que impide escribir `change` sobre el ejercicio tal cual; vacío si se puede */
+export function routineChangeIssues(routine: WritableRoutine, exerciseId: string, change: RoutineChange): RoutineChangeIssue[] {
+  const found = occurrences(routine, exerciseId);
+  if (!found.length) return ['missing'];
+  if (found.length > 1) return ['repeated'];
+  const working = found[0]!.sets.filter(isWorkingSet);
+  if ((weightChange(change) || rangeChange(change)) && !working.length) return ['no_working_sets'];
+  return [
+    ...(weightChange(change) && distinct(working.map((set) => set.weight_kg)) > 1 ? (['mixed_weights'] as const) : []),
+    ...(rangeChange(change) && (working.some((set) => !set.rep_range) || distinct(working.map((set) => [set.rep_range?.start, set.rep_range?.end])) > 1) ? (['mixed_ranges'] as const) : []),
+  ];
+}
+
+/** el cuerpo del PUT a partir del GET con `change` sobre el ejercicio, o por qué no: shape si el ejercicio no está,
+ *  unsupported si escribirlo tocaría más de lo que dice */
+export function routinePutBody(routine: WritableRoutine, exerciseId: string, change: RoutineChange): { body: HevyRoutinePut } | { failure: RoutineFailure } {
+  const issues = routineChangeIssues(routine, exerciseId, change);
+  if (issues.length) return { failure: issues.includes('missing') ? 'shape' : 'unsupported' };
   const changedSet = (set: RoutineSet): Record<string, unknown> => ({
     ...omit(set, 'set'),
-    ...(isWorkingSet(set) && change.weightKg !== null ? { weight_kg: change.weightKg } : {}),
-    ...(isWorkingSet(set) && (change.repMin !== null || change.repMax !== null)
-      ? { rep_range: { ...set.rep_range, start: change.repMin ?? set.rep_range?.start ?? state.repMin, end: change.repMax ?? set.rep_range?.end ?? state.repMax } }
-      : {}),
+    ...(isWorkingSet(set) && weightChange(change) ? { weight_kg: change.weightKg } : {}),
+    ...(isWorkingSet(set) && rangeChange(change) ? { rep_range: { ...set.rep_range, start: change.repMin ?? set.rep_range!.start, end: change.repMax ?? set.rep_range!.end } } : {}),
   });
   const exercises = byIndex(routine.exercises).map((exercise) =>
     exercise.exercise_template_id === exerciseId
       ? { ...omit(exercise, 'exercise'), ...(change.restSeconds === null ? {} : { rest_seconds: change.restSeconds }), sets: byIndex(exercise.sets).map(changedSet) }
       : { ...omit(exercise, 'exercise'), sets: byIndex(exercise.sets).map((set) => omit(set, 'set')) },
   );
-  return { routine: { ...omit(routine, 'routine'), exercises } } as HevyRoutinePut;
+  return { body: { routine: { ...omit(routine, 'routine'), exercises } } as HevyRoutinePut };
 }
 
 /** el re-GET tiene el cambio: cada aparición del ejercicio con su descanso y cada serie efectiva con su peso y rango */

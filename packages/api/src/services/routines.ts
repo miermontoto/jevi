@@ -38,7 +38,7 @@ import { BudgetBusyError } from '../request-budget.js';
 import { API_ERRORS, HEVY_INTERACTIVE_WAIT_MS, HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_WRITE, HEVY_ROUTINE_PUT_BUDGET, HEVY_ROUTINE_URL, HTTP_STATUS, ROUTINE_PROPOSALS, type RoutineApplyError } from '../constants.js';
 import { agentAccess } from './agent/access.js';
 import { HevyHttpError, HevyInvalidGrantError, type HevyApi } from './hevy/client.js';
-import { changeLanded, exerciseState, ROUTINE_NOTES_KEY, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
+import { changeLanded, exerciseState, ROUTINE_NOTES_KEY, routineChangeIssues, routinePutBody, writableRoutineSchema, type WritableRoutine } from './hevy/routine-body.js';
 import { hevyApiFor, HevyNotConnectedError } from './hevy/tokens.js';
 import { loadHistory } from './metrics.js';
 
@@ -105,7 +105,7 @@ export function refreshCodeRoutineProposals(userId: number, hevyUserId: string, 
       const before = exerciseState(routine, templateId)!;
       const title = routine.exercises.find((exercise) => exercise.exercise_template_id === templateId)?.title ?? null;
       return before.repMin !== null && before.repMax !== null && before.repMin <= before.repMax
-        ? [{ templateId, min: before.repMin, max: before.repMax, hevy_derived: true, row, before, title }]
+        ? [{ templateId, min: before.repMin, max: before.repMax, hevy_derived: true, row, routine, before, title }]
         : [];
     });
   });
@@ -114,7 +114,8 @@ export function refreshCodeRoutineProposals(userId: number, hevyUserId: string, 
   const candidates = routineProgressions(history, today, ranges).flatMap(({ range, progression, workoutId, sessions }): NewRoutineProposal[] => {
     const action = progression.action!;
     const change = action === 'add_rep' ? { ...NO_CHANGE, repMax: progression.reps } : { ...NO_CHANGE, weightKg: progression.toKg };
-    if (sessions.at(-1)!.date < recent || alreadyAsked(range.before, change, action)) return [];
+    // lo que no se podría escribir sin tocar más de lo que dice (series en rampa, el ejercicio dos veces) no se propone
+    if (sessions.at(-1)!.date < recent || alreadyAsked(range.before, change, action) || routineChangeIssues(range.routine, range.templateId, change).length) return [];
     return [
       {
         routineId: range.row.id,
@@ -148,8 +149,9 @@ async function writeBack(api: HevyApi, row: RoutineProposalRow): Promise<Routine
   if (row.baseUpdatedAt === null || Date.parse(routine.updated_at) !== row.baseUpdatedAt.getTime()) return outcome('superseded', null, routine);
   // sin sus notas en el GET, el PUT podría borrarlas
   if (!HEVY_PUT_KEEPS_ROUTINE_NOTES && !(ROUTINE_NOTES_KEY in routine)) return outcome('failed', 'shape', routine);
-  const body = routinePutBody(routine, row.exerciseId, row.change);
-  if (!body) return outcome('failed', 'shape', routine);
+  const put = routinePutBody(routine, row.exerciseId, row.change);
+  if ('failure' in put) return outcome('failed', put.failure, routine);
+  const { body } = put;
   // el PUT falló sin saber si llegó: lo dice el re-GET
   let unknown: unknown = null;
   try {

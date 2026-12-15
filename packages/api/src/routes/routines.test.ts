@@ -147,6 +147,31 @@ test('una rutina cuyo GET no trae sus notas (como documenta la spec) no se escri
   assert.equal(puts(), sent, 'ningún PUT');
 });
 
+test('lo que tocaría más de lo que dice el cambio ni se propone ni se escribe (series en rampa)', async () => {
+  const ramp = (routine: ReturnType<typeof makeRoutine>) =>
+    routine.exercises!.find((e) => e.exercise_template_id === BENCH)!.sets!.forEach((s, i) => {
+      if (s.type === 'normal') s.weight_kg = 70 + i * 10;
+    });
+  fake.addUser('h-ramp');
+  const routine = makeRoutine('rt-ramp', [{ template: BENCH, weightKg: 100, repMin: 3, repMax: 5 }], { notes: 'n' });
+  ramp(routine);
+  fake.setRoutines('h-ramp', [routine]);
+  fake.putWorkout('h-ramp', makeWorkout('ramp-1', now - 4 * DAY));
+  fake.putWorkout('h-ramp', makeWorkout('ramp-2', now - DAY));
+  const { userId, token } = testUser('ramp');
+  assert.equal(await linkHevyAccount(userId, fake.code('h-ramp'), false), 'connected');
+  await hevySyncIdle();
+  assert.deepEqual(await proposalsOf(token), [], '80/90/100 no pasan todas a 102,5');
+
+  // hevy la tiene en rampa aunque la copia era plana (mismo updated_at): falla unsupported sin PUT
+  const late = await progressing('ramp-late');
+  ramp(fake.routine(late.hevyUser, late.routineId)!);
+  const sent = puts();
+  const failed = await decided(late.token, late.proposal);
+  assert.deepEqual([failed.status, failed.failure], ['failed', 'unsupported']);
+  assert.equal(puts(), sent);
+});
+
 test('si la rutina cambió en hevy desde la propuesta, o ya no está, queda superseded sin PUT', async () => {
   const moved = await progressing('moved');
   const sent = puts();
