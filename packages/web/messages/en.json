@@ -404,7 +404,7 @@
   "ai_consent_button": "I consent",
   "ai_consent_given": "You've given your consent for AI features on your own runner.",
   "ai_consent_withdraw": "Withdraw consent",
-  "ai_consent_withdraw_confirm": "Withdraw your consent for AI features? jevi will cancel any AI task in progress and delete pending AI estimates, agent replies, AI reviews with their proposals and your Monday review request. Meals you already logged and targets you applied stay.",
+  "ai_consent_withdraw_confirm": "Withdraw your consent for AI features? jevi will cancel any AI task in progress and delete all meal estimates with their photos, AI tasks with their records and replies, weekly reviews and workout evaluations with their proposals, and your automatic requests. Meals you already confirmed, targets you applied and changes already written to Hevy stay.",
   "agent_unavailable": "AI features aren't available on this server yet.",
   "agent_setup_title": "Pair your computer",
   "agent_requirements": "You need a computer with Node.js 22 or later and Claude Code signed in with your own account. jevi never calls an AI provider itself: the runner does the work on your computer.",

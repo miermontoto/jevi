@@ -404,7 +404,7 @@
   "ai_consent_button": "Doy mi consentimiento",
   "ai_consent_given": "Has dado tu consentimiento para las funciones de IA en tu propio runner.",
   "ai_consent_withdraw": "Retirar consentimiento",
-  "ai_consent_withdraw_confirm": "¿Retirar tu consentimiento para las funciones de IA? jevi cancelará las tareas de IA en curso y borrará las estimaciones pendientes, las respuestas de los agentes, las revisiones con IA con sus propuestas y tu petición de revisión de los lunes. Las comidas que ya registraste y los objetivos que aplicaste se quedan.",
+  "ai_consent_withdraw_confirm": "¿Retirar tu consentimiento para las funciones de IA? jevi cancelará las tareas de IA en curso y borrará todas las estimaciones de comidas con sus fotos, las tareas de IA con sus registros y respuestas, las revisiones semanales y las evaluaciones de entrenos con sus propuestas, y tus peticiones automáticas. Las comidas que ya confirmaste, los objetivos que aplicaste y los cambios ya escritos en Hevy se quedan.",
   "agent_unavailable": "Las funciones de IA aún no están disponibles en este servidor.",
   "agent_setup_title": "Vincula tu ordenador",
   "agent_requirements": "Necesitas un ordenador con Node.js 22 o posterior y Claude Code con la sesión iniciada en tu propia cuenta. jevi nunca llama a un proveedor de IA: el runner hace el trabajo en tu ordenador.",
