@@ -9,7 +9,7 @@ import { closeDb, getDb } from '../db/connection.js';
 import { deletionLedger, hevyConnection, users } from '../db/schema.js';
 import { linkHevyAccount } from '../services/hevy/connect.js';
 import { hevySyncIdle } from '../services/hevy/sync.js';
-import { makeWorkout } from '../testing/fake-hevy.js';
+import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
 import { hevyDerivedCounts, hevyTestEnv, testUser, totalOf } from '../testing/hevy-env.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-purge-cli-');
@@ -24,6 +24,8 @@ const run = (...args: string[]) => {
 test('purge-hevy: sin --all sale con uso; con --all borra todo lo de hevy de todos', async () => {
   for (const [sub, hevyUser] of [['cli-a', 'h-cli-a'], ['cli-b', 'h-cli-b']] as const) {
     fake.addUser(hevyUser);
+    fake.setRoutines(hevyUser, [makeRoutine(`${hevyUser}-r`, [{ template: 'BENCH', weightKg: 100, repMin: 3, repMax: 5 }])]);
+    fake.putWorkout(hevyUser, makeWorkout(`${hevyUser}-w0`, Date.now() - 3 * 86_400_000));
     fake.putWorkout(hevyUser, makeWorkout(`${hevyUser}-w`, Date.now() - 86_400_000));
     fake.setMeasurements(hevyUser, [{ date: new Date().toISOString().slice(0, 10), weight_kg: 80 }]);
     await linkHevyAccount(testUser(sub).userId, fake.code(hevyUser), false);
@@ -31,6 +33,7 @@ test('purge-hevy: sin --all sale con uso; con --all borra todo lo de hevy de tod
   await hevySyncIdle();
   const before = totalOf(hevyDerivedCounts());
   assert.ok(before > 2);
+  assert.equal(hevyDerivedCounts().routine_proposal, 2, 'una propuesta de rutina por titular');
 
   const usage = run();
   assert.equal(usage.status, 2);

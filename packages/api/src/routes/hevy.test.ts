@@ -12,7 +12,7 @@ import { authSession, consents, deletionLedger, hevyConnection } from '../db/sch
 import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
-import { makeWorkout } from '../testing/fake-hevy.js';
+import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
 import { HEVY_POLL, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
@@ -206,6 +206,9 @@ test('webhook: un body chunked sin fin corta en su HEVY_WEBHOOK_MAX_BYTES, sin l
 
 test('desconectar purga toda fila hevy_derived del titular en la petición, aunque haya una sync en vuelo', async () => {
   fake.addUser('h-purge');
+  // una rutina con dos entrenos al tope de su rango: deja una propuesta de cambio de rutina
+  fake.setRoutines('h-purge', [makeRoutine('rp', [{ template: 'BENCH', weightKg: 100, repMin: 3, repMax: 5 }])]);
+  fake.putWorkout('h-purge', makeWorkout('p0', now - 3 * DAY));
   fake.putWorkout('h-purge', makeWorkout('p1', now - DAY));
   fake.setMeasurements('h-purge', [{ date: new Date(now).toISOString().slice(0, 10), weight_kg: 81 }]);
   const { userId, token } = testUser('purge-sub');
@@ -214,7 +217,8 @@ test('desconectar purga toda fila hevy_derived del titular en la petición, aunq
   fake.putWorkout('h-purge-other', makeWorkout('po1', now - DAY));
   await connect(token, 'h-purge');
   await connect(other.token, 'h-purge-other');
-  assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 5);
+  assert.ok(Object.values(hevyDerivedCounts(userId)).filter((n) => n > 0).length >= 6);
+  assert.equal(hevyDerivedCounts(userId).routine_proposal, 1);
 
   // un webhook deja una sync esperando a hevy mientras llega la desconexión
   fake.putWorkout('h-purge', makeWorkout('p2', now));

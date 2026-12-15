@@ -56,7 +56,7 @@ const SAMPLE_ARGS: Readonly<Record<string, unknown>> = {
   [AGENT_TOOL.getExerciseHistory]: { exercise: TEMPLATE },
   [AGENT_TOOL.submitEvaluation]: { summary: 'ok', scores: [], findings: [], recommendations: [] },
   [AGENT_TOOL.proposeTargets]: { kcal: 2200, protein_g: 150, fat_g: 70, reason: 'ok' },
-  [AGENT_TOOL.proposeRoutineChange]: { routine: 'r1', exercise: TEMPLATE, sets: 4, reason: 'ok' },
+  [AGENT_TOOL.proposeRoutineChange]: { routine: 'r1', exercise: TEMPLATE, rest_seconds: 90, reason: 'ok' },
 };
 const EVALUATION: WeeklyEvaluation = { schema: 'weekly_eval/1', summary: `${HEVY_MARK} week`, scores: [], findings: [], recommendations: [] };
 
@@ -173,7 +173,7 @@ test('bajo none, el responsable (HEVY_AI_OWNER_SUBS) sí recibe las tools y los 
   assert.ok(prior.ok && prior.data.evaluations[0].evaluation.summary.includes(HEVY_MARK), 'y la revisión anterior');
   const change = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange]);
   assert.ok(change.ok, 'propone un cambio de rutina');
-  const cited = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Up from 100 kg x 5 to 4 sets.' });
+  const cited = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Up from 100 kg x 5, resting 90 s.' });
   assert.ok(cited.ok, 'el motivo cita la rutina que leyó y su propio cambio');
   const madeUp = await callTool(env.host, token, AGENT_TOOL.proposeRoutineChange, { ...(SAMPLE_ARGS[AGENT_TOOL.proposeRoutineChange] as object), reason: 'Your best is 98765 kg.' });
   assert.ok(!madeUp.ok && madeUp.text.includes('reason number #1: number') && !madeUp.text.includes('98765'), 'un número inventado en el motivo');
