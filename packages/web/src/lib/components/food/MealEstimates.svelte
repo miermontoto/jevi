@@ -102,7 +102,7 @@
       {#if estimate.status === 'estimating'}
         <p role="status">{m.estimate_waiting()}</p>
       {:else if estimate.status === 'expired'}
-        <p class="notice">{m.estimate_expired()}</p>
+        <p class="notice">{estimate.proposal ? m.estimate_stale() : m.estimate_expired()}</p>
       {:else if estimate.proposal}
         <ProposalCard {estimate} proposal={estimate.proposal} {busy} onConfirm={(body) => run('confirmación', () => api.confirmMealEstimate(estimate.id, body))} />
       {/if}

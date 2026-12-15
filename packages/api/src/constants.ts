@@ -450,6 +450,8 @@ export const AGENT_FEED_LIMIT = 40;
 // cupos por titular: estimaciones de comida en 24 h y pings por hora
 export const MEAL_ESTIMATE_DAILY_QUOTA = 30;
 export const MEAL_ESTIMATE_QUOTA_WINDOW_MS = 24 * 60 * 60_000;
+// una propuesta de comida que nadie confirma ni descarta caduca a los 7 días (su foto sigue MEAL_PHOTO.retentionMs)
+export const MEAL_ESTIMATE_STALE_MS = 7 * 24 * 60 * 60_000;
 export const PING_LIMIT = { max: 5, windowMs: 60 * 60_000 } as const;
 
 // la revisión semanal (plan §9): una por titular en 24 h (botón o lunes, contadas en el audit), el lunes desde las

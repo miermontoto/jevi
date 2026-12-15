@@ -35,6 +35,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/agent.ts:listUsersWithActiveRuns → rhRun': 'al arrancar: quién tiene runs vivos, para cancelar los de cada titular sin su consentimiento',
   'queries/agent.ts:pruneAgentRunRows → agentFoodRef': 'retención (90 días, la de los runs): lo que vio un run viejo, de todos los titulares',
   'queries/agent.ts:pruneAgentRunRows → agentReply': 'retención (90 días, la de los runs): la respuesta de un run viejo, de todos los titulares',
+  'queries/meal-estimates.ts:expireStaleMealEstimates → mealEstimate': 'retención: la propuesta de comida que nadie confirma ni descarta en 7 días caduca, de todos los titulares',
   'queries/meal-photos.ts:isMealPhotoCited → mealPhoto': 'el blob es por contenido y lo comparten titulares: solo se borra si no lo cita ninguna fila',
   'queries/meal-photos.ts:deleteExpiredMealPhotos → mealPhoto': 'retención de fotos (30 días desde que cerró la estimación), de todos los titulares',
   'queries/meal-photos.ts:deleteExpiredMealPhotos → mealEstimate': 'la subconsulta de la retención: las estimaciones cerradas de antes del corte',

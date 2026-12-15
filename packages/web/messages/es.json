@@ -487,6 +487,7 @@
   "estimate_photo_label": "Foto",
   "estimate_waiting": "Tu ordenador está estimando esta comida…",
   "estimate_expired": "Esta estimación no llegó. Registra la comida a mano.",
+  "estimate_stale": "Esta propuesta caducó sin que la confirmaras. Registra la comida a mano.",
   "estimate_confirm": "Registrar comida",
   "estimate_discard": "Descartar",
   "estimate_total": "Total: {kcal}",

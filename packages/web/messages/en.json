@@ -487,6 +487,7 @@
   "estimate_photo_label": "Photo",
   "estimate_waiting": "Your computer is estimating this meal…",
   "estimate_expired": "This estimate didn't arrive. Log the meal by hand.",
+  "estimate_stale": "This proposal expired before you confirmed it. Log the meal by hand.",
   "estimate_confirm": "Log meal",
   "estimate_discard": "Discard",
   "estimate_total": "Total: {kcal}",
