@@ -1,11 +1,27 @@
 // lo de los agentes por titular: los alimentos que vio cada run (la base de propose_meal), las respuestas en texto
 // plano, los avisos de vinculación, la marca de hevy de un run y la purga de lo generado por ia al retirar su
 // consentimiento (con los runs del kit: su input, su resultado y su feed; las revisiones semanales y la petición fija)
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { AGENT_RUN_EVENT_KIND } from '@platform/runner-protocol';
 import { RUN_ACTIVE_STATUSES } from '@platform/runner-host';
 import type { DeletionScope, FoodRef } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
-import { agentFoodRef, agentOptIn, agentReply, deletionLedger, mealEstimate, mealPhoto, rhRun, routineProposal, runnerNotice, weeklyEvaluation, weeklyProposal, type RunnerNoticeRow } from '../db/schema.js';
+import {
+  agentFoodRef,
+  agentOptIn,
+  agentReply,
+  deletionLedger,
+  mealEstimate,
+  mealPhoto,
+  rhEvent,
+  rhRun,
+  routineProposal,
+  runnerNotice,
+  weeklyEvaluation,
+  weeklyProposal,
+  workoutEvaluation,
+  type RunnerNoticeRow,
+} from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
 const AI_SCOPE: DeletionScope = 'ai';
@@ -53,6 +69,19 @@ export const markRunHevyDerived = (userId: number, runId: number): void => {
     .run();
 };
 
+// las últimas tool calls del feed de un run (solo su seq y el nombre que subió el daemon; nunca su body, que lleva un
+// resumen de los argumentos), de la más antigua a la más reciente
+export const listRunToolEvents = (userId: number, runId: number, limit: number): { seq: number; tool: string }[] =>
+  getDb()
+    .select({ seq: rhEvent.seq, tool: rhEvent.tool })
+    .from(rhEvent)
+    .where(and(eq(rhEvent.userId, userId), eq(rhEvent.runId, runId), eq(rhEvent.kind, AGENT_RUN_EVENT_KIND.tool), isNotNull(rhEvent.tool)))
+    .orderBy(desc(rhEvent.seq))
+    .limit(limit)
+    .all()
+    .flatMap(({ seq, tool }) => (tool ? [{ seq, tool }] : []))
+    .reverse();
+
 // al arrancar: los titulares con runs vivos, para re-mirar su consentimiento (uno que caducó por versión no canceló)
 export const listUsersWithActiveRuns = (): number[] =>
   getDb()
@@ -95,7 +124,7 @@ export const deleteRunnerNotices = (userId: number, runnerId: number): void => {
 
 /** lo que generó la ia para el titular (estimaciones con su foto y su propuesta, alimentos vistos, respuestas, los runs
  *  del kit con sus segmentos, feed, mensajes y preguntas en cascada, las revisiones semanales con sus propuestas y su
- *  escritura en hevy, y la petición fija de los lunes) y su apunte en el ledger de borrados; las comidas ya confirmadas,
+ *  escritura en hevy, las evaluaciones de entrenos y las peticiones fijas) y su apunte en el ledger de borrados; las comidas ya confirmadas,
  *  los objetivos que el titular aceptó y lo ya escrito en su rutina de hevy son suyos y se quedan. los runs vivos se
  *  cancelan antes (revoke.ts), con sus tokens */
 export const purgeAiData = (userId: number): AuditCounts =>
@@ -110,6 +139,7 @@ export const purgeAiData = (userId: number): AuditCounts =>
       routineProposals: tx.delete(routineProposal).where(and(eq(routineProposal.userId, userId), eq(routineProposal.source, 'agent'))).run().changes,
       weeklyProposals: tx.delete(weeklyProposal).where(eq(weeklyProposal.userId, userId)).run().changes,
       weeklyEvaluations: tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.userId, userId)).run().changes,
+      workoutEvaluations: tx.delete(workoutEvaluation).where(eq(workoutEvaluation.userId, userId)).run().changes,
       optIns: tx.delete(agentOptIn).where(eq(agentOptIn.userId, userId)).run().changes,
     };
     tx.insert(deletionLedger).values({ subject: `${DELETION_SUBJECT_USER_PREFIX}${userId}`, scope: AI_SCOPE, at: new Date() }).run();

@@ -4,7 +4,8 @@
 // puerta a todos; un valor desconocido la cierra; y allow() la mira en cada list y cada call (no solo al reclamar). la
 // revisión semanal igual: sin la puerta, su bundle sale sin nada de hevy (nutritionOnly), las evaluaciones previas que
 // vieron hevy no salen, propose_routine_change no existe, y ni el run ni la evaluación quedan marcados. bajo on_demand,
-// lo mismo para una revisión del lunes que ya estaba en cola: on_demand solo aprueba la del botón
+// lo mismo para una revisión del lunes que ya estaba en cola: on_demand solo aprueba la del botón. la evaluación de un
+// entreno solo lee hevy: sin la puerta su run no se reclama ni le queda ninguna tool
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
@@ -18,6 +19,7 @@ import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAi
 import { FIXTURE_FOODS } from '../testing/nutrition-env.js';
 import { AGENT_KIND, AGENT_TOOL, AGENT_TOOL_SCOPE, AGENT_TOOL_SCOPES, SESSION_COOKIE } from '../constants.js';
 import { requestWeeklyEvaluation } from '../services/agent/weekly.js';
+import { requestWorkoutEvaluation } from '../services/agent/workout.js';
 import { agentTools } from './tools.js';
 
 const env = agentTestEnv('jevi-hevy-gate-');
@@ -246,6 +248,32 @@ test('allow() mira la puerta en cada llamada: cerrarla, romper la conexión o qu
     assert.ok(day.ok && day.data.weight === null, `${what}: ni el peso de hevy`);
     env.host.runs.cancel(user.userId, env.host.principal(token)!.run!.id);
   }
+});
+
+test('la evaluación de un entreno: el responsable la recibe; sin la puerta, ni se reclama ni le queda ninguna tool', async () => {
+  const owner = 'gate-workout-owner';
+  process.env.HEVY_AI_OWNER_SUBS = owner;
+  const user = hevyUser(owner);
+  const daemon = await confirmedDaemon(env.host, user.userId);
+  const requested = requestWorkoutEvaluation(user.userId, 'w1', 'button', Date.now());
+  assert.ok(requested && !('error' in requested));
+  const { run, token } = await claim(env.host, daemon);
+  assert.deepEqual(run.policy.toolset.platformTools, AGENT_KIND.workout.tools);
+  const sent = await callTool(env.host, token, AGENT_TOOL.getWorkoutBundle);
+  assert.ok(sent.ok && sent.data.bundle.fields.workout.value.id === 'w1');
+  process.env.HEVY_AI_OWNER_SUBS = 'other-owner';
+  assert.deepEqual(toolNames(env.host, token), [], 'su clase no trabaja sin la puerta: ni preguntar');
+  for (const tool of AGENT_KIND.workout.tools) {
+    const called = await callTool(env.host, token, tool, SAMPLE_ARGS[tool] ?? {});
+    assert.ok(!called.ok && called.text.includes('desconocida'), `${tool} ya no se llama`);
+  }
+
+  process.env.HEVY_AI_APPROVAL = 'standing';
+  const queued = hevyUser('gate-workout-queued');
+  const queuedDaemon = await confirmedDaemon(env.host, queued.userId);
+  assert.ok(!('error' in requestWorkoutEvaluation(queued.userId, 'w1', 'button', Date.now())!), 'en cola bajo standing');
+  process.env.HEVY_AI_APPROVAL = 'none';
+  assert.equal((await queuedDaemon.claim()).run, null, 'bajo none, quien no es el responsable no la reclama');
 });
 
 test('sin el consentimiento de ia el run no se reclama; si caduca a mitad de run (versión nueva), no queda ninguna tool', async () => {

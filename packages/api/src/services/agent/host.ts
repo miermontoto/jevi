@@ -1,7 +1,7 @@
-// los puertos de la capa de agentes: el host de runners (lo que jevi usa de él: runs y máquinas) y la vinculación
+// los puertos de la capa de agentes: el host de runners (lo que jevi usa de él: runs, máquinas y preguntas) y la vinculación
 // simulada del host falso de desarrollo. createRunnerHost (runner.ts) y createFakeHost cumplen AgentHost tal cual; sin
 // host instalado, las funciones de ia están apagadas y el resto de jevi sigue igual
-import type { Machine, MachinesApi, Run, RunnerHostExtOf, RunnerHostTables, RunPrincipal, RunsApi } from '@platform/runner-host';
+import type { Machine, MachinesApi, QuestionsApi, Run, RunnerHostExtOf, RunnerHostTables, RunPrincipal, RunsApi } from '@platform/runner-host';
 import type { AgentRunKind, SimulatedBackend } from '@jevi/contracts';
 import type { RH_EXTEND } from '../../db/rh-extend.js';
 
@@ -15,6 +15,7 @@ export type AgentPrincipal = RunPrincipal<AgentRunKind, AgentExt, unknown>;
 export interface AgentHost {
   runs: RunsApi<AgentRunKind, AgentExt>;
   machines: MachinesApi<AgentExt>;
+  questions: QuestionsApi;
 }
 
 /** solo el host falso de desarrollo: un daemon simulado que se vincula y reclama una vez con esa cuenta de backend */

@@ -1,4 +1,5 @@
-// el lint de submit_evaluation (plan §9), en código y contra lo que se envió al agente: cada id de evidencia es un campo
+// el lint de submit_evaluation y de submit_workout_evaluation (plan §9), en código y contra lo que se envió al agente (el
+// bundle de la semana o del entreno): cada id de evidencia es un campo
 // del bundle enviado; cada ancla lleva su puntuación, a ±1 del código o con delta_reason; como mucho 3
 // recomendaciones, cada una con su métrica de éxito; y cada número citado está en lo enviado (a un 1 % o redondeado),
 // salvo los enteros pequeños sin decimales. el texto llega en nfkc (lo que se guarda es lo que se miró), limpio y con su
@@ -7,16 +8,17 @@
 import {
   LOCAL_DATE_RE,
   WEEKLY_EVAL_LIMITS,
-  WEEKLY_EVAL_SCHEMA,
   type AnchorDimension,
+  type EvaluationBody,
   type Field,
-  type WeekFields,
-  type WeeklyEvaluation,
+  type Goal,
+  type UserTargets,
+  type WeekBundle,
   type WeeklyFinding,
   type WeeklyRecommendation,
   type WeeklyScore,
+  type WorkoutBundle,
 } from '@jevi/contracts';
-import type { WeeklySent } from '../../db/schema.js';
 import { WEEKLY_LINT } from '../../constants.js';
 import { oneLine, plainText } from './untrusted.js';
 
@@ -48,7 +50,14 @@ export interface LintIssue {
   nth?: number;
 }
 
-export type LintResult = { evaluation: WeeklyEvaluation } | { issues: LintIssue[] };
+export type LintResult<S extends string> = { evaluation: EvaluationBody & { schema: S } } | { issues: LintIssue[] };
+
+/** lo que recibió el agente (WeeklySent, WorkoutSent): el bundle y, en la semanal, el objetivo y los objetivos propios */
+export interface LintSent {
+  bundle: WeekBundle | WorkoutBundle;
+  goal?: Goal;
+  userTargets?: UserTargets | null;
+}
 
 const NUMBER_RE = /\d+(?:[.,]\d+)?/g;
 const DECIMAL_RE = /[.,]/;
@@ -61,7 +70,7 @@ const EPSILON = 1e-9;
 const ANCHOR_SLACK = 1;
 
 const isField = (node: unknown): node is Field<unknown> => typeof node === 'object' && node !== null && 'id' in node && 'value' in node;
-const fieldsOf = (fields: WeekFields): Field<unknown>[] => Object.values(fields).flatMap((value) => (Array.isArray(value) ? value : [value])).filter(isField);
+const fieldsOf = (fields: LintSent['bundle']['fields']): Field<unknown>[] => Object.values(fields).flatMap((value) => (Array.isArray(value) ? value : [value])).filter(isField);
 
 // cada hoja numérica (o de texto) de lo enviado
 function leaves(node: unknown, out: { numbers: number[]; strings: string[] }): void {
@@ -93,13 +102,14 @@ export interface Citable {
   ids: Set<string>;
 }
 
-export function citableOf(sent: WeeklySent, extra: unknown = null): Citable {
+export function citableOf(sent: LintSent, extra: unknown = null): Citable {
   const ids = new Set(fieldsOf(sent.bundle.fields).map((f) => f.id));
   const sentLeaves = { numbers: [] as number[], strings: [] as string[] };
   const extraLeaves = { numbers: [] as number[], strings: [] as string[] };
   leaves({ fields: sent.bundle.fields, goal: sent.goal, userTargets: sent.userTargets }, sentLeaves);
   leaves(extra, extraLeaves);
-  const dates = [sent.bundle.weekStart, sent.bundle.weekEnd, ...sentLeaves.strings.filter((leaf) => LOCAL_DATE_RE.test(leaf))];
+  const week = 'weekStart' in sent.bundle ? [sent.bundle.weekStart, sent.bundle.weekEnd] : [];
+  const dates = [...week, ...sentLeaves.strings.filter((leaf) => LOCAL_DATE_RE.test(leaf))];
   const literals = [...new Set([...ids, ...dates, ...extraLeaves.strings])].filter(Boolean).sort((a, b) => b.length - a.length);
   return { numbers: [...sentLeaves.numbers, ...extraLeaves.numbers], literals, ids };
 }
@@ -124,7 +134,7 @@ export function lintNumbers(path: string, value: string, citable: Citable): Lint
 /** el texto de una evaluación o una propuesta como se guarda: en nfkc y limpio, con su tope */
 export const lintableText = (raw: string, max: number, clean = oneLine): string => clean(raw.normalize(NFKC), max) ?? '';
 
-export function lintEvaluation(input: EvaluationInput, sent: WeeklySent): LintResult {
+export function lintEvaluation<S extends string>(input: EvaluationInput, sent: LintSent, schema: S): LintResult<S> {
   const citable = citableOf(sent);
   const anchors = new Map(sent.bundle.fields.anchors.map((a) => [a.value.dimension, a.value.score]));
   const issues: LintIssue[] = [];
@@ -167,5 +177,5 @@ export function lintEvaluation(input: EvaluationInput, sent: WeeklySent): LintRe
       evidence: evidence(path, rec.evidence),
     };
   });
-  return issues.length ? { issues } : { evaluation: { schema: WEEKLY_EVAL_SCHEMA, summary, scores, findings, recommendations } };
+  return issues.length ? { issues } : { evaluation: { schema, summary, scores, findings, recommendations } };
 }

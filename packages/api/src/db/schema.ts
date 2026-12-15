@@ -40,6 +40,8 @@ import {
   type UserTargets,
   type WeekBundle,
   type WeeklyEvaluation,
+  type WorkoutBundle,
+  type WorkoutEvaluation,
 } from '@jevi/contracts';
 import { AUDIT_ACTIONS, OFF_PRODUCT_STATUSES, type AuditCounts } from '../constants.js';
 import { RH_EXTEND } from './rh-extend.js';
@@ -610,6 +612,40 @@ export const weeklyProposal = sqliteTable(
   (t) => [uniqueIndex('uq_weekly_proposal').on(t.evaluationId, t.kind, t.subject), index('idx_weekly_proposal_user').on(t.userId)],
 );
 
+// ---------- evaluación de entrenos (j6b) ----------
+// lo que recibió el agente con get_workout_bundle (el bundle del entreno, todo de hevy): el lint compara con esto
+export interface WorkoutSent {
+  bundle: WorkoutBundle;
+}
+
+// la evaluación de un entreno de hevy: una por titular y entreno (pedirla otra vez devuelve la misma; una fallida se
+// reabre con el botón). todo sale de hevy: nace hevy_derived y la desconexión, la purga de salud y la de ia la borran
+export const workoutEvaluation = sqliteTable(
+  'workout_evaluation',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workoutId: text('workout_id').notNull(),
+    trigger: text('trigger', { enum: WEEKLY_TRIGGERS }).notNull(),
+    status: text('status', { enum: WEEKLY_STATUSES }).notNull().default('evaluating'),
+    // rh_run.id, sin fk como en weekly_evaluation
+    runId: integer('run_id'),
+    requeued: integer('requeued', { mode: 'boolean' }).notNull().default(false),
+    // envíos de submit_workout_evaluation que el lint rechazó
+    attempts: integer('attempts').notNull().default(0),
+    sent: text('sent', { mode: 'json' }).$type<WorkoutSent>(),
+    bundleHash: text('bundle_hash'),
+    evaluation: text('evaluation', { mode: 'json' }).$type<WorkoutEvaluation>(),
+    aiModel: text('ai_model'),
+    aiProvider: text('ai_provider'),
+    reportedAt: integer('reported_at', { mode: 'timestamp_ms' }),
+    hevyDerived: hevyDerived(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('uq_workout_evaluation_workout').on(t.userId, t.workoutId), index('idx_workout_evaluation_user_run').on(t.userId, t.runId)],
+);
+
 // ---------- escritura de rutinas (j6a) ----------
 // un cambio propuesto sobre un ejercicio de una rutina de hevy: de la doble progresión (code) o de una propuesta semanal
 // confirmada (agent). basis la identifica con la rutina y el ejercicio: el último entreno de la evidencia o la propuesta
@@ -672,3 +708,4 @@ export type UserGoalRow = typeof userGoal.$inferSelect;
 export type WeeklyEvaluationRow = typeof weeklyEvaluation.$inferSelect;
 export type WeeklyProposalRow = typeof weeklyProposal.$inferSelect;
 export type RoutineProposalRow = typeof routineProposal.$inferSelect;
+export type WorkoutEvaluationRow = typeof workoutEvaluation.$inferSelect;

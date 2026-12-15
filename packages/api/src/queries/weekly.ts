@@ -66,6 +66,14 @@ export const hasAgentOptIn = (userId: number, kind: AgentOptInKind): boolean =>
     .where(and(eq(agentOptIn.userId, userId), eq(agentOptIn.kind, kind)))
     .get() !== undefined;
 
+// desde cuándo la pidió (null = no la pidió)
+export const agentOptInSince = (userId: number, kind: AgentOptInKind): Date | null =>
+  getDb()
+    .select({ createdAt: agentOptIn.createdAt })
+    .from(agentOptIn)
+    .where(and(eq(agentOptIn.userId, userId), eq(agentOptIn.kind, kind)))
+    .get()?.createdAt ?? null;
+
 export const setAgentOptIn = (userId: number, kind: AgentOptInKind, enabled: boolean): void => {
   if (enabled) getDb().insert(agentOptIn).values({ userId, kind, createdAt: new Date() }).onConflictDoNothing().run();
   else

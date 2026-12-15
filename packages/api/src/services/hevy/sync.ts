@@ -43,6 +43,7 @@ import {
 import { HevyConfigError, HevyHttpError, HevyInvalidGrantError, HevyShapeError, type HevyApi, type HevyPage } from './client.js';
 import { hevyApiFor, hevyAvailable, HevyNotConnectedError } from './tokens.js';
 import { refreshCodeRoutineProposals } from '../routines.js';
+import { scheduleWorkoutEvaluation } from '../agent/workout.js';
 
 const log = createLogger('hevy');
 
@@ -261,10 +262,12 @@ export const syncHevy = (userId: number): Promise<void> =>
     await fillTemplates(run, conn.eventsWatermark ? conn.lastSyncAt : null);
     setHevySyncState(userId, run.hevyUserId, { ...state, lastSyncAt: new Date() });
     refreshCodeRoutineProposals(userId, run.hevyUserId, run.timeZone, Date.now());
+    scheduleWorkoutEvaluation(userId, run.startedAt, Date.now());
   });
 
 /** un entreno concreto (webhook workout.created); sin backfill hecho, ya lo traerá él. created es alta: si ya está
- * (una entrega repetida, o lo trajo la sync), no se vuelve a pedir; las ediciones llegan por los eventos */
+ * (una entrega repetida, o lo trajo la sync), no se vuelve a pedir; las ediciones llegan por los eventos. tras cada
+ * pasada, la evaluación fija del entreno nuevo (si la pidió) */
 export const syncHevyWorkout = (userId: number, workoutId: string): Promise<void> =>
   withRun(userId, async (run, conn) => {
     if (!conn.eventsWatermark || hasHevyWorkout(userId, workoutId)) return;
@@ -273,6 +276,7 @@ export const syncHevyWorkout = (userId: number, workoutId: string): Promise<void
     applyHevyWorkouts(userId, run.hevyUserId, { upserts: parseAll(workoutSchema, [workout], 'entreno').map(workoutRow), tombstones: [], timeZone: run.timeZone });
     await fillTemplates(run, run.startedAt);
     refreshCodeRoutineProposals(userId, run.hevyUserId, run.timeZone, Date.now());
+    scheduleWorkoutEvaluation(userId, run.startedAt, Date.now());
   });
 
 // ---------- cola por titular ----------

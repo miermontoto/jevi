@@ -43,11 +43,13 @@ import {
   weeklyEvaluation,
   weeklyProposal,
   weightEntry,
+  workoutEvaluation,
 } from '../db/schema.js';
 import { config } from '../config.js';
 import { addAgentReply, recordAgentFoodRefs } from '../queries/agent.js';
 import { createMealEstimate } from '../queries/meal-estimates.js';
 import { createWeeklyEvaluation, saveUserTargets, upsertWeeklyProposal } from '../queries/weekly.js';
+import { createWorkoutEvaluation } from '../queries/workout.js';
 import { getOffProduct } from '../queries/off.js';
 import { mealPhotos, prepareMealPhoto } from '../services/agent/photos.js';
 import { runnerHost } from '../services/agent/runner.js';
@@ -62,6 +64,7 @@ import recipes from './recipes.js';
 import savedMeals from './saved-meals.js';
 import weekly from './weekly.js';
 import weights from './weights.js';
+import workouts from './workouts.js';
 import type { AppEnv } from '../app-env.js';
 
 const { off, cleanup } = nutritionTestEnv('jevi-health-consent-');
@@ -80,6 +83,7 @@ const HEALTH_ROUTERS: readonly [string, Hono<AppEnv>][] = [
   ['/api/recipes', recipes],
   ['/api/saved-meals', savedMeals],
   ['/api/weekly', weekly],
+  ['/api/workouts', workouts],
 ];
 
 const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
@@ -108,6 +112,7 @@ const OWNED_TABLES = {
   goals: userGoal,
   weeklyEvaluations: weeklyEvaluation,
   weeklyProposals: weeklyProposal,
+  workoutEvaluations: workoutEvaluation,
 } as const;
 const PHOTO_SHA = prepareMealPhoto(PHOTO.bytes).sha256;
 const blobs = () => createBlobStore({ root: config.mediaDir });
@@ -125,7 +130,8 @@ const gatedRoutes = HEALTH_ROUTERS.flatMap(([base, router]) =>
 
 // todo lo que se puede registrar: comida con línea (guardada también como comida guardada), estado del día, alimento
 // propio, receta, escaneo (off_seen), pesos manual y de hevy el mismo día, lo que deja un agente (estimación con su
-// foto, su run, alimento visto, respuesta), el objetivo con objetivos propios y una revisión semanal con su propuesta
+// foto, su run, alimento visto, respuesta), el objetivo con objetivos propios, una revisión semanal con su propuesta y
+// la evaluación de un entreno
 async function logEverything(userId: number, token: string) {
   assert.equal((await send(token, 'POST', '/api/meals', { localDate: DAY, slot: 'lunch', items: [{ ref: FIXTURE_FOODS.chicken, grams: 150, basis: 'grams' }] })).status, 201);
   assert.equal((await send(token, 'PUT', `/api/days/${DAY}/completeness`, { completeness: 'complete' })).status, 200);
@@ -145,6 +151,7 @@ async function logEverything(userId: number, token: string) {
   saveUserTargets(userId, { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, source: 'manual', setAt: Date.now() }, false);
   const review = createWeeklyEvaluation(userId, '2026-11-30', 'button')!;
   upsertWeeklyProposal(userId, { evaluationId: review.id, kind: 'targets', subject: '', payload: { kcal: 2100, proteinG: 150, fatG: 70, carbsG: 202.5, reason: 'r' }, hevyDerived: false });
+  createWorkoutEvaluation(userId, 'w-purge', 'button');
 }
 
 const withdraw = (token: string) => send(token, 'POST', '/api/consents/withdraw', { kind: 'health_data' });
@@ -188,6 +195,7 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
     goals: 1,
     weeklyEvaluations: 1,
     weeklyProposals: 1,
+    workoutEvaluations: 1,
   });
 
   assert.equal((await withdraw(owner.token)).status, 204);
@@ -203,7 +211,8 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
     audit.map((row) => row.counts),
     [
       {
-        hevy: 1,
+        // el peso de hevy y la evaluación del entreno (hevy_derived): la purga de hevy va antes
+        hevy: 2,
         mealPhotos: 1,
         mealEstimates: 1,
         agentRuns: 1,
@@ -211,6 +220,7 @@ test('retirarlo purga en la misma petición solo lo del titular, hevy incluido, 
         agentReplies: 1,
         weeklyProposals: 1,
         weeklyEvaluations: 1,
+        workoutEvaluations: 0,
         goals: 1,
         mealItems: 1,
         meals: 1,

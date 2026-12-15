@@ -1,7 +1,7 @@
 // purga de lo registrado a mano con el consentimiento de salud: comidas y sus líneas, estado de los días, alimentos
 // propios, recetas y comidas guardadas, escaneos vistos, pesos y el perfil corporal (columnas de users), y lo que los
 // agentes generaron con ellos (estimaciones con su foto, alimentos vistos, respuestas, los runs del kit, cuyo input,
-// resultado y feed los llevan, y las revisiones semanales con sus propuestas), y el objetivo con los objetivos propios.
+// resultado y feed los llevan, las revisiones semanales con sus propuestas y las evaluaciones de entrenos), y el objetivo con los objetivos propios.
 // va tras purgeHevyData en la misma transacción (los pesos de hevy ya no están: borra los que queden, de cualquier
 // origen). off_product es compartido y no se toca
 import { and, eq, isNotNull, or } from 'drizzle-orm';
@@ -28,6 +28,7 @@ import {
   weeklyEvaluation,
   weeklyProposal,
   weightEntry,
+  workoutEvaluation,
 } from '../db/schema.js';
 import { DELETION_SUBJECT_USER_PREFIX, type AuditCounts } from '../constants.js';
 
@@ -46,6 +47,7 @@ export const purgeHealthData = (userId: number): AuditCounts =>
       // las propuestas antes que sus evaluaciones, por la misma razón
       weeklyProposals: tx.delete(weeklyProposal).where(eq(weeklyProposal.userId, userId)).run().changes,
       weeklyEvaluations: tx.delete(weeklyEvaluation).where(eq(weeklyEvaluation.userId, userId)).run().changes,
+      workoutEvaluations: tx.delete(workoutEvaluation).where(eq(workoutEvaluation.userId, userId)).run().changes,
       goals: tx.delete(userGoal).where(eq(userGoal.userId, userId)).run().changes,
       mealItems: tx.delete(mealItem).where(eq(mealItem.userId, userId)).run().changes,
       meals: tx.delete(meal).where(eq(meal.userId, userId)).run().changes,

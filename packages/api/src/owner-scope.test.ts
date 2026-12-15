@@ -43,7 +43,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/routines.ts:getRoutineProposalForOperator → routineProposal': 'restore-routine (operador): la propuesta por su id; lo que escribe va luego por su titular y su enlace',
   'queries/weekly.ts:listAgentOptIns → agentOptIn': 'el tick de los lunes recorre a quien pidió la revisión semanal; cada petición va luego por su titular',
   ...Object.fromEntries(
-    ['hevyConnection', 'hevyRoutine', 'hevyStaleWeek', 'hevyTemplate', 'hevyWorkout', 'weightEntry', 'rhRun', 'routineProposal', 'weeklyProposal', 'weeklyEvaluation', 'userGoal'].map((table) => [
+    ['hevyConnection', 'hevyRoutine', 'hevyStaleWeek', 'hevyTemplate', 'hevyWorkout', 'weightEntry', 'rhRun', 'routineProposal', 'weeklyProposal', 'weeklyEvaluation', 'workoutEvaluation', 'userGoal'].map((table) => [
       `queries/hevy.ts:purgeAllHevyData → ${table}`,
       'purge-hevy --all (operador): hevy retiró el acceso de la app y se borra lo de hevy de todos los titulares',
     ]),

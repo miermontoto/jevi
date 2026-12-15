@@ -4,7 +4,7 @@
 // HEVY_AI_APPROVAL on_demand (solo el botón). el agente la escribe con submit_evaluation (lint en código) y propone
 // objetivos y cambios de rutina que el titular confirma (solo los de una hecha de la última semana cerrada, en la versión
 // que vio) o descarta: los objetivos por el mismo camino que a mano, con el tope de paso frente a los vigentes
-import { RUN_ACTIVE_STATUSES, RUN_STATUS } from '@platform/runner-host';
+import { RUN_STATUS } from '@platform/runner-host';
 import {
   addDays,
   AGENT_ERRORS,
@@ -47,7 +47,8 @@ import { exerciseState } from '../hevy/routine-body.js';
 import type { WeeklyEvaluationRow, WeeklyProposalRow } from '../../db/schema.js';
 import { AGENT_KIND, WEEKLY, type RoutineApplyError } from '../../constants.js';
 import { agentReady } from './meal-estimates.js';
-import { agentHost, type AgentRun } from './host.js';
+import type { AgentRun } from './host.js';
+import { pendingQuestion, runWorking } from './runs.js';
 
 const CLOSED_RUN: ReadonlySet<string> = new Set([RUN_STATUS.failed, RUN_STATUS.canceled]);
 const WEEK_LAST_DAY = 6;
@@ -65,12 +66,6 @@ const proposalView = (row: WeeklyProposalRow): WeeklyProposalView => {
   return { ...base, before: routine && exerciseState(routine, exerciseId), writeback: writeback && routineProposalView(writeback) } as WeeklyProposalView;
 };
 
-// su run sigue en cola o trabajando
-const runLive = (row: WeeklyEvaluationRow): boolean => {
-  const run = row.runId === null ? null : agentHost()?.runs.get(row.userId, row.runId);
-  return run !== null && run !== undefined && RUN_ACTIVE_STATUSES.includes(run.status);
-};
-
 export const weeklyEvaluationView = (row: WeeklyEvaluationRow): WeeklyEvaluationView => ({
   id: row.id,
   weekStart: row.weekStart,
@@ -80,7 +75,9 @@ export const weeklyEvaluationView = (row: WeeklyEvaluationRow): WeeklyEvaluation
   evaluation: row.status === 'done' ? row.evaluation : null,
   ai: row.status === 'done' ? { model: row.aiModel, provider: row.aiProvider } : null,
   reported: row.reportedAt !== null,
-  live: runLive(row),
+  live: runWorking(row.userId, row.runId),
+  runId: row.runId,
+  question: pendingQuestion(row.userId, row.runId),
   proposals: row.status === 'done' ? listWeeklyProposals(row.userId, row.id).map(proposalView) : [],
 });
 

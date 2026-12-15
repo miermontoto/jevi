@@ -312,7 +312,7 @@ test('retirar el consentimiento de ia purga lo de los agentes y lo apunta con re
   assert.equal((await send(user.token, 'POST', '/api/consents/withdraw', { kind: 'ai_processing' })).status, 204);
   assert.deepEqual(
     audits(user.userId, 'ai.purge').map((row) => row.counts),
-    [{ mealPhotos: 0, mealEstimates: 1, agentRuns: 0, agentFoodRefs: 1, agentReplies: 0, routineProposals: 0, weeklyProposals: 0, weeklyEvaluations: 0, optIns: 0 }],
+    [{ mealPhotos: 0, mealEstimates: 1, agentRuns: 0, agentFoodRefs: 1, agentReplies: 0, routineProposals: 0, weeklyProposals: 0, weeklyEvaluations: 0, workoutEvaluations: 0, optIns: 0 }],
   );
   assert.deepEqual(await estimatesOf(user.token), []);
   assert.deepEqual(await (await requestMeal(user.token)).json(), { error: 'ai_consent' });

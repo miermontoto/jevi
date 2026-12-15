@@ -5,13 +5,13 @@
 // no es de jevi (nombres de alimentos, títulos de hevy, lo que escribió el titular) sale recortado y sin caracteres de
 // control; las escrituras solo crean propuestas o respuestas que el titular ve. la primera tool que le da al agente un
 // dato de hevy marca su run (hevy_derived) y, en una revisión semanal, su evaluación; la purga de la desconexión los
-// borra. las de la revisión semanal leen y escriben contra lo que se le envió al agente (get_metrics_bundle)
+// borra. las de la revisión semanal leen y escriben contra lo que se le envió al agente (get_metrics_bundle), y las de
+// la evaluación de un entreno, contra su get_workout_bundle (todo de hevy, con el mismo lint)
 import { z } from 'zod/v4';
 import { defineTool, imageContent, rawContent, TOOL_ACCESS, type JsonObject, type McpTool, type McpToolCall, type ToolAccess } from '@platform/mcp-server';
 import {
   ANCHOR_DIMENSIONS,
   ANCHOR_SCORE,
-  backendProvider,
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   isLocalDate,
@@ -24,6 +24,8 @@ import {
   ROUTINE_CHANGE_LIMITS,
   TARGETS_LIMITS,
   WEEKLY_EVAL_LIMITS,
+  WEEKLY_EVAL_SCHEMA,
+  WORKOUT_EVAL_SCHEMA,
   type FoodDetail,
   type FoodHit,
   type FoodRef,
@@ -49,11 +51,13 @@ import {
   saveWeeklySent,
   upsertWeeklyProposal,
 } from '../queries/weekly.js';
-import { currentKcal, goalOf, targetsReference, weekBundle } from '../services/metrics.js';
+import { getWorkoutEvaluation, listPriorWorkoutEvaluations, recordWorkoutAttempt, saveWorkoutEvaluationResult, saveWorkoutSent } from '../queries/workout.js';
+import { currentKcal, goalOf, targetsReference, weekBundle, workoutBundle } from '../services/metrics.js';
 import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
 import { agentAccess, runAccess, runAllowed } from '../services/agent/access.js';
 import { agentHost, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
+import { runAiLabel } from '../services/agent/runs.js';
 import { mealPhotos } from '../services/agent/photos.js';
 import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-proposal.js';
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
@@ -65,7 +69,6 @@ import { citableOf, lintableText, lintEvaluation, lintNumbers, type Citable, typ
 import { WindowLimiter } from '../rate-limit.js';
 import {
   AGENT_BARCODE_LIMIT,
-  AGENT_KIND,
   AGENT_RECENT_ITEMS,
   AGENT_TEXT_MAX,
   AGENT_TOOL,
@@ -73,9 +76,11 @@ import {
   FOOD_QUERY_MAX_LENGTH,
   FOOD_SEARCH_AGENT_LIMIT,
   HEVY_HISTORY,
+  HEVY_ID_MAX_CHARS,
   MAX_ITEM_GRAMS,
   MAX_MEAL_ITEMS,
   WEEKLY,
+  WORKOUT,
   type AgentToolName,
 } from '../constants.js';
 import { ToolUserError } from './errors.js';
@@ -84,7 +89,6 @@ const TIME_LOCALE = 'en-GB';
 const JSON_SCHEMA_DIALECT = '$schema';
 const REF_MAX_CHARS = 40;
 const EAN_MAX_CHARS = 20;
-const HEVY_ID_MAX_CHARS = 64;
 const FIELD_ID_MAX_CHARS = 120;
 const DECIMALS = 10;
 const HEVY_WEIGHT_SOURCE = 'hevy';
@@ -139,6 +143,15 @@ function evaluationOf(principal: AgentPrincipal) {
   return evaluation;
 }
 
+function workoutOf(principal: AgentPrincipal) {
+  const run = runOf(principal);
+  const evaluation = run.subjectKind === 'workout' && run.subjectId !== null ? getWorkoutEvaluation(principal.userId, run.subjectId) : null;
+  if (!evaluation || evaluation.runId !== run.id) throw new ToolUserError('this run has no workout to evaluate');
+  if (evaluation.status === 'failed') throw new ToolUserError('this evaluation is closed');
+  return evaluation;
+}
+
+// el modelo y el proveedor del run que escribió una evaluación
 // lo que recibió el agente: las propuestas y la evaluación se miden contra eso
 function sentOf(principal: AgentPrincipal) {
   const evaluation = evaluationOf(principal);
@@ -146,7 +159,8 @@ function sentOf(principal: AgentPrincipal) {
   return { evaluation, sent: evaluation.sent };
 }
 
-// el agente va a recibir un dato de hevy: su run queda marcado, y su evaluación si es una revisión semanal
+// el agente va a recibir un dato de hevy: su run queda marcado, y su evaluación si es una revisión semanal (la de un
+// entreno nace marcada)
 const hevyDerived = (principal: AgentPrincipal): void => {
   const run = runOf(principal);
   markRunHevyDerived(principal.userId, run.id);
@@ -234,6 +248,26 @@ const refInput = z.string().min(1).max(REF_MAX_CHARS);
 const gramsInput = z.number().positive().max(MAX_ITEM_GRAMS);
 const evidenceInput = z.array(z.string().min(1).max(FIELD_ID_MAX_CHARS)).min(1).max(WEEKLY_EVAL_LIMITS.evidence);
 const reasonInput = z.string().min(1).max(WEEKLY_EVAL_LIMITS.reason);
+// la entrada de submit_evaluation y de submit_workout_evaluation; el tope de recomendaciones lo pone el lint (y gasta
+// un intento)
+const evaluationInput = z
+  .object({
+    summary: z.string().min(1).max(WEEKLY_EVAL_LIMITS.summary),
+    scores: z
+      .array(
+        z
+          .object({ dimension: z.enum(ANCHOR_DIMENSIONS), score: z.number().int().min(ANCHOR_SCORE.min).max(ANCHOR_SCORE.max), delta_reason: z.string().max(WEEKLY_EVAL_LIMITS.reason).optional() })
+          .strict(),
+      )
+      .max(ANCHOR_DIMENSIONS.length * 2),
+    findings: z
+      .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), evidence: evidenceInput }).strict())
+      .max(WEEKLY_EVAL_LIMITS.findings),
+    recommendations: z
+      .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), success_metric: z.string().max(WEEKLY_EVAL_LIMITS.metric), evidence: evidenceInput }).strict())
+      .max(WEEKLY_EVAL_LIMITS.findings),
+  })
+  .strict();
 const macroGrams = z.number().finite().min(0).max(TARGETS_LIMITS.maxGrams);
 
 export const agentTools: McpTool<AgentPrincipal>[] = [
@@ -426,8 +460,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       if (!MEAL_ESTIMATE_OPEN.includes(estimate.status)) throw new ToolUserError('this meal is closed: the user already confirmed or discarded it');
       const built = buildMealProposal(principal.userId, run.id, input, userOf(principal).locale);
       if ('issues' in built) throw new ToolUserError(issuesText(built.issues));
-      const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
-      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, { model: run.model ?? AGENT_KIND.meal.model, provider: backendProvider(machine?.backendInfo) });
+      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, runAiLabel(run));
       if (!saved) throw new ToolUserError('this meal is closed: the user already confirmed or discarded it');
       return {
         status: 'proposed',
@@ -505,36 +538,62 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
     name: AGENT_TOOL.submitEvaluation,
     description:
       'Submit the weekly review. jevi checks it in code against the bundle you received: evidence ids must be bundle field ids, every anchor gets one score (more than one point from it only with a delta_reason), every number must be one the bundle contains, and each recommendation needs a success metric. A rejected call costs one attempt; a later valid call replaces the earlier one.',
-    input: z
-      .object({
-        summary: z.string().min(1).max(WEEKLY_EVAL_LIMITS.summary),
-        scores: z
-          .array(
-            z
-              .object({ dimension: z.enum(ANCHOR_DIMENSIONS), score: z.number().int().min(ANCHOR_SCORE.min).max(ANCHOR_SCORE.max), delta_reason: z.string().max(WEEKLY_EVAL_LIMITS.reason).optional() })
-              .strict(),
-          )
-          .max(ANCHOR_DIMENSIONS.length * 2),
-        findings: z
-          .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), evidence: evidenceInput }).strict())
-          .max(WEEKLY_EVAL_LIMITS.findings),
-        // el tope de recomendaciones lo pone el lint (y gasta un intento)
-        recommendations: z
-          .array(z.object({ text: z.string().min(1).max(WEEKLY_EVAL_LIMITS.text), success_metric: z.string().max(WEEKLY_EVAL_LIMITS.metric), evidence: evidenceInput }).strict())
-          .max(WEEKLY_EVAL_LIMITS.findings),
-      })
-      .strict(),
+    input: evaluationInput,
     access: TOOL_ACCESS.write,
     handler: ({ principal, input }) => {
-      const run = runOf(principal);
       const { evaluation, sent } = sentOf(principal);
       if (evaluation.reportedAt) throw new ToolUserError('the user reported this review: it can no longer change');
       if (evaluation.attempts >= WEEKLY.maxAttempts) throw new ToolUserError('no attempts left: this review can no longer be submitted');
-      const linted = lintEvaluation(input, sent);
+      const linted = lintEvaluation(input, sent, WEEKLY_EVAL_SCHEMA);
       if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
-      const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
-      const ai = { model: run.model ?? AGENT_KIND.weekly.model, provider: backendProvider(machine?.backendInfo) };
-      if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, ai)) throw new ToolUserError('this review is closed');
+      if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, runAiLabel(runOf(principal)))) throw new ToolUserError('this review is closed');
+      return { status: 'accepted' };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.getWorkoutBundle,
+    description:
+      "The workout's bundle computed by jevi from Hevy (workout_bundle/1): every field has an id to cite as evidence (its exercises, volume, records and progression against earlier sessions), and anchors are code-computed scores from 1 to 5.",
+    input: empty,
+    access: TOOL_ACCESS.read,
+    // todo sale de hevy (scope hevy); se guarda lo enviado con su hash
+    handler: ({ principal }) => {
+      const evaluation = workoutOf(principal);
+      const { timeZone } = userOf(principal);
+      const bundle = workoutBundle(principal.userId, timeZone, evaluation.workoutId, goalOf(getUserGoal(principal.userId)), localDate(Date.now(), timeZone));
+      if (!bundle) throw new ToolUserError('this workout is no longer in Hevy');
+      hevyDerived(principal);
+      saveWorkoutSent(principal.userId, evaluation.id, { bundle });
+      return { bundle };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.getPriorWorkoutEvaluations,
+    description: "The user's earlier workout evaluations (newest first).",
+    input: empty,
+    access: TOOL_ACCESS.read,
+    handler: ({ principal }) => {
+      const evaluation = workoutOf(principal);
+      const { timeZone } = userOf(principal);
+      const prior = listPriorWorkoutEvaluations(principal.userId, evaluation.id, WORKOUT.priorEvaluations);
+      if (prior.length) hevyDerived(principal);
+      return { evaluations: prior.map((row) => ({ date: localDate(row.createdAt.getTime(), timeZone), evaluation: row.evaluation })) };
+    },
+  }),
+  agentTool({
+    name: AGENT_TOOL.submitWorkoutEvaluation,
+    description:
+      'Submit the workout evaluation. jevi checks it in code against the bundle you received: evidence ids must be bundle field ids, every anchor gets one score (more than one point from it only with a delta_reason), every number must be one the bundle contains, and each recommendation needs a success metric. A rejected call costs one attempt; a later valid call replaces the earlier one.',
+    input: evaluationInput,
+    access: TOOL_ACCESS.write,
+    handler: ({ principal, input }) => {
+      const evaluation = workoutOf(principal);
+      if (!evaluation.sent) throw new ToolUserError(`call ${AGENT_TOOL.getWorkoutBundle} first: everything is checked against the bundle you received`);
+      if (evaluation.reportedAt) throw new ToolUserError('the user reported this evaluation: it can no longer change');
+      if (evaluation.attempts >= WORKOUT.maxAttempts) throw new ToolUserError('no attempts left: this evaluation can no longer be submitted');
+      const linted = lintEvaluation(input, evaluation.sent, WORKOUT_EVAL_SCHEMA);
+      if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WORKOUT.maxAttempts - recordWorkoutAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
+      if (!saveWorkoutEvaluationResult(principal.userId, evaluation.id, linted.evaluation, runAiLabel(runOf(principal)))) throw new ToolUserError('this evaluation is closed');
       return { status: 'accepted' };
     },
   }),
