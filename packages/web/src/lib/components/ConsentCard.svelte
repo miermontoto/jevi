@@ -1,12 +1,14 @@
 <script lang="ts">
   // un consentimiento explícito del ledger (salud, ia): se da con el texto que sirve la api (ella calcula su sha256 y
-  // lo guarda con el idioma; si cambió entretanto, 409 y se vuelve a mostrar) y se retira en un panel que ofrece
-  // exportar antes; lo que borra retirarlo lo cuenta `text.withdrawConfirm`
+  // lo guarda con el idioma; si cambió entretanto, 409 y se vuelve a mostrar) y el enlace a la política entera (la
+  // primera capa del art. 11 de la lopdgdd), y se retira en un panel que ofrece exportar antes; lo que borra retirarlo
+  // lo cuenta `text.withdrawConfirm`
   import { invalidateAll } from '$app/navigation';
   import { ACCOUNT_ERRORS, type ConsentTextKind, type ConsentTextResponse } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { getLocale } from '$lib/i18n';
+  import { PRIVACY_PATH } from '$lib/paths';
   import ExportButton from './ExportButton.svelte';
 
   interface ConsentText {
@@ -78,6 +80,7 @@
     {/if}
   {:else if served}
     {#each served.paragraphs as paragraph, i (i)}<p>{paragraph}</p>{/each}
+    <p><a href={PRIVACY_PATH}>{m.legal_privacy_title()}</a></p>
     <button type="button" class="button" onclick={() => grant(served!)} disabled={busy || readonly}>{text.button}</button>
   {/if}
   {#if readonly}<p class="muted">{m.settings_readonly()}</p>{/if}
