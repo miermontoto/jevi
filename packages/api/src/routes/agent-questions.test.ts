@@ -2,8 +2,9 @@
 // entreno pregunta (una vez por run; el texto del agente se enseña sin caracteres de control), su turno acaba en
 // waiting, el titular contesta una opción válida y el run vuelve como segmento siguiente con un prompt que manda leer la
 // respuesta con get_answer y nunca la lleva; una revisión semanal pregunta un texto libre, que llega limpio, o caduca y
-// el barrido cancela el run con su evaluación. el feed solo trae las tools de jevi de la clase del run, por nombre, y
-// todo va por titular, con los consentimientos y la puerta de su clase
+// el barrido cancela el run con su evaluación. una pregunta con una url no se enseña ni deja el run esperando; informar
+// de una lo cancela. el feed solo trae las tools de jevi de la clase del run, por nombre, y todo va por titular, con
+// los consentimientos y la puerta de su clase
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
@@ -14,6 +15,7 @@ import { syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { consents, rhRun } from '../db/schema.js';
+import { countAuditSince } from '../queries/audit.js';
 import { listHevyWorkouts } from '../queries/hevy.js';
 import { getWeeklyEvaluation } from '../queries/weekly.js';
 import { getWorkoutEvaluation } from '../queries/workout.js';
@@ -24,7 +26,7 @@ import { testUser } from '../testing/hevy-env.js';
 import { storeHistory } from '../testing/metrics-env.js';
 import { nutritionTestEnv } from '../testing/nutrition-env.js';
 import { mcpRpc, pairDaemon, type TestDaemon } from '../testing/runner-daemon.js';
-import { AGENT_MCP, AGENT_TOOL, SESSION_COOKIE } from '../constants.js';
+import { AGENT_KIND, AGENT_MCP, AGENT_TOOL, SESSION_COOKIE } from '../constants.js';
 
 const env = nutritionTestEnv('jevi-agent-questions-');
 after(() => {
@@ -101,7 +103,8 @@ test('ask_user de punta a punta: pregunta una vez, espera, el titular contesta y
   assert.equal(runRow(first.run.id).status, RUN_STATUS.waiting, 'sin evaluación pero con una pregunta pendiente: espera');
   const [waiting] = await workoutsOf(user.token);
   assert.deepEqual([waiting!.status, waiting!.live], ['evaluating', false], 'esperando al titular: la web deja de sondear');
-  assert.deepEqual(waiting!.question && { ...waiting!.question, expiresAt: 0 }, {
+  assert.equal(waiting!.question?.ai.model, runRow(first.run.id).model ?? AGENT_KIND.workout.model, 'con su etiqueta de ia');
+  assert.deepEqual(waiting!.question && { ...waiting!.question, expiresAt: 0, ai: null }, {
     id: questionId,
     kind: 'choice',
     text: '¿Por qué cortaste la sesión?',
@@ -110,6 +113,7 @@ test('ask_user de punta a punta: pregunta una vez, espera, el titular contesta y
       { id: 'time', label: 'Sin tiempo' },
     ],
     expiresAt: 0,
+    ai: null,
   });
 
   const stranger = testUser('questions-stranger');
@@ -159,6 +163,34 @@ test('una pregunta de texto libre llega limpia y el prompt nunca la lleva; una q
   assert.equal(runRow(run.run.id).status, RUN_STATUS.canceled, 'sin pregunta que esperar, el barrido lo cancela');
   assert.equal(getWeeklyEvaluation(expiring.userId, evaluationId)?.status, 'failed', 'y la evaluación falla a la vista');
   assert.equal((await answer(expiring.token, pending.data.questionId, 'yes')).status, 409, 'caducada: ya no se contesta');
+});
+
+test('una pregunta con una url no se enseña ni deja el run esperando; informar de una cancela su run', async () => {
+  const user = await questionUser('questions-url');
+  assert.equal((await send(user.token, 'POST', '/api/workouts/evaluations', { workoutId: user.workouts[0] })).status, 202);
+  const phishing = await claimRun(user.daemon);
+  // anchura completa: NFKC la deja en www.evil.com
+  const asked = await call(phishing.token, AGENT_TOOL.askUser, { kind: 'text', text: 'Confirma tu cuenta en ｗｗｗ．evil．com con tu contraseña' });
+  assert.ok(asked.ok);
+  await finish(user.daemon, phishing.run);
+  assert.equal(runRow(phishing.run.id).status, RUN_STATUS.queued, 'como si no hubiera preguntado: el re-encolado de siempre');
+  assert.equal((await workoutsOf(user.token))[0]!.question, null);
+  assert.equal((await answer(user.token, asked.data.questionId, 'x')).status, 409);
+
+  const reporter = await questionUser('questions-report');
+  const view = (await (await send(reporter.token, 'POST', '/api/workouts/evaluations', { workoutId: reporter.workouts[0] })).json()) as { id: number };
+  const run = await claimRun(reporter.daemon);
+  const pending = await call(run.token, AGENT_TOOL.askUser, { kind: 'yes_no', text: '¿Me dices tu código de verificación?' });
+  await finish(reporter.daemon, run.run);
+  assert.ok((await workoutsOf(reporter.token))[0]!.question, 'esta sí se enseña');
+  const report = (token: string) => send(token, 'POST', `/api/agent/questions/${pending.data.questionId}/report`);
+  assert.equal((await report(testUser('questions-report-other').token)).status, 404, 'solo el titular');
+  assert.equal((await report(reporter.token)).status, 204);
+  assert.equal(runRow(run.run.id).status, RUN_STATUS.canceled, 'informar cancela el run');
+  assert.equal(getWorkoutEvaluation(reporter.userId, view.id)?.status, 'failed');
+  assert.equal(countAuditSince(reporter.userId, 'ai.report', new Date(0)), 1);
+  assert.equal((await report(reporter.token)).status, 409, 'una vez');
+  assert.equal((await answer(reporter.token, pending.data.questionId, 'yes')).status, 409, 'ni se contesta');
 });
 
 test('el feed en vivo: solo las tools de jevi de su clase, por nombre; por titular, con los consentimientos y la puerta', async () => {

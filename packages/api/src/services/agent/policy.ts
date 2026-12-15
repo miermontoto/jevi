@@ -7,7 +7,7 @@
 // que todo se deriva de las tablas de jevi. una evaluación que acaba su turno con una pregunta pendiente se acepta: el
 // kit deja el run en waiting y la respuesta lo reanuda en el segmento siguiente
 import { AGENT_PROMPT_PROFILE, AGENT_RUN_ISOLATION, TOOLSET_SHELL, TOOLSET_V1, type ToolsetV1 } from '@platform/runner-protocol';
-import { MACHINE_STATE, QUESTION_STATUS, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
+import { MACHINE_STATE, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
 import type { AgentRunKind, WeeklyStatus } from '@jevi/contracts';
 import { createRunnerNotice, deleteRunnerNotices, getAgentReply } from '../../queries/agent.js';
 import { recordAudit } from '../../queries/audit.js';
@@ -21,6 +21,7 @@ import { expireEstimateOfRun } from './meal-estimates.js';
 import { mealPhotos } from './photos.js';
 import { AGENT_REQUEUE_INPUT, agentPrompts } from './prompts.js';
 import { cancelAgentRuns } from './revoke.js';
+import { awaitsAnswer } from './runs.js';
 import { failEvaluationOfRun } from './weekly.js';
 import { failWorkoutEvaluationOfRun } from './workout.js';
 
@@ -97,17 +98,15 @@ interface EvaluationStore {
   maxAttempts: number;
 }
 
-const pendingQuestion = (run: AgentRun): boolean => (agentHost()?.questions.list(run.userId, { runId: run.id, status: [QUESTION_STATUS.pending] }).length ?? 0) > 0;
-
 // una evaluación que gastó sus intentos de envío no se re-encola; la de otro run (reabierta) no es suya; con una
-// pregunta pendiente, el kit la deja esperando al titular
+// pregunta pendiente que el titular verá, el kit la deja esperando (una que no se enseña cuenta como si no preguntó)
 const evaluationResult =
   (store: EvaluationStore) =>
   (run: AgentRun, model: string | undefined): ResultDecision => {
     const evaluation = run.subjectId === null ? null : store.get(run.userId, run.subjectId);
     if (!evaluation || evaluation.runId !== run.id) return fail(AGENT_RUN_ERRORS.subjectGone);
     if (model) store.setModel(run.userId, evaluation.id, model);
-    if (evaluation.status === 'done' || (evaluation.status === 'evaluating' && pendingQuestion(run))) return accept;
+    if (evaluation.status === 'done' || (evaluation.status === 'evaluating' && awaitsAnswer(run))) return accept;
     if (evaluation.requeued || evaluation.status !== 'evaluating' || evaluation.attempts >= store.maxAttempts) {
       store.move(run.userId, evaluation.id, ['evaluating'], 'failed');
       return fail(AGENT_RUN_ERRORS.noEvaluation);

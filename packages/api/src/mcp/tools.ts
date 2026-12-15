@@ -12,7 +12,6 @@ import { defineTool, imageContent, rawContent, TOOL_ACCESS, type JsonObject, typ
 import {
   ANCHOR_DIMENSIONS,
   ANCHOR_SCORE,
-  backendProvider,
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   isLocalDate,
@@ -58,6 +57,7 @@ import { getFood, lookupBarcode, searchFoods } from '../services/foods.js';
 import { dayLogView } from '../services/meals.js';
 import { agentAccess, runAccess, runAllowed } from '../services/agent/access.js';
 import { agentHost, type AgentPrincipal, type AgentRun } from '../services/agent/host.js';
+import { runAiLabel } from '../services/agent/runs.js';
 import { mealPhotos } from '../services/agent/photos.js';
 import { buildMealProposal, type ProposalIssue } from '../services/agent/meal-proposal.js';
 import { AGENT_REQUEUE_INPUT } from '../services/agent/prompts.js';
@@ -69,7 +69,6 @@ import { citableOf, lintableText, lintEvaluation, lintNumbers, type Citable, typ
 import { WindowLimiter } from '../rate-limit.js';
 import {
   AGENT_BARCODE_LIMIT,
-  AGENT_KIND,
   AGENT_RECENT_ITEMS,
   AGENT_TEXT_MAX,
   AGENT_TOOL,
@@ -153,12 +152,6 @@ function workoutOf(principal: AgentPrincipal) {
 }
 
 // el modelo y el proveedor del run que escribió una evaluación
-const aiOf = (principal: AgentPrincipal, fallback: string) => {
-  const run = runOf(principal);
-  const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
-  return { model: run.model ?? fallback, provider: backendProvider(machine?.backendInfo) };
-};
-
 // lo que recibió el agente: las propuestas y la evaluación se miden contra eso
 function sentOf(principal: AgentPrincipal) {
   const evaluation = evaluationOf(principal);
@@ -467,8 +460,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       if (!MEAL_ESTIMATE_OPEN.includes(estimate.status)) throw new ToolUserError('this meal is closed: the user already confirmed or discarded it');
       const built = buildMealProposal(principal.userId, run.id, input, userOf(principal).locale);
       if ('issues' in built) throw new ToolUserError(issuesText(built.issues));
-      const machine = agentHost()?.machines.list(principal.userId).find((m) => m.id === run.runnerId);
-      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, { model: run.model ?? AGENT_KIND.meal.model, provider: backendProvider(machine?.backendInfo) });
+      const saved = saveMealProposal(principal.userId, estimate.id, built.proposal, runAiLabel(run));
       if (!saved) throw new ToolUserError('this meal is closed: the user already confirmed or discarded it');
       return {
         status: 'proposed',
@@ -554,7 +546,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       if (evaluation.attempts >= WEEKLY.maxAttempts) throw new ToolUserError('no attempts left: this review can no longer be submitted');
       const linted = lintEvaluation(input, sent, WEEKLY_EVAL_SCHEMA);
       if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WEEKLY.maxAttempts - recordWeeklyAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
-      if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, aiOf(principal, AGENT_KIND.weekly.model))) throw new ToolUserError('this review is closed');
+      if (!saveWeeklyEvaluationResult(principal.userId, evaluation.id, linted.evaluation, runAiLabel(runOf(principal)))) throw new ToolUserError('this review is closed');
       return { status: 'accepted' };
     },
   }),
@@ -601,7 +593,7 @@ export const agentTools: McpTool<AgentPrincipal>[] = [
       if (evaluation.attempts >= WORKOUT.maxAttempts) throw new ToolUserError('no attempts left: this evaluation can no longer be submitted');
       const linted = lintEvaluation(input, evaluation.sent, WORKOUT_EVAL_SCHEMA);
       if ('issues' in linted) throw new ToolUserError(`evaluation rejected (${WORKOUT.maxAttempts - recordWorkoutAttempt(principal.userId, evaluation.id)} attempts left): ${issueList(linted.issues)}`);
-      if (!saveWorkoutEvaluationResult(principal.userId, evaluation.id, linted.evaluation, aiOf(principal, AGENT_KIND.workout.model))) throw new ToolUserError('this evaluation is closed');
+      if (!saveWorkoutEvaluationResult(principal.userId, evaluation.id, linted.evaluation, runAiLabel(runOf(principal)))) throw new ToolUserError('this evaluation is closed');
       return { status: 'accepted' };
     },
   }),

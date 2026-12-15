@@ -110,7 +110,7 @@
   {#if !closedWeek}
     <p class="muted small">{m.weekly_open()} <a href={`?${WEEK_PARAM}=${shiftWeek(week, -1)}`}>{m.weekly_last_week()}</a></p>
   {:else if evaluation?.status === 'evaluating' && evaluation.question}
-    <AgentQuestion question={evaluation.question} {readonly} onanswer={refresh} />
+    <AgentQuestion question={evaluation.question} {readonly} onchange={refresh} />
   {:else if evaluation?.status === 'evaluating'}
     <p role="status">{m.weekly_waiting()}</p>
     {#if evaluation.live && evaluation.runId !== null}<RunFeed runId={evaluation.runId} onend={refresh} />{/if}

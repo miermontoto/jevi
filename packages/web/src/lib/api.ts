@@ -114,6 +114,8 @@ export const api = {
   setWorkoutStanding: (enabled: boolean) => put<void>('/api/workouts/standing', { enabled }),
   reportWorkoutEvaluation: (id: number) => post<void>(`/api/workouts/evaluations/${id}/report`),
   answerAgentQuestion: (id: number, answer: string) => post<void>(`/api/agent/questions/${id}/answer`, { answer }),
+  // informar de una pregunta cancela su run
+  reportAgentQuestion: (id: number) => post<void>(`/api/agent/questions/${id}/report`),
   agentRunFeed: (runId: number) => get<AgentRunFeed>(`/api/agent/runs/${runId}/feed`),
   routineProposals: () => get<RoutineProposalsResponse>('/api/routines/proposals'),
   // aplicar la escribe en hevy; la versión vista: si cambió, 409

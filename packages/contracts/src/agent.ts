@@ -218,6 +218,8 @@ export interface AgentQuestionView {
   text: string;
   options: { id: string; label: string }[];
   expiresAt: number;
+  // quién la escribió: el modelo del run y el proveedor de su máquina
+  ai: AiLabel;
 }
 
 // yes_no y choice: el id de la opción (yes, no o uno de options); text: el texto

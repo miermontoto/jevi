@@ -1,14 +1,15 @@
 <script lang="ts">
   // la pregunta que el agente del titular espera (questions-lite del kit): sí o no, una de sus opciones o un texto
-  // corto. el texto y las opciones son del agente: llegan sin caracteres de control y se pintan como texto plano.
-  // contestarla reanuda el run en su ordenador; caduca a la hora que dice
+  // corto. el texto y las opciones son del agente: llegan sin caracteres de control y se pintan como texto plano, con
+  // la etiqueta de ia, el aviso fijo (jevi nunca pide contraseñas) y el control de informar, que cancela el run.
+  // contestarla lo reanuda en su ordenador; caduca a la hora que dice
   import { AGENT_ANSWER_MAX_CHARS, AGENT_ERRORS, YES_NO_ANSWERS, type AgentError, type AgentQuestionView, type YesNoAnswer } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { getLocale } from '$lib/i18n';
   import { api, apiErrorCode } from '$lib/api';
-  import { AGENT_ERROR_TEXT } from '$lib/agent';
+  import { AGENT_ERROR_TEXT, aiLabel } from '$lib/agent';
 
-  let { question, readonly, onanswer }: { question: AgentQuestionView; readonly: boolean; onanswer: () => unknown } = $props();
+  let { question, readonly, onchange }: { question: AgentQuestionView; readonly: boolean; onchange: () => unknown } = $props();
 
   const YES_NO_TEXT: Readonly<Record<YesNoAnswer, () => string>> = { yes: m.agent_question_yes, no: m.agent_question_no };
   const expiry = new Intl.DateTimeFormat(getLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -19,27 +20,29 @@
 
   const choices = $derived(question.kind === 'yes_no' ? YES_NO_ANSWERS.map((id) => ({ id, label: YES_NO_TEXT[id]() })) : question.options);
 
-  async function send(answer: string) {
-    if (!answer) return;
+  async function act(what: string, task: () => Promise<unknown>) {
     busy = true;
     error = null;
     try {
-      await api.answerAgentQuestion(question.id, answer);
-      await onanswer();
+      await task();
+      await onchange();
     } catch (err) {
-      console.error('[question] respuesta fallida:', err);
+      console.error(`[question] ${what} fallida:`, err);
       const code = apiErrorCode(err);
       error = code === AGENT_ERRORS.closed ? m.agent_question_closed() : (AGENT_ERROR_TEXT[code as AgentError]?.() ?? m.error_generic());
-      // ya contestada o caducada: el estado de ahora
-      if (code === AGENT_ERRORS.closed) await onanswer();
+      // ya contestada, caducada o cancelada: el estado de ahora
+      if (code === AGENT_ERRORS.closed) await onchange();
     } finally {
       busy = false;
     }
   }
+
+  const send = (answer: string) => answer && act('respuesta', () => api.answerAgentQuestion(question.id, answer));
 </script>
 
 <div class="question" role="group" aria-label={m.agent_question_title()}>
   <p class="muted small">{m.agent_question_title()}</p>
+  <p class="muted small">{m.agent_question_ai()}</p>
   <p class="text">{question.text}</p>
   {#if !readonly}
     {#if question.kind === 'text'}
@@ -62,6 +65,12 @@
     {/if}
   {/if}
   <p class="muted small">{m.agent_question_expires({ when: expiry.format(question.expiresAt) })}</p>
+  <p class="muted small">{aiLabel(question.ai)}</p>
+  {#if !readonly}
+    <div class="row">
+      <button type="button" class="button secondary" disabled={busy} onclick={() => act('informe', () => api.reportAgentQuestion(question.id))}>{m.weekly_report()}</button>
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 

@@ -41,7 +41,7 @@
 <div class="review">
   {#if evaluation?.status === 'evaluating'}
     {#if evaluation.question}
-      <AgentQuestion question={evaluation.question} {readonly} onanswer={onchange} />
+      <AgentQuestion question={evaluation.question} {readonly} onchange={onchange} />
     {:else}
       <p role="status" class="small">{m.workout_waiting()}</p>
       {#if evaluation.live && evaluation.runId !== null}<RunFeed runId={evaluation.runId} onend={onchange} />{/if}

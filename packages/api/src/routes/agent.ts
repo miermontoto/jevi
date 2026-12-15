@@ -6,7 +6,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { AGENT_ANSWER_MAX_CHARS, AGENT_ERRORS, CONSENT_ERROR, SIMULATED_BACKENDS, type AgentError, type AgentRunFeed, type AgentStatusResponse } from '@jevi/contracts';
 import { agentStatus, confirmMachine, dismissPairingNotice, requestPing, simulatePairing, unpairMachine } from '../services/agent/machines.js';
-import { answerQuestion, runFeed, type AnswerError } from '../services/agent/runs.js';
+import { answerQuestion, reportQuestion, runFeed, type AnswerError } from '../services/agent/runs.js';
 import { idSchema } from './nutrition-schemas.js';
 import { AGENT_ERROR_STATUS, API_ERRORS, HTTP_STATUS } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
@@ -68,6 +68,13 @@ agent.post('/questions/:id/answer', async (c) => {
   const body = answerSchema.safeParse(await c.req.json().catch(() => null));
   if (!id.success || !body.success) return invalid(c);
   const result = answerQuestion(c.get('user').id, id.data, body.data.answer);
+  return 'error' in result ? runFailed(c, result.error) : c.body(null, HTTP_STATUS.noContent);
+});
+
+agent.post('/questions/:id/report', (c) => {
+  const id = idSchema.safeParse(c.req.param('id'));
+  if (!id.success) return invalid(c);
+  const result = reportQuestion(c.get('user').id, id.data);
   return 'error' in result ? runFailed(c, result.error) : c.body(null, HTTP_STATUS.noContent);
 });
 
