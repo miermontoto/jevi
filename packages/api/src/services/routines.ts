@@ -52,6 +52,8 @@ const NO_CHANGE: RoutineChange = { weightKg: null, repMin: null, repMax: null, r
 const putLimiter = new WindowLimiter(HEVY_ROUTINE_PUT_BUDGET.perUser.max, HEVY_ROUTINE_PUT_BUDGET.perUser.windowMs);
 // las que se están aplicando en este proceso: ni otro clic, ni un descarte, ni la regeneración las tocan
 const applying = new Set<number>();
+// las rutinas (`titular:rutina`) con una escritura en curso: dos propuestas sobre la misma no se pisan su updated_at
+const writingRoutines = new Set<string>();
 
 const writesOn = (): boolean => config.hevyRoutineWrite === HEVY_ROUTINE_WRITE.on;
 
@@ -199,13 +201,15 @@ const codeOf = (err: unknown): string => (err instanceof HevyHttpError ? `http $
 export async function applyRoutineProposal(userId: number, seen: SeenProposal): Promise<RoutineApplyResult> {
   const row = getRoutineProposal(userId, seen.id);
   if (!row) return { error: API_ERRORS.notFound };
-  if (row.status !== 'proposed' || row.updatedAt.getTime() !== seen.updatedAt || applying.has(row.id)) return { error: API_ERRORS.closed };
+  const routineKey = `${userId}:${row.routineId}`;
+  if (row.status !== 'proposed' || row.updatedAt.getTime() !== seen.updatedAt || applying.has(row.id) || writingRoutines.has(routineKey)) return { error: API_ERRORS.closed };
   if (!writesOn()) return { error: API_ERRORS.writeOff };
   const conn = getHevyConnection(userId);
   if (conn?.status !== 'active') return { error: API_ERRORS.hevyDisconnected };
   if (row.source === 'agent' && !agentAccess(userId).hevy) return { error: API_ERRORS.hevyGate };
   if (!putLimiter.take(String(userId))) return { error: API_ERRORS.rateLimited };
   applying.add(row.id);
+  writingRoutines.add(routineKey);
   let done: RoutineOutcome;
   try {
     const options = await reserveRoutineWrite(HEVY_INTERACTIVE_WAIT_MS);
@@ -218,6 +222,7 @@ export async function applyRoutineProposal(userId: number, seen: SeenProposal): 
     return { error: errorOf(err) };
   } finally {
     applying.delete(row.id);
+    writingRoutines.delete(routineKey);
   }
   // la copia de la rutina se movió: las otras propuestas sobre ella pasan a su versión nueva. lo escrito ya está
   // guardado, así que un fallo aquí no lo deshace ni lo convierte en un error para el titular

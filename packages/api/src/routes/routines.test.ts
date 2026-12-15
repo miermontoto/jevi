@@ -1,25 +1,21 @@
 // propuestas de cambio de rutina (j6a) contra la api entera y el hevy falso (nunca el de verdad): la doble progresión tras
 // la sync, idempotente; aplicar con GET, PUT del cuerpo entero (sin los campos de solo lectura, con lo desconocido tal
 // cual) y re-GET; superseded si la rutina se movió; los fallos del PUT y de su verificación; descartar; consentimiento,
-// conexión y puerta de ia de hevy; la propuesta semanal confirmada por el mismo camino (los presupuestos, en
-// routine-budgets.test.ts: su propio proceso)
+// conexión; el candado por rutina (el agente y el interruptor, en routine-agent.test.ts, y los presupuestos, en
+// routine-budgets.test.ts: cada aplicación reserva un hueco del global, así que cada grupo va en su proceso)
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
-import { and, eq } from 'drizzle-orm';
-import { AI_PROCESSING_CONSENT, CONSENT_VERSION, DEFAULT_TIMEZONE, type RoutineProposalView, type WeeklyStatusResponse } from '@jevi/contracts';
+import { eq } from 'drizzle-orm';
+import type { RoutineProposalView } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { hevyConnection, routineProposal, users } from '../db/schema.js';
-import { grantConsent } from '../queries/consents.js';
 import { getHevyRoutine } from '../queries/hevy.js';
-import { getRoutineProposalOfWeekly } from '../queries/routines.js';
-import { createWeeklyEvaluation, getWeeklyProposal, listWeeklyProposals, saveWeeklyEvaluationResult, upsertWeeklyProposal } from '../queries/weekly.js';
-import { lastClosedWeek } from '../services/agent/weekly.js';
 import { linkHevyAccount } from '../services/hevy/connect.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
 import { testUser } from '../testing/hevy-env.js';
-import { BENCH, cookie, NEXT_KG, routineTestEnv, SQUAT, WRITE } from '../testing/routine-env.js';
+import { BENCH, cookie, NEXT_KG, routineTestEnv, SQUAT } from '../testing/routine-env.js';
 import { HEVY_PUT_KEEPS_ROUTINE_NOTES, HEVY_ROUTINE_URL, HEVY_ROUTINE_WRITE } from '../constants.js';
 
 const { fake, cleanup, now, DAY, proposalsOf, decide, decided, progressing, puts } = routineTestEnv('jevi-routines-');
@@ -31,6 +27,7 @@ afterEach(() => {
   fake.state.routinePutIgnored = false;
   fake.state.routinePutFailure = null;
   fake.state.routinePutTransform = null;
+  fake.state.routinePutHold = null;
 });
 
 test('tras la sync, la doble progresión propone +2,5 kg con su evidencia; otra sync no la duplica ni la mueve', async () => {
@@ -213,6 +210,31 @@ test('el token y los huecos del presupuesto van antes del GET: GET, PUT y re-GET
   assert.deepEqual(fake.calls.slice(from), ['POST /hevy.com/api/token', `GET ${path}`, `PUT ${path}`, `GET ${path}`]);
 });
 
+test('una escritura en curso cierra las otras propuestas de la misma rutina, no las de otra', async () => {
+  const user = await progressing('routine-lock');
+  const other = await progressing('routine-lock-other');
+  // otra propuesta sobre la misma rutina (la sentadilla), como la dejaría el agente
+  const row = getDb().select().from(routineProposal).where(eq(routineProposal.id, user.proposal.id)).get()!;
+  const { id: _id, ...copy } = row;
+  const sibling = getDb()
+    .insert(routineProposal)
+    .values({ ...copy, exerciseId: SQUAT, source: 'agent', basis: 'agent-test', change: { weightKg: 145, repMin: null, repMax: null, restSeconds: null } })
+    .returning()
+    .get();
+  let release!: () => void;
+  fake.state.routinePutHold = new Promise<void>((resolve) => (release = resolve));
+  const first = decide(user.token, user.proposal);
+  while (!fake.state.routinePuts.length || fake.calls.at(-1) !== `PUT /api.hevyapp.com/v1/routines/${user.routineId}`) await new Promise((r) => setImmediate(r));
+  const blocked = await decide(user.token, { id: sibling.id, updatedAt: sibling.updatedAt.getTime() });
+  assert.equal(blocked.status, 409);
+  assert.deepEqual(await blocked.json(), { error: 'closed' });
+  const free = decide(other.token, other.proposal);
+  release();
+  assert.equal(((await (await first).json()) as RoutineProposalView).status, 'applied');
+  assert.equal(((await (await free).json()) as RoutineProposalView).status, 'applied', 'otra rutina no espera');
+  assert.equal(getDb().select().from(routineProposal).where(eq(routineProposal.id, sibling.id)).get()?.status, 'proposed', 'la otra sigue para después');
+});
+
 test('descartar: en la versión vista, una vez, y la misma evidencia no se vuelve a proponer', async () => {
   const user = await progressing('dismiss');
   assert.equal((await decide(user.token, user.proposal, 'dismiss', user.proposal.updatedAt + 1)).status, 409);
@@ -232,107 +254,4 @@ test('sin conexión activa no se aplica (409) y hevy no oye nada', async () => {
   assert.equal(res.status, 409);
   assert.deepEqual(await res.json(), { error: 'hevy_disconnected' });
   assert.equal(fake.calls.length, calls);
-});
-
-// una revisión hecha de la última semana cerrada con un cambio de rutina del agente sobre la sentadilla (5-7, 180 s)
-function weeklyRoutineChange(user: Awaited<ReturnType<typeof progressing>>) {
-  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
-  const week = lastClosedWeek(Date.now(), DEFAULT_TIMEZONE);
-  const evaluation = createWeeklyEvaluation(user.userId, week, 'button')!;
-  assert.ok(saveWeeklyEvaluationResult(user.userId, evaluation.id, { schema: 'weekly_eval/1', summary: 'ok', scores: [], findings: [], recommendations: [] }, { model: null, provider: null }));
-  const stored = getHevyRoutine(user.userId, user.routineId)!;
-  const payload = { routineId: user.routineId, routineTitle: stored.title, exerciseId: SQUAT, exerciseTitle: 'squat', weightKg: null, repMin: 5, repMax: 7, restSeconds: 180, reason: 'r', baseUpdatedAt: stored.updatedAt!.getTime() };
-  upsertWeeklyProposal(user.userId, { evaluationId: evaluation.id, kind: 'routine_change', subject: `${user.routineId}:${SQUAT}`, payload, hevyDerived: true });
-  const weekly = listWeeklyProposals(user.userId, evaluation.id)[0]!;
-  const confirm = () =>
-    app.request(`/api/weekly/proposals/${weekly.id}/confirm`, { method: 'POST', headers: { ...cookie(user.token), ...WRITE }, body: JSON.stringify({ updatedAt: weekly.updatedAt.getTime() }) });
-  return { week, weekly, confirm };
-}
-
-test('con HEVY_ROUTINE_WRITE apagado (por defecto) se proponen y se ven, pero aplicar y confirmar responden hevy_write_off sin llamar a hevy', async () => {
-  delete process.env.HEVY_ROUTINE_WRITE;
-  const user = await progressing('write-off');
-  assert.equal(user.proposal.status, 'proposed', 'la propuesta se genera y se ve');
-  const { weekly, confirm } = weeklyRoutineChange(user);
-  process.env.HEVY_AI_APPROVAL = 'standing';
-  for (const value of [undefined, 'off', 'ON', 'true']) {
-    if (value === undefined) delete process.env.HEVY_ROUTINE_WRITE;
-    else process.env.HEVY_ROUTINE_WRITE = value;
-    const calls = fake.calls.length;
-    const applied = await decide(user.token, user.proposal);
-    assert.equal(applied.status, 409, String(value));
-    assert.deepEqual(await applied.json(), { error: 'hevy_write_off' });
-    const confirmed = await confirm();
-    assert.equal(confirmed.status, 409, String(value));
-    assert.deepEqual(await confirmed.json(), { error: 'hevy_write_off' });
-    assert.equal(fake.calls.length, calls, 'ni GET ni PUT');
-  }
-  assert.equal(getWeeklyProposal(user.userId, weekly.id)?.status, 'proposed', 'confirmar no cambia nada');
-  assert.deepEqual(await proposalsOf(user.token), [user.proposal]);
-
-  process.env.HEVY_ROUTINE_WRITE = HEVY_ROUTINE_WRITE.on;
-  assert.equal((await decided(user.token, user.proposal)).status, 'applied', 'encendida, se escribe');
-});
-
-test('la propuesta semanal confirmada se escribe en hevy solo con la puerta de ia de hevy abierta; retirar la ia la borra', async () => {
-  const user = await progressing('agent');
-  const { week, weekly, confirm } = weeklyRoutineChange(user);
-  const review = async () => ((await (await app.request(`/api/weekly?week=${week}`, { headers: cookie(user.token) })).json()) as WeeklyStatusResponse).evaluation!.proposals[0]!;
-  const pending = await review();
-  assert.ok(pending.kind === 'routine_change');
-  assert.deepEqual(pending.before, { weightKg: 140, repMin: 6, repMax: 8, restSeconds: 120 }, 'la tarjeta de aceptar muestra antes → después');
-
-  const sent = puts();
-  const gated = await confirm();
-  assert.equal(gated.status, 403);
-  assert.deepEqual(await gated.json(), { error: 'hevy_gate' });
-  assert.equal(getWeeklyProposal(user.userId, weekly.id)?.status, 'proposed', 'con la puerta cerrada no cambia nada');
-  assert.equal(puts(), sent);
-
-  process.env.HEVY_AI_APPROVAL = 'on_demand';
-  assert.equal((await confirm()).status, 200);
-  assert.equal(getWeeklyProposal(user.userId, weekly.id)?.status, 'confirmed');
-  const shown = await review();
-  assert.ok(shown.kind === 'routine_change' && shown.writeback);
-  assert.deepEqual([shown.writeback.source, shown.writeback.status, shown.writeback.change], ['agent', 'applied', { weightKg: null, repMin: 5, repMax: 7, restSeconds: 180 }]);
-  const squat = fake.routine(user.hevyUser, user.routineId)!.exercises!.find((e) => e.exercise_template_id === SQUAT)!;
-  assert.equal(squat.rest_seconds, 180);
-  assert.deepEqual(squat.sets!.map((set) => [set.weight_kg, set.rep_range]), [[70, null], ...Array.from({ length: 3 }, () => [140, { start: 5, end: 7, unit: 'reps' }])]);
-  const [code] = await proposalsOf(user.token);
-  assert.deepEqual([code!.id, code!.status], [user.proposal.id, 'proposed'], 'la de código sigue, sobre la versión nueva de la rutina');
-  assert.notEqual(code!.updatedAt, user.proposal.updatedAt);
-
-  assert.equal((await app.request('/api/consents/withdraw', { method: 'POST', headers: { ...cookie(user.token), ...WRITE }, body: JSON.stringify({ kind: 'ai_processing' }) })).status, 204);
-  assert.equal(getRoutineProposalOfWeekly(user.userId, weekly.id), null, 'retirar la ia borra su escritura');
-  assert.deepEqual((await proposalsOf(user.token)).map((p) => p.id), [user.proposal.id], 'la de código se queda');
-});
-
-test('la del agente se reintenta solo con la puerta abierta', async () => {
-  const user = await progressing('agent-retry');
-  const current = new Date();
-  const row = getDb()
-    .insert(routineProposal)
-    .values({
-      userId: user.userId,
-      source: 'agent',
-      routineId: user.routineId,
-      exerciseId: SQUAT,
-      basis: 'weekly:0',
-      change: { weightKg: null, repMin: null, repMax: null, restSeconds: 90 },
-      before: { weightKg: 140, repMin: 6, repMax: 8, restSeconds: 120 },
-      evidence: { kind: 'agent', reason: 'r' },
-      baseUpdatedAt: getHevyRoutine(user.userId, user.routineId)!.updatedAt,
-      createdAt: current,
-      updatedAt: current,
-    })
-    .returning()
-    .get();
-  const seen = { id: row.id, updatedAt: row.updatedAt.getTime() };
-  const res = await decide(user.token, seen);
-  assert.equal(res.status, 403);
-  assert.deepEqual(await res.json(), { error: 'hevy_gate' });
-  grantConsent(user.userId, { kind: AI_PROCESSING_CONSENT, version: CONSENT_VERSION, textSha256: 'b'.repeat(64) });
-  process.env.HEVY_AI_APPROVAL = 'standing';
-  assert.equal(((await (await decide(user.token, seen)).json()) as RoutineProposalView).status, 'applied');
-  assert.equal(getDb().select().from(routineProposal).where(and(eq(routineProposal.userId, user.userId), eq(routineProposal.source, 'agent'))).get()?.status, 'applied');
 });

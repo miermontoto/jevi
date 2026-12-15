@@ -1,8 +1,13 @@
 // cambios de rutina (j6a): una línea «antes → después» por lo que cambia (peso, rango con el valor de antes donde el
 // cambio no lo fija, descanso), para la tarjeta de su escritura y la propuesta semanal sin confirmar
 import type { RoutineChange } from '@jevi/contracts';
+import { SvelteSet } from 'svelte/reactivity';
 import { m } from '$lib/paraglide/messages';
 import { decimal } from '$lib/nutrition';
+
+// las rutinas con una aplicación en curso desde esta pestaña: las otras tarjetas de la misma esperan (el api responde
+// closed a una segunda escritura sobre la misma rutina)
+export const writingRoutines = new SvelteSet<string>();
 
 const weight = (kg: number | null) => (kg === null ? m.routine_unknown() : m.weight_value({ kg: decimal(kg) }));
 const reps = (c: RoutineChange) => (c.repMin === null && c.repMax === null ? m.routine_unknown() : m.training_rep_range({ min: c.repMin ?? c.repMax ?? 0, max: c.repMax ?? c.repMin ?? 0 }));

@@ -12,7 +12,7 @@
   import { grams, kcal } from '$lib/nutrition';
   import { ANCHOR_LABELS, currentWeek, METRICS_DEPENDENCY, shiftWeek, TARGET_ISSUE_LABELS, targetIssues, WEEK_PARAM } from '$lib/metrics';
   import { AGENT_SETTINGS_PATH } from '$lib/paths';
-  import { routineChangeLines } from '$lib/routines';
+  import { routineChangeLines, writingRoutines } from '$lib/routines';
   import RoutineProposal from './RoutineProposal.svelte';
 
   let { initial, week, readonly }: { initial: WeeklyStatusResponse; week: string; readonly: boolean } = $props();
@@ -62,9 +62,11 @@
     return [(ROUTINE_ERROR_TEXT[code ?? ''] ?? AGENT_ERROR_TEXT[code as AgentError])?.() ?? m.error_generic()];
   };
 
-  async function run(what: string, task: () => Promise<unknown>, { metrics = false } = {}) {
+  // `routine`: la que escribe aceptar un cambio de rutina, cerrada a las otras tarjetas mientras tanto
+  async function run(what: string, task: () => Promise<unknown>, { metrics = false, routine = null as string | null } = {}) {
     busy = true;
     errors = [];
+    if (routine) writingRoutines.add(routine);
     try {
       await task();
       await refresh();
@@ -77,6 +79,7 @@
       if (code === CLOSED_ERROR || code in ROUTINE_ERROR_TEXT) await refresh();
     } finally {
       busy = false;
+      if (routine) writingRoutines.delete(routine);
     }
   }
 
@@ -175,8 +178,12 @@
                   <button
                     type="button"
                     class="button"
-                    disabled={busy}
-                    onclick={() => run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), { metrics: proposal.kind === 'targets' })}
+                    disabled={busy || (proposal.kind === 'routine_change' && writingRoutines.has(proposal.payload.routineId))}
+                    onclick={() =>
+                      run('confirmación', () => api.confirmWeeklyProposal(proposal.id, { updatedAt: proposal.updatedAt }), {
+                        metrics: proposal.kind === 'targets',
+                        routine: proposal.kind === 'routine_change' ? proposal.payload.routineId : null,
+                      })}
                   >
                     {proposal.kind === 'targets' ? m.weekly_apply_targets() : m.routine_apply()}
                   </button>

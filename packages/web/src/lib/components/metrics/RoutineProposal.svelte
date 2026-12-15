@@ -15,7 +15,7 @@
   import { getLocale } from '$lib/i18n';
   import { api, apiErrorCode } from '$lib/api';
   import { decimal } from '$lib/nutrition';
-  import { routineChangeLines } from '$lib/routines';
+  import { routineChangeLines, writingRoutines } from '$lib/routines';
 
   let { proposal, readonly, onchange }: { proposal: RoutineProposalView; readonly: boolean; onchange?: () => Promise<void> | void } = $props();
 
@@ -48,6 +48,8 @@
   let current = $derived(proposal);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  // otra tarjeta está escribiendo esta misma rutina
+  const locked = $derived(!busy && writingRoutines.has(current.routineId));
 
   const lines = $derived(routineChangeLines(current.change, current.before));
   const setText = (set: RoutineEvidenceSet) =>
@@ -56,9 +58,11 @@
     current.status === 'proposed' ? null : [STATUS_LABELS[current.status](), ...(current.failure ? [FAILURE_LABELS[current.failure]()] : [])].join(SEPARATOR),
   );
 
-  async function decide(what: string, task: () => Promise<RoutineProposalView>) {
+  async function decide(what: string, task: () => Promise<RoutineProposalView>, { writes = false } = {}) {
     busy = true;
     error = null;
+    const routineId = current.routineId;
+    if (writes) writingRoutines.add(routineId);
     try {
       current = await task();
       await onchange?.();
@@ -69,6 +73,7 @@
       if (code === AGENT_ERRORS.closed) await onchange?.();
     } finally {
       busy = false;
+      if (writes) writingRoutines.delete(routineId);
     }
   }
 </script>
@@ -93,10 +98,10 @@
     <span class="badge" class:neutral={current.status !== 'applied'}>{status}</span>
   {:else if !readonly}
     <div class="row">
-      <button type="button" class="button" disabled={busy} onclick={() => decide('aplicación', () => api.applyRoutineProposal(current.id, { updatedAt: current.updatedAt }))}>
+      <button type="button" class="button" disabled={busy || locked} onclick={() => decide('aplicación', () => api.applyRoutineProposal(current.id, { updatedAt: current.updatedAt }), { writes: true })}>
         {m.routine_apply()}
       </button>
-      <button type="button" class="button secondary" disabled={busy} onclick={() => decide('descarte', () => api.dismissRoutineProposal(current.id, { updatedAt: current.updatedAt }))}>
+      <button type="button" class="button secondary" disabled={busy || locked} onclick={() => decide('descarte', () => api.dismissRoutineProposal(current.id, { updatedAt: current.updatedAt }))}>
         {m.weekly_dismiss()}
       </button>
     </div>

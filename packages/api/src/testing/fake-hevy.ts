@@ -143,6 +143,8 @@ export function installFakeHevy() {
     routinePutFailure: null as { status: number; applied: boolean } | null,
     // hevy guarda otra cosa que lo enviado (normaliza, pierde un campo o una serie)
     routinePutTransform: null as ((routine: HevyRoutine) => void) | null,
+    // el PUT no responde hasta que se resuelve (una escritura en curso)
+    routinePutHold: null as Promise<void> | null,
   };
 
   const issue = (user: string) => {
@@ -235,6 +237,7 @@ export function installFakeHevy() {
     const readOnly = hasAny(routine, ROUTINE_READ_ONLY.routine) || exercises.some((e) => hasAny(e, ROUTINE_READ_ONLY.exercise) || e.sets!.some((set) => hasAny(set, ROUTINE_READ_ONLY.set)));
     if (readOnly) return c.json({ error: 'read-only field' }, 400);
     state.routinePuts.push(body as Json);
+    await state.routinePutHold;
     const failure = state.routinePutFailure;
     state.routinePutFailure = null;
     const current = user.routines[at]!;
