@@ -11,6 +11,8 @@ export const SESSIONS_PATH = '/settings/sessions';
 export const HEVY_SETTINGS_PATH = '/settings/hevy';
 export const AGENT_SETTINGS_PATH = '/settings/agent';
 export const LOGIN_PATH = '/login';
+// tras borrar la cuenta, login lo confirma
+export const ACCOUNT_DELETED_PARAM = 'deleted';
 export const PRIVACY_PATH = '/privacy';
 export const TERMS_PATH = '/terms';
 export const OIDC_LOGIN_PATH = '/api/auth/oidc/login';

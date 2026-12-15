@@ -7,8 +7,7 @@
 
   let { given = false, readonly }: { given?: boolean; readonly: boolean } = $props();
 
-  // lo que se consiente es exactamente lo que se muestra; su sha256 queda en el registro de consentimientos
-  const paragraphs = [m.legal_privacy_health_p1(), m.legal_privacy_health_p2(), m.hevy_consent_statement()];
+  // el texto que se consiente lo sirve la api (CONSENT_TEXT_KEYS en api/src/messages.ts) y ella calcula su sha256
   const text = {
     title: m.hevy_consent_title(),
     given: m.hevy_consent_given(),
@@ -18,4 +17,4 @@
   };
 </script>
 
-<ConsentCard kind={HEALTH_DATA_CONSENT} {paragraphs} {text} {given} {readonly} />
+<ConsentCard kind={HEALTH_DATA_CONSENT} {text} {given} {readonly} />

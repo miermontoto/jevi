@@ -4,6 +4,8 @@
   import { m } from '$lib/paraglide/messages';
   import { api } from '$lib/api';
   import { getLocale, locales, switchLanguage } from '$lib/i18n';
+  import DeleteAccount from '$lib/components/DeleteAccount.svelte';
+  import ExportButton from '$lib/components/ExportButton.svelte';
   import { LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
   import type { PageProps } from './$types';
 
@@ -40,6 +42,12 @@
 </section>
 
 <section class="card">
+  <h2>{m.account_data_title()}</h2>
+  <p class="muted">{m.account_export_body()}</p>
+  <ExportButton label={m.account_export()} readonly={data.readonly} />
+</section>
+
+<section class="card">
   <h2>{m.settings_legal()}</h2>
   <nav class="links">
     <a href={TERMS_PATH}>{m.legal_terms_link()}</a>
@@ -49,6 +57,8 @@
 
 <button type="button" class="button secondary" onclick={logout} disabled={busy}>{m.settings_logout()}</button>
 {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+
+<DeleteAccount readonly={data.readonly} />
 
 <style>
   dl {
@@ -62,6 +72,7 @@
   }
   .links {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-4);
   }
 </style>

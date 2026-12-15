@@ -129,6 +129,10 @@ a {
   border: 1px solid var(--rule);
 }
 
+.button.danger {
+  background: var(--danger);
+}
+
 .button:disabled {
   opacity: 0.6;
   cursor: default;

@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { LOGIN_ERRORS, safeOwnPath, type LoginError } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
+  import { ACCOUNT_DELETED_PARAM, OIDC_LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '$lib/paths';
 
   const ERROR_TEXT: Record<LoginError, () => string> = {
     oidc: m.login_error_oidc,
@@ -12,6 +12,7 @@
 
   const href = $derived(`${OIDC_LOGIN_PATH}?returnTo=${encodeURIComponent(safeOwnPath(page.url.searchParams.get('next'), location.origin))}`);
   const error = $derived(LOGIN_ERRORS.find((code) => code === page.url.searchParams.get('error')) ?? null);
+  const deleted = $derived(page.url.searchParams.has(ACCOUNT_DELETED_PARAM));
 </script>
 
 <svelte:head><title>{m.login_title()} · {m.app_name()}</title></svelte:head>
@@ -22,6 +23,7 @@
     <p class="muted">{m.app_tagline()}</p>
   </header>
   {#if error}<p class="error" role="alert">{ERROR_TEXT[error]()}</p>{/if}
+  {#if deleted}<p class="muted" role="status">{m.account_deleted()}</p>{/if}
   <a class="button" {href} data-sveltekit-reload>{m.login_button()}</a>
   <nav class="legal">
     <a href={TERMS_PATH}>{m.legal_terms_link()}</a>
