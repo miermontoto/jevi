@@ -1,7 +1,7 @@
 import type { Locale } from '@jevi/contracts';
 export const CONTACT_EMAIL = 'support@mier.info';
 // fecha de los textos legales (DocPage la muestra como última actualización)
-export const LEGAL_UPDATED = '2026-12-17';
+export const LEGAL_UPDATED = '2026-12-15';
 export const MIER_ID = 'mier id';
 // lo que /licences enlaza (los datasets de foods traen sus urls en su sources.json)
 export const OFF_SITE_URL = 'https://world.openfoodfacts.org/';
