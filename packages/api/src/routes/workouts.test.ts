@@ -2,14 +2,14 @@
 // prompt y sus tools, el bundle enviado con su hash, el lint rechazando ids y números inventados, informar), idempotente
 // por entreno y con cupo de una al día, la puerta de ia de hevy (bajo none solo el responsable; sin hevy conectado,
 // tampoco; bajo on_demand solo el botón), el re-encolado, el fallo a la vista y su reapertura con el botón, las
-// evaluaciones previas y un run que se queda sin la puerta en cola
+// evaluaciones previas, un run que se queda sin la puerta en cola, el feed en vivo y una pregunta al titular
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
-import { RUN_STATUS } from '@platform/runner-host';
+import { QUESTION_STATUS, RUN_STATUS } from '@platform/runner-host';
 import type { FakeDaemon } from '@platform/runner-host/testing';
-import { V0_RESULT_STATUS } from '@platform/runner-protocol';
-import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type WorkoutBundle, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
+import { AGENT_RUN_EVENT_KIND, V0_RESULT_STATUS } from '@platform/runner-protocol';
+import { addDays, DEFAULT_TIMEZONE, localDate, weekStartOf, type AgentRunFeed, type WorkoutBundle, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
 import { syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
@@ -20,7 +20,7 @@ import type { AgentExt } from '../services/agent/host.js';
 import { testUser } from '../testing/hevy-env.js';
 import { agentTestEnv, callTool, claim, confirmedDaemon, connectHevyRow, grantAiConsent, toolNames, type AgentTestHost } from '../testing/agent-env.js';
 import { storeHistory } from '../testing/metrics-env.js';
-import { AGENT_KIND, AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WORKOUT, type AuditAction } from '../constants.js';
+import { AGENT_FEED_LIMIT, AGENT_KIND, AGENT_MCP, AGENT_RUN_ERRORS, AGENT_TOOL, SESSION_COOKIE, WORKOUT, type AuditAction } from '../constants.js';
 
 const env = agentTestEnv('jevi-workouts-');
 after(() => {
@@ -38,6 +38,7 @@ const host: AgentTestHost = env.host;
 const WEEKS = 6;
 const DAY_MS = 86_400_000;
 const REPORTED_MODEL = 'claude-sonnet-4-5';
+const TOOL_PREFIX = `mcp__${AGENT_MCP.serverName}__`;
 const today = () => localDate(Date.now(), DEFAULT_TIMEZONE);
 const history = syntheticHistory({ seed: 5, start: addDays(weekStartOf(today()), -WEEKS * 7), weeks: WEEKS, profile: { sex: 'female', birthYear: 1992, heightCm: 168 } });
 
@@ -210,4 +211,71 @@ test('sin evaluación se re-encola una vez y luego falla a la vista; el botón l
   assert.deepEqual([reopened.id, reopened.status, reopened.trigger], [view.id, 'evaluating', 'button']);
   const row = getWorkoutEvaluation(user.userId, view.id)!;
   assert.deepEqual([row.sent, row.requeued, row.attempts, row.runId === first.principal.run!.id], [null, false, 0, false]);
+});
+
+test('el feed en vivo por runs.events: las últimas tool calls, solo las de jevi de su clase y por nombre, nunca un body', async () => {
+  const user = await workoutUser('workout-feed');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const { run } = await claim(host, user.daemon!);
+  const call = (seq: number, tool: string, body = '{"weightKg":98765}') => ({ seq, kind: AGENT_RUN_EVENT_KIND.tool, tool, body });
+  const last = AGENT_FEED_LIMIT + 3;
+  const events = [
+    call(1, `${TOOL_PREFIX}${AGENT_TOOL.getPriorWorkoutEvaluations}`),
+    { seq: 2, kind: AGENT_RUN_EVENT_KIND.text, tool: null, body: 'You lifted 98765 kg today' },
+    ...Array.from({ length: AGENT_FEED_LIMIT }, (_, i) => call(i + 3, `${TOOL_PREFIX}${AGENT_TOOL.getWorkoutBundle}`)),
+    call(last, 'Read', '/home/user/.ssh/id_ed25519'),
+  ];
+  assert.equal(user.daemon!.events(run.id, { segment: run.segment, events }).accepted, events.length);
+  const res = await app.request(`/api/agent/runs/${view.runId}/feed`, { headers: cookie(user.token) });
+  const raw = await res.clone().text();
+  const feed = (await res.json()) as AgentRunFeed;
+  assert.deepEqual([feed.status, feed.live], [RUN_STATUS.running, true]);
+  assert.deepEqual(
+    feed.tools,
+    Array.from({ length: last - 4 }, (_, i) => ({ seq: i + 4, tool: AGENT_TOOL.getWorkoutBundle })),
+    'las AGENT_FEED_LIMIT últimas tool calls, sin la de fuera de jevi',
+  );
+  assert.ok(!raw.includes('98765') && !raw.includes('ssh') && !raw.includes('Read'), 'ni argumentos, ni prosa, ni otras tools');
+  assert.equal((await app.request(`/api/agent/runs/${view.runId}/feed`, { headers: cookie(testUser('workout-feed-other').token) })).status, 404, 'solo el titular');
+});
+
+test('con el host falso el agente pregunta: el run espera, el titular contesta y el segmento siguiente lee la respuesta', async () => {
+  const user = await workoutUser('workout-ask');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const first = await claim(host, user.daemon!);
+  const options = [
+    { id: 'tired', label: 'Cansado' },
+    { id: 'time', label: 'Sin tiempo' },
+  ];
+  const asked = await callTool(host, first.token, AGENT_TOOL.askUser, { kind: 'choice', text: '¿Por qué cortaste la sesión?', options });
+  assert.ok(asked.ok, JSON.stringify(asked));
+  const questionId = asked.data.questionId as number;
+  assert.equal(host.questions.get(user.userId, questionId)?.runId, view.runId, 'guardada en el host instalado');
+  assert.ok(!toolNames(host, first.token).includes(AGENT_TOOL.askUser), 'una por run');
+  await done(user.daemon!, first.run);
+  assert.equal(host.runs.get(user.userId, view.runId!)?.status, RUN_STATUS.waiting);
+  const [waiting] = (await statusOf(user.token)).evaluations;
+  assert.deepEqual([waiting!.question?.id, waiting!.question?.options, waiting!.live], [questionId, options, false]);
+
+  assert.equal((await send(user.token, 'POST', `/api/agent/questions/${questionId}/answer`, { answer: 'time' })).status, 204);
+  const second = await claim(host, user.daemon!);
+  assert.ok(second.run.segment === 2 && second.run.prompt.includes(`${AGENT_TOOL.getAnswer} (questionId ${questionId})`), 'el prompt manda leer la respuesta');
+  const read = await callTool(host, second.token, AGENT_TOOL.getAnswer, { questionId });
+  assert.ok(read.ok && read.data.status === 'answered' && read.data.answer === 'time' && read.data.optionId === 'time', JSON.stringify(read));
+  assert.equal(host.questions.get(user.userId, questionId)?.answerOptionId, 'time', 'la opción elegida queda en answer_option_id');
+});
+
+test('una pregunta con un enlace se cierra al acabar el turno: con la evaluación hecha, el run acaba done y no esperando', async () => {
+  const user = await workoutUser('workout-ask-link');
+  const view = (await (await requestWorkout(user.token, user.workouts[0]!)).json()) as WorkoutEvaluationView;
+  const { run, token } = await claim(host, user.daemon!);
+  const asked = await callTool(host, token, AGENT_TOOL.askUser, { kind: 'yes_no', text: '¿Lo revisas en evil.example/login?' });
+  assert.ok(asked.ok, JSON.stringify(asked));
+  const sent = await callTool(host, token, AGENT_TOOL.getWorkoutBundle);
+  assert.ok(sent.ok);
+  assert.deepEqual(await callTool(host, token, AGENT_TOOL.submitWorkoutEvaluation, evaluationFrom(sent.data.bundle as WorkoutBundle)), { ok: true, data: { status: 'accepted' } });
+  await done(user.daemon!, run);
+  assert.equal(host.runs.get(user.userId, view.runId!)?.status, RUN_STATUS.done);
+  assert.equal(host.questions.get(user.userId, asked.data.questionId)?.status, QUESTION_STATUS.canceled);
+  assert.deepEqual([(await statusOf(user.token)).evaluations[0]!.status, (await statusOf(user.token)).evaluations[0]!.question], ['done', null]);
 });

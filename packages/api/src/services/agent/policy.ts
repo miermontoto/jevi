@@ -5,7 +5,8 @@
 // bajada de cada adjunto, no solo al crear el run: uno caducado por versión no canceló nada. nada de lo que una
 // decisión necesita viaja en RunSpec.host: tras un reinicio el host lo pierde (onResult recibe host undefined), así
 // que todo se deriva de las tablas de jevi. una evaluación que acaba su turno con una pregunta pendiente se acepta: el
-// kit deja el run en waiting y la respuesta lo reanuda en el segmento siguiente
+// kit deja el run en waiting y la respuesta lo reanuda en el segmento siguiente. una que el titular nunca verá se cierra
+// antes de decidir
 import { AGENT_PROMPT_PROFILE, AGENT_RUN_ISOLATION, TOOLSET_SHELL, TOOLSET_V1, type ToolsetV1 } from '@platform/runner-protocol';
 import { MACHINE_STATE, RESULT_ACTION, segmentOverdue, type AttachmentStore, type EventSink, type HostPolicy, type ResultDecision, type RunHooks } from '@platform/runner-host';
 import type { AgentRunKind, WeeklyStatus } from '@jevi/contracts';
@@ -21,7 +22,7 @@ import { expireEstimateOfRun } from './meal-estimates.js';
 import { mealPhotos } from './photos.js';
 import { AGENT_REQUEUE_INPUT, agentPrompts } from './prompts.js';
 import { cancelAgentRuns } from './revoke.js';
-import { awaitsAnswer } from './runs.js';
+import { awaitsAnswer, closeHiddenQuestions } from './runs.js';
 import { failEvaluationOfRun } from './weekly.js';
 import { failWorkoutEvaluationOfRun } from './workout.js';
 
@@ -143,8 +144,12 @@ const CLOSED: Readonly<Record<AgentRunKind, (run: AgentRun) => void>> = {
 };
 
 export const agentHooks: RunHooks<AgentRunKind, AgentExt> = {
-  // `host` nunca se usa: tras un reinicio llega undefined y la decisión sale igual de las tablas
-  onResult: (run, report) => RESULTS[run.kind](run, report.model),
+  // `host` nunca se usa: tras un reinicio llega undefined y la decisión sale igual de las tablas. una pregunta que no se
+  // enseña (con un enlace) se cierra antes: si no, el kit dejaría el run esperando por ella hasta que caducara
+  onResult: (run, report) => {
+    closeHiddenQuestions(run, Date.now());
+    return RESULTS[run.kind](run, report.model);
+  },
 };
 
 export const agentEvents: EventSink<AgentRunKind, AgentExt> = {
