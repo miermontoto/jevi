@@ -143,7 +143,8 @@ account.get('/account/export', requireSameOrigin, (c) => {
   const now = new Date();
   Object.entries(EXPORT_HEADERS).forEach(([name, value]) => c.header(name, value));
   c.header('content-disposition', `attachment; filename="${ACCOUNT_EXPORT_FILE_PREFIX}${now.toISOString().slice(0, ISO_DATE_LENGTH)}.json"`);
-  return c.body(pullStream(exportAccount(userId, now), (err) => log.error('exportación cortada:', err.message)));
+  // solo el tipo y el código: el mensaje de drizzle lleva los parámetros y el de JSON.parse, el json guardado
+  return c.body(pullStream(exportAccount(userId, now), (err) => log.error(`exportación cortada: ${err.name} ${(err.cause as { code?: string } | undefined)?.code ?? ''}`)));
 });
 
 // confirmación: la frase escrita (la sesión ya es de escritura y del mismo origen). sale sin sesión

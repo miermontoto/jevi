@@ -11,7 +11,7 @@ import { ACCOUNT_ERRORS, ACCOUNT_EXPORT_FORMAT } from '@jevi/contracts';
 import app from '../app.js';
 import { config } from '../config.js';
 import { getDb, getSqlite } from '../db/connection.js';
-import { authSession, deletionLedger, oauthClient, weightEntry } from '../db/schema.js';
+import { authSession, deletionLedger, hevyWorkout, oauthClient, weightEntry } from '../db/schema.js';
 import { EXPORT_KEYS, EXPORT_OMIT, EXPORT_TABLES, exportPageQuery, type ExportTable } from '../queries/export.js';
 import { mealPhotos, prepareMealPhoto } from '../services/agent/photos.js';
 import { OFF_PRODUCT, SEALED_TOKENS, SEED_EAN, seedAccount } from '../testing/account-env.js';
@@ -190,4 +190,20 @@ test('si borrar los blobs falla tras el borrado, responde 204 y el barrido los r
   t.mock.restoreAll();
   await mealPhotos().sweep(Date.now());
   assert.equal(await blobs().has(sha), false, 'el barrido lo recoge');
+});
+
+// una página que falla corta la transferencia y el log no repite lo que falló: ni los parámetros ni el json guardado
+const MARKER_QUOTED = 8;
+test('una exportación cortada apunta el tipo del error, nunca su mensaje', async (t) => {
+  const owner = await seeded('export-broken');
+  // JSON.parse cita el principio de lo que no entiende
+  const marker = 'nota privada';
+  getDb().update(hevyWorkout).set({ payloadJson: marker }).where(eq(hevyWorkout.userId, owner.userId)).run();
+  const logged: string[] = [];
+  t.mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => logged.push(String(chunk)) > 0);
+  await assert.rejects((await exportOf(owner.token)).text(), 'la transferencia se corta');
+  t.mock.restoreAll();
+  assert.ok(logged.some((line) => line.includes('exportación cortada: SyntaxError')), logged.join(''));
+  assert.ok(!logged.some((line) => line.includes(marker.slice(0, MARKER_QUOTED))), 'sin el json guardado');
+  assert.equal((await deleteAccount(owner.token, DELETE_PHRASE.en)).status, 204);
 });
