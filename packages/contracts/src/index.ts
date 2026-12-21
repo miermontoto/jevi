@@ -71,11 +71,23 @@ export const MIN_AGE_YEARS = 16;
 // cuenta (j7a): la exportación en json (GET /api/account/export, por páginas) y el borrado, que pide escribir la frase
 // de messages (account_delete_phrase, en cualquier idioma)
 export const ACCOUNT_EXPORT_FORMAT = 'export/1';
-// terms: el 403 { error } de una escritura, una ruta de salud o un consentimiento sin los términos vigentes aceptados
-export const ACCOUNT_ERRORS = { confirmation: 'confirmation_mismatch', consentTextChanged: 'consent_text_changed', terms: 'terms' } as const;
+// terms: el 403 { error } de una escritura, una ruta de salud o un consentimiento sin los términos vigentes aceptados.
+// reauth_required: el 403 de borrar la cuenta sin un login de mier id reciente en esta sesión (la web arranca el step-up)
+export const ACCOUNT_ERRORS = { confirmation: 'confirmation_mismatch', consentTextChanged: 'consent_text_changed', terms: 'terms', reauthRequired: 'reauth_required' } as const;
 export interface AccountDeleteRequest {
   phrase: string;
 }
+// GET /api/account/delete: si borrar ahora pediría antes el step-up
+export interface AccountDeleteStatus {
+  reauthRequired: boolean;
+}
+// step-up de borrar la cuenta: navegar a REAUTH_START_PATH (con sesión) pide a mier id un login nuevo, y el callback
+// vuelve siempre a REAUTH_RETURN_PATH con ?reauth=done|failed (una ruta fija: nada que traiga el navegador la elige)
+export const REAUTH_START_PATH = '/api/auth/oidc/reauth';
+export const REAUTH_RETURN_PATH = '/settings';
+export const REAUTH_PARAM = 'reauth';
+export const REAUTH_RESULTS = ['done', 'failed'] as const;
+export type ReauthResult = (typeof REAUTH_RESULTS)[number];
 
 // alcance de un borrado que se re-aplica tras restaurar un backup (ai: lo que generaron los agentes, al retirar su
 // consentimiento)
