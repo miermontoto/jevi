@@ -82,14 +82,14 @@ function termsStatus(userId: number): TermsStatus {
   return version === CONSENT_VERSIONS[TERMS_CONSENT] ? 'accepted' : version === null ? 'new' : 'changed';
 }
 
-account.get('/me', (c) => c.json<MeResponse>({ user: c.get('user'), readonly: c.get('readonly'), termsStatus: termsStatus(c.get('user').id) }));
+account.get('/me', (c) => c.json<MeResponse>({ user: c.get('user'), readonly: c.get('readonly'), demo: c.get('demo'), termsStatus: termsStatus(c.get('user').id) }));
 
 account.patch('/me', async (c) => {
   const parsed = prefsSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
   const user = updateUserPrefs(c.get('user').id, parsed.data);
   if (!user) return c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
-  return c.json<MeResponse>({ user: toPublicUser(user), readonly: c.get('readonly'), termsStatus: termsStatus(user.id) });
+  return c.json<MeResponse>({ user: toPublicUser(user), readonly: c.get('readonly'), demo: c.get('demo'), termsStatus: termsStatus(user.id) });
 });
 
 account.get('/sessions', (c) =>

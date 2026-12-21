@@ -16,10 +16,12 @@
     "test": "pnpm -r --filter './packages/*' test",
     "db:generate": "drizzle-kit generate",
     "foods:build": "pnpm --filter @jevi/foods build-db",
+    "screenshots": "node scripts/screenshots.mjs",
     "version:bump": "pnpm --filter @jevi/api exec tsx ../../platform/tooling/version/bump-version.ts src/constants.ts"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
-    "oxlint": "^1.78.0"
+    "oxlint": "^1.78.0",
+    "playwright-core": "1.62.1"
   }
 }

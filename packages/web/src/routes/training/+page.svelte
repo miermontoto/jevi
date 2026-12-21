@@ -174,7 +174,7 @@
         <li class="card">
           <div class="split">
             <strong>{workout.title}</strong>
-            <a href={workout.url} target="_blank" rel="noopener noreferrer">{m.training_open_in_hevy()}</a>
+            {#if !data.demo}<a href={workout.url} target="_blank" rel="noopener noreferrer">{m.training_open_in_hevy()}</a>{/if}
           </div>
           <p class="muted">
             {dateTime.format(workout.startTime)} · {m.training_minutes({ minutes: Math.round((workout.endTime - workout.startTime) / MS_PER_MINUTE) })}

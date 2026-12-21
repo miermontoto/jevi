@@ -175,11 +175,21 @@ export interface PublicUser {
 export const TERMS_STATUSES = ['accepted', 'new', 'changed'] as const;
 export type TermsStatus = (typeof TERMS_STATUSES)[number];
 
+// demo: la sesión es del escaparate sintético (solo lectura, con sus datos de demostración)
 export interface MeResponse {
   user: PublicUser;
   readonly: boolean;
+  demo: boolean;
   termsStatus: TermsStatus;
 }
+
+// el escaparate: si se puede abrir una sesión de demostración (GET status), abrirla (POST session) y el 403 de
+// cualquier cosa que no sea leer
+export const DEMO_PATHS = { status: '/api/demo', session: '/api/demo/session' } as const;
+export interface DemoStatusResponse {
+  available: boolean;
+}
+export const DEMO_READONLY_ERROR = 'demo_readonly';
 
 export interface PrefsPatch {
   locale?: Locale;

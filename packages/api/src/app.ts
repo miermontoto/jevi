@@ -1,13 +1,16 @@
 // composición de la api de jevi sobre el hono base de @platform/core-api. privada: todo /api pasa por el gate de
-// sesión salvo lo pre-auth (sondas, login, máquinas con su propia auth); los runners (oauth-as, el cable v0, su
-// discovery y /mcp) traen su propia auth; la spa es pública y se monta la última
+// sesión salvo lo pre-auth (sondas, login, el escaparate, máquinas con su propia auth); los runners (oauth-as, el cable
+// v0, su discovery y /mcp) traen su propia auth; la spa es pública y se monta la última. una sesión del escaparate solo
+// lee, en todas partes: demoReadonly va delante de todas las rutas
 import { getCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
 import { RUNNER_HOST_MOUNT } from '@platform/runner-host';
+import { DEMO_PATHS } from '@jevi/contracts';
 import account from './routes/account.js';
 import agent from './routes/agent.js';
 import auth from './routes/auth.js';
+import demo from './routes/demo.js';
 import foods from './routes/foods.js';
 import hevy from './routes/hevy.js';
 import mealEstimates from './routes/meal-estimates.js';
@@ -21,7 +24,7 @@ import metrics from './routes/metrics.js';
 import weekly from './routes/weekly.js';
 import workouts from './routes/workouts.js';
 import { setSessionCookie } from './routes/cookies.js';
-import { isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites, termsPending } from './routes/guards.js';
+import { demoReadonly, isPreAuth, isWrite, rejectDuplicateSessionCookie, requireSameOriginWrites, termsPending } from './routes/guards.js';
 import { installAgentHost } from './services/agent/host.js';
 import { runnerHost } from './services/agent/runner.js';
 import { validateSession, type Session } from './services/auth.js';
@@ -45,6 +48,7 @@ installAgentHost(runnerHost);
 
 // el csp va en el html (kit.csp); aquí lo que un meta no puede: frame-ancestors vía x-frame-options, hsts, nosniff…
 app.use('*', secureHeaders({ xFrameOptions: 'DENY' }));
+app.use('*', demoReadonly);
 app.use('/api/*', rejectDuplicateSessionCookie, requireSameOriginWrites);
 app.use(
   '/api/*',
@@ -57,6 +61,7 @@ app.use(
       if (!session.readonly && termsPending(c, session.user.id)) return c.json({ error: API_ERRORS.terms }, HTTP_STATUS.forbidden);
       c.set('user', session.user);
       c.set('readonly', session.readonly);
+      c.set('demo', session.demo);
       // re-emite la cookie con la caducidad sliding
       setSessionCookie(c, session.token, session.expiresAt);
       return next();
@@ -66,6 +71,7 @@ app.use(
 
 app.route('/', runner);
 app.route('/api/auth', auth);
+app.route(DEMO_PATHS.status, demo);
 app.route('/api/hevy', hevy);
 app.route('/api/foods', foods);
 app.route('/api/metrics', metrics);

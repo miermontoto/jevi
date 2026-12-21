@@ -1,7 +1,7 @@
 // los textos de la web que el servidor necesita tal cual los ve el titular: los de cada consentimiento, las condiciones
 // de uso incluidas (el servidor los sirve y su sha256 es lo que queda en el ledger: un consentimiento prueba qué texto
-// se mostró) y la frase que confirma el borrado de la cuenta. son los mismos json de packages/web/messages,
-// empaquetados en el build de la api
+// se mostró), la frase que confirma el borrado de la cuenta y los nombres de los datos del escaparate. son los mismos
+// json de packages/web/messages, empaquetados en el build de la api
 import { createHash } from 'node:crypto';
 import { CONSENT_VERSIONS, type ConsentTextKind, type ConsentTextResponse, type Locale } from '@jevi/contracts';
 import en from '../../web/messages/en.json' with { type: 'json' };
@@ -29,6 +29,13 @@ export const CONSENT_TEXT_KEYS: Readonly<Record<ConsentTextKind, readonly string
 export function consentText(kind: ConsentTextKind, locale: Locale): ConsentTextResponse {
   const paragraphs = CONSENT_TEXT_KEYS[kind].map((key) => CATALOGS[locale][key]!);
   return { kind, version: CONSENT_VERSIONS[kind], locale, paragraphs, textSha256: createHash('sha256').update(paragraphs.join(PARAGRAPH_BREAK)).digest('hex') };
+}
+
+/** un texto del catálogo de la web en `locale` (los nombres de los datos que siembra seed-demo); lanza si no existe */
+export function catalogText(locale: Locale, key: string): string {
+  const text = CATALOGS[locale][key];
+  if (text === undefined) throw new Error(`clave de mensaje inexistente: ${key}`);
+  return text;
 }
 
 const normalize = (text: string): string => text.normalize('NFKC').trim().replace(SPACES_RE, ' ').toLocaleLowerCase();

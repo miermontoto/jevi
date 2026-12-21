@@ -27,7 +27,7 @@ const DB_ACCESS = 'getDb';
 const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/users.ts:findUserByOidcSub → users': 'login: el sub de mier id resuelve al titular antes de que haya sesión',
   'queries/users.ts:createUser → users': 'alta: la fila del propio titular no tiene titular previo',
-  'queries/sessions.ts:isReadonlySession → authSession': 'la sesión se resuelve por su token secreto, que es la propia credencial',
+  'queries/sessions.ts:sessionCapability → authSession': 'la sesión se resuelve por su token secreto, que es la propia credencial',
   'queries/hevy.ts:findHevyConnectionByHevyUser → hevyConnection':
     'el webhook firmado y el enlace oauth llegan con la cuenta de hevy, que es única (UNIQUE(hevy_user_id)) y resuelve al titular',
   'queries/hevy.ts:listDueHevyConnections → hevyConnection': 'el sondeo recorre las conexiones de todos los titulares; cada sync va luego por su titular',

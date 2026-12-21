@@ -1,7 +1,20 @@
 // constantes de la api de jevi; lo que sale del entorno vive en config.ts
 import { V0_FEATURE, type RunEffort } from '@platform/runner-protocol';
 import { RUNNER_HOST_TOOL } from '@platform/runner-host';
-import { ACCOUNT_ERRORS, AGENT_ERRORS, CONSENT_ERROR, MEAL_LIBRARY_ERRORS, MEAL_PHOTO_MAX_BYTES, NUTRITION_ERRORS, ROUTINE_ERRORS, type AgentError, type AgentRunKind } from '@jevi/contracts';
+import {
+  ACCOUNT_ERRORS,
+  AGENT_ERRORS,
+  CONSENT_ERROR,
+  DEMO_PATHS,
+  DEMO_READONLY_ERROR,
+  MEAL_LIBRARY_ERRORS,
+  MEAL_PHOTO_MAX_BYTES,
+  NUTRITION_ERRORS,
+  ROUTINE_ERRORS,
+  type AgentError,
+  type AgentRunKind,
+  type Goal,
+} from '@jevi/contracts';
 
 export const VERSION = '26w52b';
 export const APP_NAME = 'jevi';
@@ -181,6 +194,28 @@ export const DELETION_LEDGER_PRUNE_INTERVAL_MS = 24 * 60 * 60_000;
 // la fila de app_meta con el id de la instalación (la siembra la migración que crea la tabla)
 export const INSTANCE_ID_KEY = 'instance_id';
 
+// el escaparate (j7b): una cuenta sintética con historial de demostración etiquetado, sin login en mier id. su sub no
+// lo puede emitir mier id (los suyos son uuid) y es lo que hace de una sesión una de demostración, mirado en cada
+// petición. la sesión la abre cualquiera con DEMO_ENABLED=1 (POST DEMO_PATHS.session), dura DEMO_SESSION_TTL_MS sin
+// deslizarse y solo lee: un middleware central responde 403 demo_readonly a todo método que no sea GET o HEAD (salvo
+// salir de ella) y a las lecturas de DEMO_DENIED_* (exportar, borrar la cuenta y su step-up, sesiones, textos de consentimiento, código de barras de
+// off, hevy, runners, oauth y /mcp)
+export const DEMO_SUB = 'demo:showcase';
+export const DEMO_SESSION_TTL_MS = 30 * 60_000;
+// sesiones de demostración por cliente (su ip real, o su /64) y entre todos (por si la ip no llega)
+export const DEMO_SESSION_LIMIT = { client: { max: 5, windowMs: 10 * 60_000 }, global: { max: 120, windowMs: 60 * 60_000 } } as const;
+export const DEMO_SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+export const DEMO_ALLOWED_WRITES: ReadonlySet<string> = new Set(['POST /api/auth/logout']);
+export const DEMO_DENIED_PATHS: ReadonlySet<string> = new Set(['/api/account/export', '/api/account/delete', '/api/auth/oidc/reauth', '/api/sessions', '/api/consents/text', '/api/foods/barcode', '/mcp']);
+export const DEMO_DENIED_PREFIXES = ['/api/hevy/oauth/', '/api/runner/', '/oauth/', '/.well-known/', '/mcp/'] as const;
+// lo que siembra seed-demo: semanas de historial (las del plan, como mínimo), su semilla y la zona, el objetivo y la
+// marca de sus consentimientos (nunca un sha256 de un texto servido: los distingue de los de una persona)
+export const DEMO_SEED = { seed: 7, weeks: 10, minWeeks: 8, timezone: 'Europe/Madrid', consentMark: 'demo:seed' } as const;
+export const DEMO_GOAL: Goal = { kind: 'cut', ratePctPerWeek: 0.5 };
+
+// la ip real del cliente: nginx-proxy sobrescribe x-real-ip con $remote_addr (la misma en la que confía oauth-as)
+export const REAL_IP_HEADER = 'x-real-ip';
+
 // fuera del gate de sesión: sondas, login y lo que llega de máquinas con su propia auth. /.well-known queda fuera
 // de /api y por tanto del gate; va en la lista por si el gate se monta más arriba
 export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
@@ -188,6 +223,8 @@ export const PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
   '/api/version',
   '/api/hevy/oauth/callback',
   HEVY_WEBHOOK_PATH,
+  DEMO_PATHS.status,
+  DEMO_PATHS.session,
 ]);
 export const PRE_AUTH_PREFIXES = ['/api/auth/', '/api/runner/', '/.well-known/'] as const;
 // escrituras (`MÉTODO /ruta`) que no esperan a los términos: aceptarlos (o retirar un consentimiento), el idioma de la
@@ -241,6 +278,7 @@ export const API_ERRORS = {
   duplicateSession: 'duplicate_session_cookie',
   crossSite: 'cross_site_request',
   readonly: 'readonly_session',
+  demoReadonly: DEMO_READONLY_ERROR,
   invalid: 'invalid_request',
   notFound: 'not_found',
   badSignature: 'bad_signature',

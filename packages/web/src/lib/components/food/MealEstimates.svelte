@@ -1,7 +1,8 @@
 <script lang="ts">
   // estimar una comida con el agente del titular: se describe por texto o dictado del teclado, o con una foto (que se
   // re-codifica aquí a jpeg sin metadatos) y una nota opcional; su ordenador propone alimentos y gramos (jevi calcula
-  // los nutrientes) y se revisa en su tarjeta. nada cuenta hasta registrarla. mientras una espera, el día se recarga solo
+  // los nutrientes) y se revisa en su tarjeta. nada cuenta hasta registrarla. mientras una espera, el día se recarga solo.
+  // en solo lectura (el escaparate) solo se ven las que hay
   import { untrack } from 'svelte';
   import { invalidate } from '$app/navigation';
   import { MEAL_INPUT_MAX_CHARS, MEAL_SLOTS, type AgentError, type MealEstimateView, type MealSlot } from '@jevi/contracts';
@@ -13,7 +14,7 @@
   import { AGENT_SETTINGS_PATH, DAY_DEPENDENCY } from '$lib/paths';
   import ProposalCard from './ProposalCard.svelte';
 
-  let { date, estimates, ready }: { date: string; estimates: MealEstimateView[]; ready: boolean } = $props();
+  let { date, estimates, ready, readonly = false }: { date: string; estimates: MealEstimateView[]; ready: boolean; readonly?: boolean } = $props();
 
   const OTHER_DAY_SLOT: MealSlot = 'lunch';
   const SEPARATOR = ' · ';
@@ -68,7 +69,7 @@
 
 <section class="card">
   <h2>{m.estimate_title()}</h2>
-  {#if ready}
+  {#if ready && !readonly}
     <form class="request" onsubmit={request}>
       <textarea rows="2" maxlength={MEAL_INPUT_MAX_CHARS} aria-label={m.estimate_text()} placeholder={m.estimate_text()} bind:value={text}></textarea>
       <div class="row">
@@ -89,7 +90,7 @@
         <button class="button" type="submit" disabled={busy || (!text.trim() && !photo)}>{m.estimate_submit()}</button>
       </div>
     </form>
-  {:else}
+  {:else if !readonly}
     <p class="muted small">{m.estimate_setup()} <a href={AGENT_SETTINGS_PATH}>{m.estimate_settings_link()}</a></p>
   {/if}
 
@@ -103,11 +104,13 @@
       {:else if estimate.status === 'expired'}
         <p class="notice">{estimate.proposal ? m.estimate_stale() : m.estimate_expired()}</p>
       {:else if estimate.proposal}
-        <ProposalCard {estimate} proposal={estimate.proposal} {busy} onConfirm={(body) => run('confirmación', () => api.confirmMealEstimate(estimate.id, body))} />
+        <ProposalCard {estimate} proposal={estimate.proposal} {busy} {readonly} onConfirm={(body) => run('confirmación', () => api.confirmMealEstimate(estimate.id, body))} />
       {/if}
-      <div class="row">
-        <button type="button" class="button secondary" disabled={busy} onclick={() => run('descarte', () => api.discardMealEstimate(estimate.id))}>{m.estimate_discard()}</button>
-      </div>
+      {#if !readonly}
+        <div class="row">
+          <button type="button" class="button secondary" disabled={busy} onclick={() => run('descarte', () => api.discardMealEstimate(estimate.id))}>{m.estimate_discard()}</button>
+        </div>
+      {/if}
     </article>
   {/each}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

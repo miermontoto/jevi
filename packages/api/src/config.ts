@@ -137,6 +137,10 @@ export const config = {
     if (!FAKE_HOST_ENVS.has(env)) throw new Error(`AGENT_FAKE_HOST=1 solo vale con NODE_ENV development o test (es "${env}")`);
     return true;
   },
+  /** el escaparate (DEMO_ENABLED=1): sesiones de solo lectura de la cuenta de demostración; apagado por defecto */
+  get demoEnabled(): boolean {
+    return text('DEMO_ENABLED') === FLAG_ON;
+  },
   /** el almacén de fotos de comida (MEDIA_DIR, relativo al cwd): blobs por contenido, ya sin metadatos */
   get mediaDir(): string {
     return text('MEDIA_DIR') ?? MEDIA_DIR_DEFAULT;
