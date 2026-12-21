@@ -1,12 +1,19 @@
 // defensas del borde de /api antes del gate: cookie de sesión duplicada (cookie tossing desde un subdominio
 // hermano) y escrituras que no vienen de la propia app (Sec-Fetch-Site), salvo las de máquinas con su propia auth.
-// en el gate, la de los términos para escribir; tras él, el de datos de salud de las rutas de comida y peso
+// en el gate, la de los términos para escribir; tras él, el de datos de salud de las rutas de comida y peso. delante
+// de todo (también fuera de /api: oauth, /mcp), la de solo lectura de las sesiones del escaparate
 import type { Context, MiddlewareHandler } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { HEALTH_DATA_CONSENT, TERMS_CONSENT } from '@jevi/contracts';
 import { hasActiveConsent } from '../queries/consents.js';
+import { isDemoSession } from '../services/auth.js';
 import type { AppEnv } from '../app-env.js';
 import {
   API_ERRORS,
+  DEMO_ALLOWED_WRITES,
+  DEMO_DENIED_PATHS,
+  DEMO_DENIED_PREFIXES,
+  DEMO_SAFE_METHODS,
   HTTP_STATUS,
   MACHINE_WRITE_PATHS,
   MACHINE_WRITE_PREFIXES,
@@ -26,6 +33,18 @@ const matches = (path: string, exact: ReadonlySet<string>, prefixes: readonly st
 
 export const isPreAuth = (path: string): boolean => matches(path, PRE_AUTH_PATHS, PRE_AUTH_PREFIXES);
 export const isWrite = (method: string): boolean => !SAFE_METHODS.has(method);
+
+// lo que una sesión del escaparate no hace: escribir (salvo salir de ella) y las lecturas sensibles o con efectos
+export const demoDenied = (method: string, path: string): boolean =>
+  (!DEMO_SAFE_METHODS.has(method) && !DEMO_ALLOWED_WRITES.has(`${method} ${path}`)) || matches(path, DEMO_DENIED_PATHS, DEMO_DENIED_PREFIXES);
+
+// central, antes que cualquier ruta: la sesión se mira solo si la petición le estaría vedada
+export const demoReadonly: MiddlewareHandler = async (c, next) => {
+  const token = getCookie(c, SESSION_COOKIE);
+  return token && demoDenied(c.req.method, c.req.path) && isDemoSession(token, Date.now())
+    ? c.json({ error: API_ERRORS.demoReadonly }, HTTP_STATUS.forbidden)
+    : next();
+};
 
 // con dos cookies de sesión no se elige ninguna: una la plantó otro
 export const rejectDuplicateSessionCookie: MiddlewareHandler = async (c, next) => {

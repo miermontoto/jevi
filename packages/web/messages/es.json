@@ -523,5 +523,18 @@
   "runner_code_connected": "Tu ordenador ya está vinculado. Puedes volver al terminal.",
   "runner_code_error": "La vinculación no se completó ({error}). Vuelve a ejecutar el comando de configuración.",
   "runner_code_next": "Después, confírmalo como tuyo en los ajustes de IA.",
-  "runner_code_settings": "Ajustes de IA"
+  "runner_code_settings": "Ajustes de IA",
+  "demo_user_name": "Atleta de demostración",
+  "demo_meal_breakfast_1": "Avena con plátano y proteína de suero",
+  "demo_meal_breakfast_2": "Yogur griego con granola y frutos rojos",
+  "demo_meal_breakfast_3": "Huevos revueltos con tostada",
+  "demo_meal_lunch_1": "Pollo con arroz y verduras",
+  "demo_meal_lunch_2": "Lentejas estofadas",
+  "demo_meal_lunch_3": "Pasta con atún y tomate",
+  "demo_meal_snack_1": "Batido de proteína y una manzana",
+  "demo_meal_snack_2": "Requesón con miel",
+  "demo_meal_snack_3": "Tortitas de arroz con crema de cacahuete",
+  "demo_meal_dinner_1": "Salmón con patatas y brócoli",
+  "demo_meal_dinner_2": "Salteado de ternera con fideos",
+  "demo_meal_dinner_3": "Tortilla de patatas con ensalada"
 }
