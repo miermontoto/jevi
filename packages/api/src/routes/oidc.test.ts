@@ -2,12 +2,12 @@
 // guarda el auth_time del id_token verificado; borrar pide uno de hace DELETE_REAUTH_MAX_AGE_S o menos en la sesión (403
 // reauth_required si no); el step-up, con la frescura que fija el servidor, solo renueva el auth_time de la sesión de su
 // mismo titular y vuelve a una ruta fija; una cookie de state ausente o manipulada no renueva nada. el sub del
-// escaparate no entra por mier id
+// escaparate no entra por mier id, y un id_token rechazado no deja sus claims en el log
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
 import { ACCOUNT_ERRORS, REAUTH_PARAM, REAUTH_RETURN_PATH, REAUTH_START_PATH, type AccountDeleteStatus, type ReauthResult } from '@jevi/contracts';
 import app from '../app.js';
@@ -215,4 +215,19 @@ test('un login de mier id con el sub del escaparate no entra en su cuenta ni la 
     const demo = findUserByOidcSub(DEMO_SUB);
     assert.deepEqual(demo ? sessionsOf(demo.id) : null, seeded ? [] : null);
   }
+});
+
+test('un id_token rechazado no deja en el log el correo que trae', async () => {
+  const email = 'claims-in-log@example.com';
+  const { url, state } = await start('/api/auth/oidc/login');
+  const written: string[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => written.push(String(chunk)) > 0);
+  try {
+    const res = await app.request(mierId.login(url, { sub: 'expired-token', email, expired: true }), { headers: cookies({ [OIDC_STATE_COOKIE]: state }) });
+    assert.equal(res.headers.get('location'), LOGIN_FAILED);
+  } finally {
+    stderr.mock.restore();
+  }
+  assert.ok(written.some((line) => line.includes('callback fallido')), 'el fallo se registra');
+  assert.ok(!written.some((line) => line.includes(email)), 'los claims del id_token llegan al log');
 });

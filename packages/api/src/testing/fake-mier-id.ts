@@ -9,12 +9,16 @@ const ALG = 'ES256';
 const KID = 'k1';
 const LOOPBACK = '127.0.0.1';
 const ID_TOKEN_TTL = '5m';
+const EXPIRED_AGO = '1h ago';
 const CODE_BYTES = 16;
 
 export interface FakeMierIdLogin {
   sub: string;
   // segundos unix; sin él, el id_token no trae auth_time
   authTime?: number;
+  email?: string;
+  // un id_token ya caducado (jose lo rechaza con sus claims dentro del error)
+  expired?: boolean;
 }
 
 interface PendingCode extends FakeMierIdLogin {
@@ -34,14 +38,14 @@ export async function startFakeMierId(clientId: string) {
   const codes = new Map<string, PendingCode>();
   let issuer = '';
 
-  const sign = ({ sub, nonce, authTime }: PendingCode) =>
-    new SignJWT({ nonce, ...(authTime === undefined ? {} : { auth_time: authTime }) })
+  const sign = ({ sub, nonce, authTime, email, expired }: PendingCode) =>
+    new SignJWT({ nonce, ...(authTime === undefined ? {} : { auth_time: authTime }), ...(email === undefined ? {} : { email }) })
       .setProtectedHeader({ alg: ALG, kid: KID })
       .setIssuer(issuer)
       .setAudience(clientId)
       .setSubject(sub)
       .setIssuedAt()
-      .setExpirationTime(ID_TOKEN_TTL)
+      .setExpirationTime(expired ? EXPIRED_AGO : ID_TOKEN_TTL)
       .sign(privateKey);
 
   const server = createServer(async (req, res) => {
