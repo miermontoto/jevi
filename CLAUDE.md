@@ -24,6 +24,7 @@ pnpm build                        # web → packages/api/static → api (dist + 
 pnpm db:generate --name=<change>  # drizzle migration from db/schema.ts; review the SQL before committing
 pnpm foods:build [--out <path>] [--cache <dir>]  # foods.sqlite (default packages/api/data/); downloads ~80 MB into packages/foods/.cache once
 pnpm version:bump                 # VERSION in packages/api/src/constants.ts (the pre-commit hook does it)
+pnpm screenshots <baseUrl> [outDir] [en|es]  # phone screenshots of the showcase (instance with DEMO_ENABLED=1 + seed-demo); default out data/screenshots
 pnpm --filter @jevi/api hevy:types  # regenerate services/hevy/openapi.d.ts + openapi.meta.json from Hevy's published spec
 docker compose exec jevi node dist/purge-hevy.js --all  # operator: delete every Hevy-derived row of every user (ledgered)
 docker compose exec jevi node dist/restore-routine.js <proposalId> [--force]  # operator: PUT back a proposal's hevy_before_json
