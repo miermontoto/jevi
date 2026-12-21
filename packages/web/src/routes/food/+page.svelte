@@ -146,8 +146,8 @@
   {#if failure}<p class="error" role="alert">{failure}</p>{/if}
   {#if saveNotice}<p class="notice" role="status">{saveNotice}</p>{/if}
 
-  {#if data.agent?.available && !data.readonly}
-    <MealEstimates date={day.date} estimates={data.estimates ?? []} ready={agentReady} />
+  {#if data.agent?.available && (!data.readonly || data.estimates?.length)}
+    <MealEstimates date={day.date} estimates={data.estimates ?? []} ready={agentReady} readonly={data.readonly} />
   {/if}
 
   {#each slots as group (group.slot)}

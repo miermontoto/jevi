@@ -171,7 +171,9 @@ export interface MeResponse {
   termsStatus: TermsStatus;
 }
 
-// el escaparate: si se puede abrir una sesión de demostración (GET /api/demo) y el 403 de cualquier cosa que no sea leer
+// el escaparate: si se puede abrir una sesión de demostración (GET status), abrirla (POST session) y el 403 de
+// cualquier cosa que no sea leer
+export const DEMO_PATHS = { status: '/api/demo', session: '/api/demo/session' } as const;
 export interface DemoStatusResponse {
   available: boolean;
 }

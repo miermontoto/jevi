@@ -4,14 +4,14 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { eq } from 'drizzle-orm';
-import { addDays, weekStartOf, type DemoStatusResponse, type MeResponse, type WeekBundle } from '@jevi/contracts';
+import { addDays, DEMO_PATHS, weekStartOf, type DemoStatusResponse, type MeResponse, type WeekBundle } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, authSession, users } from '../db/schema.js';
 import { createSession } from '../services/auth.js';
 import { demoPlan, seedDemo } from '../services/demo.js';
 import { hevyTestEnv } from '../testing/hevy-env.js';
-import { API_ERRORS, DEMO_PATHS, DEMO_SESSION_LIMIT, DEMO_SESSION_TTL_MS, DEMO_SUB, HTTP_STATUS, REAL_IP_HEADER, SESSION_COOKIE } from '../constants.js';
+import { API_ERRORS, DEMO_SESSION_LIMIT, DEMO_SESSION_TTL_MS, DEMO_SUB, HTTP_STATUS, REAL_IP_HEADER, SESSION_COOKIE } from '../constants.js';
 
 const { cleanup } = hevyTestEnv('jevi-demo-');
 after(cleanup);

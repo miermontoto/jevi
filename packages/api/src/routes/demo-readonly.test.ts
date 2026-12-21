@@ -3,11 +3,12 @@
 // escritura nueva queda vedada sola. las entradas que ya no son rutas también fallan
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { DEMO_PATHS } from '@jevi/contracts';
 import app from '../app.js';
 import { createUser } from '../queries/users.js';
 import { hevyTestEnv } from '../testing/hevy-env.js';
 import { demoDenied } from './guards.js';
-import { API_ERRORS, DEMO_ALLOWED_WRITES, DEMO_PATHS, DEMO_SAFE_METHODS, DEMO_SUB, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
+import { API_ERRORS, DEMO_ALLOWED_WRITES, DEMO_SAFE_METHODS, DEMO_SUB, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
 
 const { cleanup } = hevyTestEnv('jevi-demo-ratchet-');
 after(cleanup);

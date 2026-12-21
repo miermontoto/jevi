@@ -36,6 +36,10 @@
 
 <section class="card">
   <h2>{m.sessions_title()}</h2>
-  <SessionsPanel sessions={data.sessions} {busy} onlogoutothers={logoutOthers} {labels} />
+  {#if data.sessions}
+    <SessionsPanel sessions={data.sessions} {busy} onlogoutothers={logoutOthers} {labels} />
+  {:else}
+    <p class="muted">{m.demo_readonly()}</p>
+  {/if}
   {#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 </section>

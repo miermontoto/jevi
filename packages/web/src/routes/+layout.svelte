@@ -6,14 +6,15 @@
   import { onMount } from 'svelte';
   import { dev } from '$app/environment';
   import { page } from '$app/state';
-  import { afterNavigate, beforeNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { trackNavigations } from '@platform/observability/browser';
   import PairingNotices from '$lib/components/PairingNotices.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TermsGate from '$lib/components/TermsGate.svelte';
+  import { api } from '$lib/api';
   import { getLocale } from '$lib/i18n';
   import { m } from '$lib/paraglide/messages';
-  import { BARE_PATHS, HEVY_SETTINGS_PATH, PUBLIC_PATHS, SETTINGS_PATH, SW_PATH } from '$lib/paths';
+  import { BARE_PATHS, HEVY_SETTINGS_PATH, LOGIN_PATH, PUBLIC_PATHS, SETTINGS_PATH, SW_PATH } from '$lib/paths';
 
   import type { LayoutProps } from './$types';
 
@@ -31,6 +32,21 @@
   // hevy rechazó el acceso: aviso en toda la app salvo en la pantalla donde se reconecta
   const hevyBroken = $derived(data.hevy?.connection?.status === 'broken' && page.url.pathname !== HEVY_SETTINGS_PATH);
 
+  let leaving = $state(false);
+
+  // salir del escaparate: su sesión se borra (lo único que escribe) y vuelve al login
+  async function exitDemo() {
+    leaving = true;
+    try {
+      await api.logout();
+      await goto(LOGIN_PATH, { invalidateAll: true });
+    } catch (err) {
+      console.error('[demo] salida fallida:', err);
+    } finally {
+      leaving = false;
+    }
+  }
+
   onMount(() => {
     document.documentElement.lang = getLocale();
     // pwa: el sw generado precachea el shell; vite dev no lo emite
@@ -46,6 +62,15 @@
   {@render children()}
 {:else}
   <div class="app">
+    <header class="appbar">
+      <div class="brand"><strong>{m.app_name()}</strong> <span class="badge">{m.app_beta()}</span></div>
+      {#if data.demo}
+        <p class="notice demo" role="status">
+          <span>{m.demo_banner()}</span>
+          <button type="button" class="link" disabled={leaving} onclick={exitDemo}>{m.demo_exit()}</button>
+        </p>
+      {/if}
+    </header>
     <main class="view">
       {#if hevyBroken}<p class="notice" role="alert">{m.hevy_banner_broken()} <a href={HEVY_SETTINGS_PATH}>{m.hevy_reconnect()}</a></p>{/if}
       {#if data.agent?.notices.length}<PairingNotices notices={data.agent.notices} readonly={data.readonly} />{/if}
@@ -58,7 +83,43 @@
 <style>
   .app {
     display: grid;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: auto 1fr auto;
     min-height: 100dvh;
+  }
+  .appbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    gap: var(--sp-2);
+    width: min(100%, var(--content-w));
+    justify-self: center;
+    padding: max(var(--sp-2), var(--safe-top)) max(var(--sp-4), var(--safe-right)) 0 max(var(--sp-4), var(--safe-left));
+    background: var(--bg);
+  }
+  .brand {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+  }
+  .demo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .app .view {
+    padding-top: var(--sp-4);
   }
 </style>

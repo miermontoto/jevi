@@ -6,6 +6,7 @@ import { getCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
 import { RUNNER_HOST_MOUNT } from '@platform/runner-host';
+import { DEMO_PATHS } from '@jevi/contracts';
 import account from './routes/account.js';
 import agent from './routes/agent.js';
 import auth from './routes/auth.js';
@@ -27,7 +28,7 @@ import { demoReadonly, isPreAuth, isWrite, rejectDuplicateSessionCookie, require
 import { installAgentHost } from './services/agent/host.js';
 import { runnerHost } from './services/agent/runner.js';
 import { validateSession, type Session } from './services/auth.js';
-import { API_ERRORS, DEMO_PATHS, HEVY_WEBHOOK_PATH, HTTP_STATUS, MEAL_PHOTO, SESSION_COOKIE, VERSION } from './constants.js';
+import { API_ERRORS, HEVY_WEBHOOK_PATH, HTTP_STATUS, MEAL_PHOTO, SESSION_COOKIE, VERSION } from './constants.js';
 import type { AppEnv } from './app-env.js';
 
 // errores y trazas del cliente con el titular de la cookie de sesión

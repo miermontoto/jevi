@@ -1,6 +1,6 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
 import { ApiError, createHttp } from '@platform/ui/http';
-import { CONSENT_ERROR, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFields } from '@jevi/contracts';
+import { CONSENT_ERROR, DEMO_PATHS, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFields } from '@jevi/contracts';
 import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
@@ -12,6 +12,7 @@ import type {
   ConsentTextKind,
   ConsentTextResponse,
   ConsentWithdrawRequest,
+  DemoStatusResponse,
   DayCompleteness,
   DayLogResponse,
   FoodDetail,
@@ -68,6 +69,8 @@ export const api = {
   sessions: () => get<SessionsResponse>('/api/sessions'),
   logoutOtherSessions: () => post<{ deleted: number }>('/api/sessions/logout-others'),
   logout: () => post<void>('/api/auth/logout'),
+  demo: () => get<DemoStatusResponse>(DEMO_PATHS.status),
+  startDemo: () => post<void>(DEMO_PATHS.session),
   consentText: (kind: ConsentTextKind, locale: Locale) => get<ConsentTextResponse>(`/api/consents/text?${query({ kind, locale })}`),
   grantConsent: (consent: ConsentRequest) => post<void>('/api/consents', consent),
   exportAccount,

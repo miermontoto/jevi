@@ -5,6 +5,7 @@ import {
   ACCOUNT_ERRORS,
   AGENT_ERRORS,
   CONSENT_ERROR,
+  DEMO_PATHS,
   DEMO_READONLY_ERROR,
   MEAL_LIBRARY_ERRORS,
   MEAL_PHOTO_MAX_BYTES,
@@ -194,7 +195,6 @@ export const INSTANCE_ID_KEY = 'instance_id';
 // off, hevy, runners, oauth y /mcp)
 export const DEMO_SUB = 'demo:showcase';
 export const DEMO_SESSION_TTL_MS = 30 * 60_000;
-export const DEMO_PATHS = { status: '/api/demo', session: '/api/demo/session' } as const;
 // sesiones de demostración por cliente (su ip real, o su /64) y entre todos (por si la ip no llega)
 export const DEMO_SESSION_LIMIT = { client: { max: 5, windowMs: 10 * 60_000 }, global: { max: 120, windowMs: 60 * 60_000 } } as const;
 export const DEMO_SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);

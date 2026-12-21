@@ -1,5 +1,5 @@
 // spa pura (sin ssr ni prerender): la api la sirve con fallback 200.html. el titular llega a todas las páginas
-// como data.user (con data.termsStatus: el layout pide aceptar los términos), el estado de hevy como data.hevy (el aviso de reconectar y sus pantallas) y el de los agentes como
+// como data.user (con data.termsStatus: el layout pide aceptar los términos; data.demo si es la cuenta del escaparate), el estado de hevy como data.hevy (el aviso de reconectar y sus pantallas) y el de los agentes como
 // data.agent (el aviso de cada vinculación nueva y el asistente); sin sesión solo se ven las páginas públicas y el
 // resto manda a /login
 import { redirect } from '@sveltejs/kit';
@@ -34,5 +34,5 @@ export const load: LayoutLoad = async ({ url, depends }) => {
   ]);
   if (!me && !isPublic) redirect(HTTP_TEMPORARY_REDIRECT, `${LOGIN_PATH}?next=${encodeURIComponent(url.pathname + url.search)}`);
   if (me) seedPrefs(me);
-  return { user: me?.user ?? null, readonly: me?.readonly ?? false, termsStatus: me?.termsStatus ?? null, hevy, agent };
+  return { user: me?.user ?? null, readonly: me?.readonly ?? false, demo: me?.demo ?? false, termsStatus: me?.termsStatus ?? null, hevy, agent };
 };
