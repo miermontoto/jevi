@@ -28,6 +28,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/users.ts:findUserByOidcSub → users': 'login: el sub de mier id resuelve al titular antes de que haya sesión',
   'queries/users.ts:createUser → users': 'alta: la fila del propio titular no tiene titular previo',
   'queries/sessions.ts:sessionCapability → authSession': 'la sesión se resuelve por su token secreto, que es la propia credencial',
+  'queries/sessions.ts:sessionCapability → users': 'el sub del titular de esa sesión (el del escaparate la hace de demostración), unido por su user_id',
   'queries/hevy.ts:findHevyConnectionByHevyUser → hevyConnection':
     'el webhook firmado y el enlace oauth llegan con la cuenta de hevy, que es única (UNIQUE(hevy_user_id)) y resuelve al titular',
   'queries/hevy.ts:listDueHevyConnections → hevyConnection': 'el sondeo recorre las conexiones de todos los titulares; cada sync va luego por su titular',
@@ -43,6 +44,7 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
   'queries/hevy.ts:probeRoutineOwners → hevyRoutine': 'probe-routine (operador): la copia de la rutina dice de qué titular es',
   'queries/routines.ts:getRoutineProposalForOperator → routineProposal': 'restore-routine (operador): la propuesta por su id; lo que escribe va luego por su titular y su enlace',
   'queries/weekly.ts:listAgentOptIns → agentOptIn': 'el tick de los lunes recorre a quien pidió la revisión semanal; cada petición va luego por su titular',
+  'queries/weekly.ts:listAgentOptIns → users': 'la zona de cada titular con la petición fija, unida por su user_id',
   'queries/ledger.ts:readLedgerFile → users':
     'replay-ledger compara los titulares (id y sub) de otra base de solo lectura con los del destino para probar que es de la misma instalación; nunca los devuelve a nadie',
   'queries/export.ts:exportPageQuery → ?table':
@@ -65,8 +67,9 @@ const OWNER_BASELINE: Readonly<Record<string, string>> = {
 const DECL_SPLIT_RE = /^(?=(?:export )?(?:async )?(?:function|const|let|class|interface|type) )/m;
 const NAME_RE = /^(?:export )?(?:async )?(?:function|const|let|class|interface|type) (\w+)/;
 const FIRST_PARAM_RE = /^(?:export )?(?:async )?(?:function \w+|const \w+ = (?:async )?)\(\s*(\w+)/;
-// builders de drizzle (también la api relacional) y tablas interpoladas en sql crudo
-const BUILDER_RE = /\.(?<op>from|update|delete|insert)\((?<table>\w+)\)|\.query\.(?<relational>\w+)\./g;
+// builders de drizzle (también los joins y la api relacional) y tablas interpoladas en sql crudo: una tabla de usuario
+// unida a otra también filtra por su titular
+const BUILDER_RE = /\.(?<op>from|update|delete|insert)\((?<table>\w+)\)|\.(?:inner|left|right|full)Join\((?<joined>\w+),|\.query\.(?<relational>\w+)\./g;
 const RAW_TABLE_RE = /\$\{(\w+)\}/g;
 
 const tables = new Map(Object.entries(schema as Record<string, unknown>).filter((entry): entry is [string, SQLiteTable] => is(entry[1], SQLiteTable)));
@@ -98,7 +101,7 @@ const checked = sources(SRC).flatMap((file) => {
       const key = (table: string) => `${relative(SRC, file)}:${name} → ${table}`;
       const filters = (table: string) =>
         chunk.includes(`eq(${table}.${ownerKeys.get(table)}, ${OWNER_PARAM})`) || chunk.includes(`\${${table}.${ownerKeys.get(table)}} = \${${OWNER_PARAM}}`);
-      const builders = [...chunk.matchAll(BUILDER_RE)].map(({ groups }) => ({ op: groups?.op ?? 'query', table: (groups?.table ?? groups?.relational)! }));
+      const builders = [...chunk.matchAll(BUILDER_RE)].map(({ groups }) => ({ op: groups?.op ?? (groups?.joined ? 'join' : 'query'), table: (groups?.table ?? groups?.joined ?? groups?.relational)! }));
       const raw = [...chunk.matchAll(RAW_TABLE_RE)].map((m) => ({ op: 'sql', table: m[1]! })).filter(({ table }) => tables.has(table));
       return [...builders, ...raw].flatMap(({ op, table }) => {
         if (!tables.has(table)) return dbAccess ? [{ key: key(`?${table}`), ok: false }] : [];

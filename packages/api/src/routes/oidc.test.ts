@@ -1,22 +1,23 @@
 // login con mier id y el step-up de borrar la cuenta contra un mier id de juguete (testing/fake-mier-id.ts): el login
 // guarda el auth_time del id_token verificado; borrar pide uno de hace DELETE_REAUTH_MAX_AGE_S o menos en la sesión (403
 // reauth_required si no); el step-up, con la frescura que fija el servidor, solo renueva el auth_time de la sesión de su
-// mismo titular y vuelve a una ruta fija; una cookie de state ausente o manipulada no renueva nada
+// mismo titular y vuelve a una ruta fija; una cookie de state ausente o manipulada no renueva nada. el sub del
+// escaparate no entra por mier id, y un id_token rechazado no deja sus claims en el log
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { and, eq } from 'drizzle-orm';
 import { ACCOUNT_ERRORS, REAUTH_PARAM, REAUTH_RETURN_PATH, REAUTH_START_PATH, type AccountDeleteStatus, type ReauthResult } from '@jevi/contracts';
 import app from '../app.js';
 import { closeDb, getDb } from '../db/connection.js';
 import { auditLog, authSession } from '../db/schema.js';
-import { findUserByOidcSub } from '../queries/users.js';
+import { createUser, findUserByOidcSub, markShowcaseUser } from '../queries/users.js';
 import { createSession } from '../services/auth.js';
 import { startFakeMierId, type FakeMierIdLogin } from '../testing/fake-mier-id.js';
 import { testUser } from '../testing/hevy-env.js';
-import { AUTH_TIME_SKEW_MS, DELETE_REAUTH_MAX_AGE_S, MS_PER_S, OIDC_REAUTH_PROMPT, OIDC_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
+import { AUTH_TIME_SKEW_MS, DELETE_REAUTH_MAX_AGE_S, DEMO_SUB, MS_PER_S, OIDC_REAUTH_PROMPT, OIDC_STATE_COOKIE, SESSION_COOKIE } from '../constants.js';
 
 const ORIGIN = 'https://jevi.test';
 const CLIENT = { id: 'jevi', secret: 'jevi-secret' };
@@ -203,4 +204,30 @@ test('el step-up pide sesión, y una de solo lectura no lo arranca', async () =>
   const res = await app.request(REAUTH_START_PATH, { headers: cookies({ [SESSION_COOKIE]: showcase.token }) });
   assert.equal(res.headers.get('location'), back('failed'));
   assert.equal(setCookieOf(res, OIDC_STATE_COOKIE), undefined);
+});
+
+test('un login de mier id con el sub del escaparate no entra en su cuenta ni la crea', async () => {
+  for (const seeded of [false, true]) {
+    if (seeded) markShowcaseUser(createUser({ sub: DEMO_SUB, email: null, name: DEMO_SUB }).id);
+    const { url, state } = await start('/api/auth/oidc/login');
+    const res = await app.request(mierId.login(url, { sub: DEMO_SUB, authTime: nowS() }), { headers: cookies({ [OIDC_STATE_COOKIE]: state }) });
+    assert.deepEqual([res.headers.get('location'), setCookieOf(res, SESSION_COOKIE)], [LOGIN_FAILED, undefined], `sembrada: ${seeded}`);
+    const demo = findUserByOidcSub(DEMO_SUB);
+    assert.deepEqual(demo ? sessionsOf(demo.id) : null, seeded ? [] : null);
+  }
+});
+
+test('un id_token rechazado no deja en el log el correo que trae', async () => {
+  const email = 'claims-in-log@example.com';
+  const { url, state } = await start('/api/auth/oidc/login');
+  const written: string[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => written.push(String(chunk)) > 0);
+  try {
+    const res = await app.request(mierId.login(url, { sub: 'expired-token', email, expired: true }), { headers: cookies({ [OIDC_STATE_COOKIE]: state }) });
+    assert.equal(res.headers.get('location'), LOGIN_FAILED);
+  } finally {
+    stderr.mock.restore();
+  }
+  assert.ok(written.some((line) => line.includes('callback fallido')), 'el fallo se registra');
+  assert.ok(!written.some((line) => line.includes(email)), 'los claims del id_token llegan al log');
 });

@@ -23,7 +23,7 @@ import { getDb } from '../db/connection.js';
 import { grantConsent } from '../queries/consents.js';
 import { insertDemoTraining } from '../queries/demo.js';
 import { createMeal, setDayCompleteness, type NewMealItem } from '../queries/meals.js';
-import { createUser, markShowcaseUser, updateBodyProfile, updateUserPrefs } from '../queries/users.js';
+import { createUser, findUserByOidcSub, markShowcaseUser, updateBodyProfile, updateUserPrefs } from '../queries/users.js';
 import { saveUserGoal } from '../queries/weekly.js';
 import { upsertManualWeight } from '../queries/weights.js';
 import { catalogText } from '../messages.js';
@@ -147,9 +147,11 @@ function storeTraining(userId: number, { templates, repRanges, workouts }: Histo
 }
 
 /** borra la cuenta del escaparate si existe y la siembra con `plan`. los objetivos propios pasan por setUserTargets
- *  (las reglas de siempre); si no las pasaran, se queda con los calculados */
+ *  (las reglas de siempre); si no las pasaran, se queda con los calculados. una cuenta con su sub que no sembró
+ *  seed-demo no se toca: no se siembra nada */
 export async function seedDemo(plan: DemoPlan, now: number): Promise<DemoSeed> {
   const previous = findDemoUser();
+  if (!previous && findUserByOidcSub(DEMO_SUB)) throw new Error(`la cuenta con el sub ${DEMO_SUB} no es la del escaparate: ni se borra ni se siembra`);
   if (previous) await deleteAccount(previous.id);
   return getDb().transaction(() => {
     const { id: userId } = createUser({ sub: DEMO_SUB, email: null, name: catalogText(plan.locale, DEMO_NAME_KEY) });

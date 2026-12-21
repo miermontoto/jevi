@@ -25,6 +25,7 @@ import {
 } from '../constants.js';
 import type { AppEnv } from '../app-env.js';
 
+// solo el mensaje de un fallo: los errores de jose llevan dentro los claims del id_token (correo, nombre)
 const log = createLogger('oidc');
 
 // ra marca el step-up; la frescura que exige el callback sale de DELETE_REAUTH_MAX_AGE_S, nunca de esta cookie. un nonce
@@ -91,7 +92,7 @@ oidc.get('/reauth', async (c) => {
     saveState(c, { s: start.state, v: start.codeVerifier, n: start.nonce, ra: true });
     return c.redirect(start.url);
   } catch (err) {
-    log.warn(`step-up sin arrancar (titular ${session.userId}):`, err);
+    log.warn(`step-up sin arrancar (titular ${session.userId}): ${(err as Error).message}`);
     return toReauthReturn(c, 'failed');
   }
 });
@@ -119,7 +120,7 @@ async function finishLogin(c: Context<AppEnv>, client: OidcClient, saved: LoginS
     // se re-valida al salir: la cookie de estado viene del navegador
     return c.redirect(safeOwnPath(saved.r, ownOrigin(c)));
   } catch (err) {
-    log.warn('callback fallido:', err);
+    log.warn(`callback fallido: ${(err as Error).message}`);
     return toLogin(c, 'oidc');
   }
 }
@@ -140,7 +141,7 @@ async function finishReauth(c: Context<AppEnv>, client: OidcClient, saved: Login
     recordAudit(session.userId, 'reauth');
     return toReauthReturn(c, 'done');
   } catch (err) {
-    log.warn(`step-up fallido (titular ${session.userId}):`, err);
+    log.warn(`step-up fallido (titular ${session.userId}): ${(err as Error).message}`);
     return toReauthReturn(c, 'failed');
   }
 }

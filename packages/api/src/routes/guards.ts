@@ -41,7 +41,7 @@ export const demoDenied = (method: string, path: string): boolean =>
 // central, antes que cualquier ruta: la sesión se mira solo si la petición le estaría vedada
 export const demoReadonly: MiddlewareHandler = async (c, next) => {
   const token = getCookie(c, SESSION_COOKIE);
-  return token && demoDenied(c.req.method, c.req.path) && isDemoSession(token, Date.now())
+  return token && demoDenied(c.req.method, c.req.path) && isDemoSession(token)
     ? c.json({ error: API_ERRORS.demoReadonly }, HTTP_STATUS.forbidden)
     : next();
 };

@@ -9,6 +9,9 @@ import en from './messages/en.json' with { type: 'json' };
 
 const THEME_COLOR = '#0f1412';
 const SPA_FALLBACK = '200.html';
+// navegaciones que responde el servidor, no la spa: el sw no les da 200.html. /oauth/authorize lo abre el daemon en el
+// navegador al vincular un runner
+const SW_NETWORK_ONLY = ['/api/', '/auth/', '/oauth/'];
 const WORKSPACE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const FOOD_SOURCES = new URL('../foods/sources.json', import.meta.url);
 const LICENCES_MODULE = 'virtual:licences';
@@ -44,6 +47,7 @@ export default createWebConfig({
       description: en.app_description,
       themeColor: THEME_COLOR,
       icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      networkOnly: SW_NETWORK_ONLY,
     }),
     // el navigateFallback del preset apunta a 200.html, que adapter-static escribe fuera de lo que precachea el
     // plugin: sin esto el sw falla al instalarse (non-precached-url). spa lo añade con la revisión de version.json
