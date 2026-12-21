@@ -77,7 +77,6 @@
       <span>{m.meal_text_label()}</span>
       <textarea rows="3" maxlength={MEAL_TEXT_MAX_CHARS} placeholder={m.meal_text_placeholder()} bind:value={text}></textarea>
     </label>
-    <p class="muted small">{m.meal_text_hint()}</p>
     <button class="button secondary" type="submit" disabled={busy || !text.trim()}>{m.meal_text_read()}</button>
   </form>
 

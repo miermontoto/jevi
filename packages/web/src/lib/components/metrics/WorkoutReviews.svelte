@@ -29,7 +29,6 @@
 
 <section class="card">
   <h2>{m.workout_review_title()}</h2>
-  <p class="muted small">{m.workout_review_body()}</p>
   {#if reviews.blocked === AGENT_ERRORS.hevyGate}
     <p class="muted small">{AGENT_ERROR_TEXT.hevy_gate()}</p>
   {:else if reviews.blocked}
