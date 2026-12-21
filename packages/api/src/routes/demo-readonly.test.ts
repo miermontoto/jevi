@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { DEMO_PATHS } from '@jevi/contracts';
 import app from '../app.js';
-import { createUser } from '../queries/users.js';
+import { createUser, markShowcaseUser } from '../queries/users.js';
 import { hevyTestEnv } from '../testing/hevy-env.js';
 import { demoDenied } from './guards.js';
 import { API_ERRORS, DEMO_ALLOWED_WRITES, DEMO_SAFE_METHODS, DEMO_SUB, HTTP_STATUS, SESSION_COOKIE } from '../constants.js';
@@ -86,7 +86,7 @@ const writes = routes.filter((route) => !DEMO_SAFE_METHODS.has(split(route).meth
 
 async function demoCookie(): Promise<Record<string, string>> {
   process.env.DEMO_ENABLED = '1';
-  createUser({ sub: DEMO_SUB, email: null, name: DEMO_SUB });
+  markShowcaseUser(createUser({ sub: DEMO_SUB, email: null, name: DEMO_SUB }).id);
   const res = await app.request(DEMO_PATHS.session, { method: 'POST', headers: SAME_ORIGIN });
   assert.equal(res.status, HTTP_STATUS.noContent);
   return { cookie: (res.headers.get('set-cookie') ?? '').split(';')[0]!, ...SAME_ORIGIN };

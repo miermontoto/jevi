@@ -1,13 +1,16 @@
 // el escaparate: POST /api/demo/session solo con DEMO_ENABLED=1 y la cuenta sembrada, del mismo origen, con tope por
 // cliente; da la cookie de sesión de siempre, de solo lectura, que dura DEMO_SESSION_TTL_MS sin deslizarse y lee lo
-// sembrado; salir de ella es lo único que escribe
+// sembrado; salir de ella es lo único que escribe. una cuenta con su sub que no sembró seed-demo ni se abre ni se
+// borra, apagar DEMO_ENABLED corta las sesiones abiertas y una caducando tiene vedado lo mismo hasta su último ms
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { addDays, DEMO_PATHS, weekStartOf, type DemoStatusResponse, type MeResponse, type WeekBundle } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, authSession, users } from '../db/schema.js';
+import { createUser } from '../queries/users.js';
+import { deleteAccount } from '../services/account.js';
 import { createSession } from '../services/auth.js';
 import { demoPlan, seedDemo } from '../services/demo.js';
 import { hevyTestEnv } from '../testing/hevy-env.js';
@@ -20,7 +23,7 @@ const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
 const COOKIE_RE = new RegExp(`${SESSION_COOKIE}=([0-9a-f]+)`);
 const EXPIRES_RE = /Expires=([^;]+)/;
 const CLOCK_SLACK_MS = 60_000;
-const IPS = { first: '203.0.113.7', second: '198.51.100.9', v6: '2001:db8:1:2::10', v6Sibling: '2001:db8:1:2:ffff::1', fresh: '192.0.2.44' } as const;
+const IPS = { first: '203.0.113.7', second: '198.51.100.9', v6: '2001:db8:1:2::10', v6Sibling: '2001:db8:1:2:ffff::1', fresh: '192.0.2.44', squatter: '192.0.2.45', later: '192.0.2.46' } as const;
 
 const enable = (on: boolean) => {
   if (on) process.env.DEMO_ENABLED = '1';
@@ -39,6 +42,16 @@ test('sin DEMO_ENABLED o sin la cuenta sembrada no hay demo', async () => {
   enable(true);
   assert.equal(await available(), false);
   assert.equal((await open(IPS.fresh)).status, HTTP_STATUS.notFound);
+});
+
+test('una cuenta con el sub del escaparate que no sembró seed-demo ni abre demostraciones ni se borra al sembrar', async () => {
+  enable(true);
+  const squatter = createUser({ sub: DEMO_SUB, email: 'not-a-demo@example.com', name: 'not a demo' });
+  assert.equal(await available(), false);
+  assert.equal((await open(IPS.squatter)).status, HTTP_STATUS.notFound);
+  await assert.rejects(seedDemo(demoPlan(8, 'es', Date.now()), Date.now()));
+  assert.equal(getDb().select().from(users).where(eq(users.id, squatter.id)).get()?.email, 'not-a-demo@example.com');
+  await deleteAccount(squatter.id);
 });
 
 test('la sesión de demostración: la cookie del login, solo lectura, sin deslizarse y con lo sembrado', async () => {
@@ -95,6 +108,28 @@ test('una sesión de la cuenta del escaparate, venga de donde venga, es de demos
     .where(eq(authSession.token, token))
     .run();
   assert.equal((await app.request('/api/me', { headers: cookie(token) })).status, HTTP_STATUS.unauthorized);
+});
+
+test('apagar DEMO_ENABLED corta también las sesiones ya abiertas', async () => {
+  enable(true);
+  const token = tokenOf(await open(IPS.later))!;
+  enable(false);
+  assert.equal((await app.request('/api/me', { headers: cookie(token) })).status, HTTP_STATUS.unauthorized);
+  enable(true);
+  assert.equal((await app.request('/api/me', { headers: cookie(token) })).status, HTTP_STATUS.ok);
+});
+
+test('en su último ms una sesión de demostración tiene vedado lo mismo', async () => {
+  enable(true);
+  const token = tokenOf(await open(IPS.later))!;
+  const expiresAt = getDb().select().from(authSession).where(eq(authSession.token, token)).get()!.expiresAt.getTime();
+  const clock = mock.method(Date, 'now', () => expiresAt);
+  try {
+    const res = await app.request('/api/sessions', { headers: cookie(token) });
+    assert.deepEqual([res.status, await errorOf(res)], [HTTP_STATUS.forbidden, API_ERRORS.demoReadonly]);
+  } finally {
+    clock.mock.restore();
+  }
 });
 
 test('salir de la demo borra su sesión sin apunte en el audit', async () => {
