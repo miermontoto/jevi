@@ -14,6 +14,7 @@ import {
   SHA256_HEX_LENGTH,
   TERMS_CONSENT,
   UNITS,
+  type AccountDeleteStatus,
   type ConsentTextResponse,
   type MeResponse,
   type SessionsResponse,
@@ -24,7 +25,7 @@ import { activeConsentVersion, grantConsent, hasActiveConsent } from '../queries
 import { withdrawUserConsent } from '../services/consents.js';
 import { updateUserPrefs } from '../queries/users.js';
 import { deleteAccount, exportAccount } from '../services/account.js';
-import { deleteOtherSessions, listSessions, toPublicUser } from '../services/auth.js';
+import { deleteOtherSessions, listSessions, recentlyAuthenticated, toPublicUser } from '../services/auth.js';
 import { consentText, isDeletePhrase } from '../messages.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { pullStream } from '../streaming.js';
@@ -147,8 +148,16 @@ account.get('/account/export', requireSameOrigin, (c) => {
   return c.body(pullStream(exportAccount(userId, now), (err) => log.error(`exportación cortada: ${err.name} ${(err.cause as { code?: string } | undefined)?.code ?? ''}`)));
 });
 
-// confirmación: la frase escrita (la sesión ya es de escritura y del mismo origen). sale sin sesión
+// si borrar ahora pide antes el step-up: la web enseña primero «confirma tu identidad» y luego la frase
+account.get('/account/delete', (c) =>
+  c.json<AccountDeleteStatus>({ reauthRequired: !recentlyAuthenticated(c.get('user').id, getCookie(c, SESSION_COOKIE) ?? '') }),
+);
+
+// confirmación: un login reciente en mier id en esta sesión (si no, 403 reauth_required y la web arranca el step-up) y
+// la frase escrita (la sesión ya es de escritura y del mismo origen). sale sin sesión. el cli del operador va directo a
+// deleteAccount
 account.post('/account/delete', async (c) => {
+  if (!recentlyAuthenticated(c.get('user').id, getCookie(c, SESSION_COOKIE) ?? '')) return c.json({ error: API_ERRORS.reauthRequired }, HTTP_STATUS.forbidden);
   const parsed = deleteSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
   if (!isDeletePhrase(parsed.data.phrase)) return c.json({ error: API_ERRORS.confirmation }, HTTP_STATUS.badRequest);

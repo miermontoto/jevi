@@ -70,7 +70,9 @@ export const users = sqliteTable('users', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
-// las columnas canónicas de defineSessionTable (@platform/auth) más readonly: la sesión del escaparate no escribe
+// las columnas canónicas de defineSessionTable (@platform/auth) más readonly (la sesión del escaparate no escribe) y
+// auth_time: el del id_token verificado de mier id (cuándo entró allí, no en jevi), del login o del step-up de borrar la
+// cuenta; null sin login de mier id (escaparate, sesiones de antes de la columna)
 export const authSession = sqliteTable(
   'auth_session',
   {
@@ -80,6 +82,7 @@ export const authSession = sqliteTable(
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
     userAgent: text('user_agent'),
     readonly: integer('readonly', { mode: 'boolean' }).notNull().default(false),
+    authTime: integer('auth_time', { mode: 'timestamp_ms' }),
   },
   (t) => [index('idx_session_expires').on(t.expiresAt), index('idx_session_user').on(t.userId)],
 );

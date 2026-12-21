@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { CONSENT_VERSIONS, HEALTH_DATA_CONSENT, TERMS_CONSENT, type ConsentRequest, type ConsentTextKind, type Locale } from '@jevi/contracts';
 import { closeDb, getDb } from '../db/connection.js';
 import { grantConsent } from '../queries/consents.js';
+import { setSessionAuthTime } from '../queries/sessions.js';
 import { createSession, findOrCreateUserByOidc } from '../services/auth.js';
 import { consentText } from '../messages.js';
 import { installFakeHevy } from './fake-hevy.js';
@@ -37,12 +38,15 @@ export function hevyTestEnv(prefix: string) {
   };
 }
 
-/** titular nuevo con sesión; con `terms`, los términos ya aceptados, y con `consent`, el de datos de salud concedido */
+/** titular nuevo con sesión de un login de ahora en mier id (borrar la cuenta no pide el step-up); con `terms`, los
+ *  términos ya aceptados, y con `consent`, el de datos de salud concedido */
 export function testUser(sub: string, { consent = true, terms = true } = {}) {
   const user = findOrCreateUserByOidc({ sub, email: null, name: sub });
   if (terms) grantConsent(user.id, { kind: TERMS_CONSENT, version: CONSENT_VERSIONS[TERMS_CONSENT], textSha256: 'a'.repeat(64) });
   if (consent) grantConsent(user.id, { kind: HEALTH_DATA_CONSENT, version: CONSENT_VERSIONS[HEALTH_DATA_CONSENT], textSha256: 'a'.repeat(64) });
-  return { userId: user.id, token: createSession(user.id).token };
+  const { token } = createSession(user.id);
+  setSessionAuthTime(user.id, token, new Date());
+  return { userId: user.id, token };
 }
 
 /** el cuerpo de POST /api/consents tal como lo manda la web: el sha256 del texto que sirvió el servidor (y, los

@@ -13,6 +13,13 @@ export const OIDC_STATE_COOKIE = '__Host-jevi_oidc';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 export const SESSION_SWEEP_INTERVAL_MS = 24 * 60 * 60_000;
 export const OIDC_STATE_TTL_S = 600;
+// borrar la cuenta pide un login en mier id (auth_time del id_token) de hace 10 min o menos en la sesión: el step-up lo
+// pide con prompt=login y max_age (nunca 0: mier id buclea con él) y el callback lo exige con la misma constante. el
+// margen solo cubre un reloj del emisor adelantado
+export const DELETE_REAUTH_MAX_AGE_S = 600;
+export const OIDC_REAUTH_PROMPT = 'login';
+export const AUTH_TIME_SKEW_MS = 60_000;
+export const MS_PER_S = 1_000;
 
 export const DB_DEFAULT_PATH = './data/jevi.db';
 // base de alimentos de referencia (pnpm foods:build): solo lectura; en la imagen va fuera del volumen de datos
@@ -205,6 +212,8 @@ export const RATE_LIMIT_MAX_KEYS = 10_000;
 
 export const AUDIT_ACTIONS = [
   'login',
+  // el step-up de borrar la cuenta: un login nuevo en mier id del mismo titular
+  'reauth',
   'logout',
   'sessions.logout_others',
   'hevy.connect',
