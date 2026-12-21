@@ -47,7 +47,6 @@
 
 <section class="card">
   <h2>{m.reviews_profile_title()}</h2>
-  <p class="muted small">{m.reviews_profile_hint()}</p>
   <form onsubmit={save}>
     <label>
       <span>{m.profile_sex()}</span>
@@ -80,9 +79,6 @@
     display: grid;
     gap: var(--sp-1);
     font-size: 0.9rem;
-  }
-  .small {
-    font-size: 0.85rem;
   }
   @media (max-width: 520px) {
     form {

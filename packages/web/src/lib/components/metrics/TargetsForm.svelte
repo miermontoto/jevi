@@ -3,7 +3,7 @@
   // hidratos son el resto. la api los valida con las reglas del motor y devuelve los motivos; volver a los calculados
   // los borra
   import { invalidate } from '$app/navigation';
-  import { TARGETS_LIMITS, type MacroTargets, type UserTargets } from '@jevi/contracts';
+  import type { MacroTargets, UserTargets } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
   import { grams, kcal, parseAmount } from '$lib/nutrition';
   import { METRICS_DEPENDENCY, metricsApi, TARGET_ISSUE_LABELS, targetIssues } from '$lib/metrics';
@@ -66,7 +66,6 @@
         <label><span>{m.targets_fat()}</span><input type="text" inputmode="decimal" bind:value={draftFat} /></label>
         <button class="button" type="submit" disabled={busy}>{m.action_save()}</button>
       </form>
-      <p class="muted small">{m.targets_hint({ min: TARGETS_LIMITS.minKcal, max: TARGETS_LIMITS.maxKcal })}</p>
     {/if}
     <div class="row">
       {#if !editing}<button type="button" class="button secondary" onclick={() => (editing = true)}>{m.targets_edit()}</button>{/if}

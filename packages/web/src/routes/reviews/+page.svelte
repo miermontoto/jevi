@@ -46,7 +46,6 @@
 {/snippet}
 
 <h1>{m.tab_reviews()}</h1>
-<p class="muted">{m.reviews_body()}</p>
 
 {#if !fields}
   <p>{m.health_consent_needed()}</p>

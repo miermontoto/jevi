@@ -135,7 +135,6 @@
     <label><span>{m.recipe_servings()}</span><input type="text" inputmode="decimal" required bind:value={servings} /></label>
     <label><span>{m.recipe_cooked_weight()}</span><input type="text" inputmode="decimal" bind:value={cooked} /></label>
   </div>
-  <p class="muted small">{m.recipe_cooked_hint()}</p>
 
   <h3>{m.recipe_ingredients()}</h3>
   {#if ingredients.length}
@@ -249,8 +248,5 @@
     font: inherit;
     font-size: 0.85rem;
     cursor: pointer;
-  }
-  .small {
-    font-size: 0.85rem;
   }
 </style>

@@ -4,7 +4,7 @@
   import { invalidate } from '$app/navigation';
   import { GOAL_KINDS, GOAL_RATES, type Goal } from '@jevi/contracts';
   import { m } from '$lib/paraglide/messages';
-  import { decimal, parseAmount } from '$lib/nutrition';
+  import { parseAmount } from '$lib/nutrition';
   import { GOAL_LABELS, METRICS_DEPENDENCY, metricsApi } from '$lib/metrics';
 
   let { goal, readonly }: { goal: Goal; readonly: boolean } = $props();
@@ -45,7 +45,6 @@
       <span>{m.reviews_rate()}</span>
       <input type="number" inputmode="decimal" min="0" {max} step={RATE_STEP} value={goal.ratePctPerWeek} onchange={setRate} disabled={readonly} />
     </label>
-    <p class="muted small">{m.reviews_rate_max({ max: decimal(max) })}</p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
@@ -55,8 +54,5 @@
     display: grid;
     gap: var(--sp-1);
     font-size: 0.9rem;
-  }
-  .small {
-    font-size: 0.85rem;
   }
 </style>

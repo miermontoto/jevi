@@ -70,7 +70,6 @@
   <h2>{m.estimate_title()}</h2>
   {#if ready}
     <form class="request" onsubmit={request}>
-      <p class="muted small">{m.estimate_hint()}</p>
       <textarea rows="2" maxlength={MEAL_INPUT_MAX_CHARS} aria-label={m.estimate_text()} placeholder={m.estimate_text()} bind:value={text}></textarea>
       <div class="row">
         <label class="button secondary">
