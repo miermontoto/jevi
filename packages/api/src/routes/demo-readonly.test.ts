@@ -58,6 +58,8 @@ const DEMO_READS = new Set([
 // export y las sesiones (las de otros visitantes)
 const DEMO_DENIED_READS = new Set([
   'GET /api/account/export',
+  'GET /api/account/delete',
+  'GET /api/auth/oidc/reauth',
   'GET /api/sessions',
   'GET /api/consents/text',
   'GET /api/foods/barcode',

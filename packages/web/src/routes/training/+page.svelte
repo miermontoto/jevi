@@ -100,7 +100,6 @@
           </li>
         {/each}
       </ul>
-      <p class="muted small">{m.training_volume_hint()}</p>
     </section>
   {/if}
 
@@ -115,14 +114,12 @@
           </li>
         {/each}
       </ul>
-      <p class="muted small">{m.training_progression_hint()}</p>
     </section>
   {/if}
 
   {#if data.proposals.length}
     <section class="card">
       <h2>{m.routine_proposals_title()}</h2>
-      <p class="muted small">{m.routine_proposals_hint()}</p>
       <ul>
         {#each data.proposals as proposal (proposal.id)}
           <li><RoutineProposal {proposal} readonly={data.readonly} onchange={() => invalidate(METRICS_DEPENDENCY)} /></li>

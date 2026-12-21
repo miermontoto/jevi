@@ -100,7 +100,6 @@
 
 <section class="card">
   <h2>{m.weekly_title()}</h2>
-  <p class="muted small">{m.weekly_body()}</p>
 
   {#if status.blocked}
     <p class="muted small">{m.weekly_setup()} <a href={AGENT_SETTINGS_PATH}>{m.estimate_settings_link()}</a></p>
@@ -147,7 +146,6 @@
             {:else}
               <h4>{m.weekly_proposal_routine({ exercise: proposal.payload.exerciseTitle ?? proposal.payload.exerciseId, routine: proposal.payload.routineTitle ?? proposal.payload.routineId })}</h4>
               {#each changes(proposal) as line (line)}<p>{line}</p>{/each}
-              <p class="muted small">{m.weekly_routine_note()}</p>
             {/if}
             <p class="muted small"><q>{proposal.payload.reason}</q></p>
             {#if proposal.status !== 'proposed'}

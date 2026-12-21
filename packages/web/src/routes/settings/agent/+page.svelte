@@ -98,7 +98,6 @@
 {#if agent?.available && agent.aiConsent}
   <section class="card">
     <h2>{m.agent_machines_title()}</h2>
-    <p class="muted">{m.agent_machines_limit({ max: agent.maxMachines })}</p>
     {#each machines as machine (machine.id)}
       <article class="machine">
         <div class="line">

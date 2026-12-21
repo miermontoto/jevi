@@ -5,6 +5,7 @@ import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
   AccountDeleteRequest,
+  AccountDeleteStatus,
   AgentRunFeed,
   AgentStatusResponse,
   BarcodeResponse,
@@ -74,6 +75,8 @@ export const api = {
   consentText: (kind: ConsentTextKind, locale: Locale) => get<ConsentTextResponse>(`/api/consents/text?${query({ kind, locale })}`),
   grantConsent: (consent: ConsentRequest) => post<void>('/api/consents', consent),
   exportAccount,
+  // si borrar pide antes el step-up (un login reciente en mier id)
+  deleteStatus: () => get<AccountDeleteStatus>('/api/account/delete'),
   deleteAccount: (request: AccountDeleteRequest) => post<void>('/api/account/delete', request),
   withdrawConsent: (request: ConsentWithdrawRequest) => post<void>('/api/consents/withdraw', request),
   hevy: () => get<HevyStatusResponse>('/api/hevy'),

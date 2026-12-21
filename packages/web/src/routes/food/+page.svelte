@@ -127,7 +127,6 @@
         <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness(day.date, 'partial')}>{m.day_mark_partial()}</button>
       {:else}
         <button type="button" class="button secondary" disabled={busy} onclick={() => setCompleteness(day.date, 'complete')}>{m.day_mark_complete()}</button>
-        <p class="muted small">{m.day_status_hint()}</p>
       {/if}
     {/if}
   </section>
@@ -268,8 +267,5 @@
     font: inherit;
     font-size: 0.85rem;
     cursor: pointer;
-  }
-  .small {
-    font-size: 0.85rem;
   }
 </style>

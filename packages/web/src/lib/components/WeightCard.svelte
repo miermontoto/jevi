@@ -59,7 +59,6 @@
       <label><span>{m.weight_fat()}</span><input type="text" inputmode="decimal" autocomplete="off" bind:value={fat} /></label>
       <button class="button" type="submit" disabled={busy || !kg.trim()}>{m.action_save()}</button>
     </form>
-    <p class="muted small">{m.weight_precedence()}</p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
