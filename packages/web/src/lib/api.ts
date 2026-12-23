@@ -1,6 +1,8 @@
 // cliente tipado de la api de jevi sobre el transporte compartido de @platform/ui
+import { error } from '@sveltejs/kit';
 import { ApiError, createHttp } from '@platform/ui/http';
-import { CONSENT_ERROR, DEMO_PATHS, MEAL_PHOTO_FIELD, WEEKLY_QUERY, type MealPhotoEstimateFields } from '@jevi/contracts';
+import { CONSENT_ERROR, DEMO_PATHS, HEVY_WORKOUTS_QUERY, MEAL_PHOTO_FIELD, WEEKLY_QUERY, WORKOUT_EVALUATIONS_QUERY, type MealPhotoEstimateFields } from '@jevi/contracts';
+import { HTTP_NOT_FOUND } from '$lib/constants';
 import { OAUTH_DECISION_PATH, OAUTH_REQUEST_PATH } from '$lib/paths';
 import type { RunnerConsentDetail, RunnerDecision } from '$lib/runner';
 import type {
@@ -80,7 +82,9 @@ export const api = {
   deleteAccount: (request: AccountDeleteRequest) => post<void>('/api/account/delete', request),
   withdrawConsent: (request: ConsentWithdrawRequest) => post<void>('/api/consents/withdraw', request),
   hevy: () => get<HevyStatusResponse>('/api/hevy'),
-  hevyWorkouts: () => get<HevyWorkoutsResponse>('/api/hevy/workouts'),
+  // los más recientes, o los anteriores al cursor
+  hevyWorkouts: (before?: string) => get<HevyWorkoutsResponse>(`/api/hevy/workouts${before ? `?${new URLSearchParams({ [HEVY_WORKOUTS_QUERY.before]: before })}` : ''}`),
+  hevyWorkout: (id: string) => get<HevyWorkoutsResponse>(`/api/hevy/workouts?${new URLSearchParams({ [HEVY_WORKOUTS_QUERY.id]: id })}`),
   disconnectHevy: () => post<void>('/api/hevy/disconnect'),
   // lo que identifica un alimento va en la query: el access log de la api registra el path
   searchFoods: (q: string) => get<FoodSearchResponse>(`/api/foods/search?${query({ q })}`),
@@ -123,7 +127,9 @@ export const api = {
   // la versión vista: si cambió (el agente la sustituyó), 409
   confirmWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/confirm`, decision),
   dismissWeeklyProposal: (id: number, decision: WeeklyProposalDecision) => post<GoalResponse>(`/api/weekly/proposals/${id}/dismiss`, decision),
-  workoutEvaluations: () => get<WorkoutEvaluationsResponse>('/api/workouts/evaluations'),
+  // las de los entrenos recientes, o la de uno
+  workoutEvaluations: (workoutId?: string) =>
+    get<WorkoutEvaluationsResponse>(`/api/workouts/evaluations${workoutId ? `?${new URLSearchParams({ [WORKOUT_EVALUATIONS_QUERY.workout]: workoutId })}` : ''}`),
   // el id de hevy va en el cuerpo, nunca en la ruta
   requestWorkoutEvaluation: (workoutId: string) => post<WorkoutEvaluationView>('/api/workouts/evaluations', { workoutId }),
   setWorkoutStanding: (enabled: boolean) => put<void>('/api/workouts/standing', { enabled }),
@@ -175,6 +181,13 @@ export function apiErrorBody(err: unknown): { error?: string; [key: string]: unk
 
 // su código { error }
 export const apiErrorCode = (err: unknown): string | null => apiErrorBody(err)?.error ?? null;
+
+/** un 404 de la api es la página de no encontrado */
+export const orNotFound = <T>(request: Promise<T>): Promise<T> =>
+  request.catch((err: unknown) => {
+    if (err instanceof ApiError && err.status === HTTP_NOT_FOUND) error(HTTP_NOT_FOUND);
+    throw err;
+  });
 
 // sin el consentimiento de salud, comida y peso responden 403 { error: 'consent' }: null, y la pantalla lo pide
 export const ifConsented = <T>(request: Promise<T>): Promise<T | null> =>

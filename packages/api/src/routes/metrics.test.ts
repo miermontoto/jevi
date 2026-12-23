@@ -14,13 +14,15 @@ import {
   weekStartOf,
   type BodyProfile,
   type DayBundle,
+  type ExerciseHistory,
+  type ExerciseListResponse,
   type Goal,
   type GoalResponse,
   type TargetsErrorResponse,
   type WeekBundle,
   type WorkoutBundle,
 } from '@jevi/contracts';
-import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, MAINTAIN_TOLERANCE_KCAL, nutritionOnly, syntheticHistory } from '@jevi/metrics';
+import { buildDayBundle, buildWeekBundle, buildWorkoutBundle, exerciseHistory, exerciseList, MAINTAIN_TOLERANCE_KCAL, nutritionOnly, syntheticHistory } from '@jevi/metrics';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
 import { auditLog, hevyWorkout } from '../db/schema.js';
@@ -94,6 +96,28 @@ test('el bundle de la ruta es el del motor sobre el mismo historial: mismo hash,
   const viaRoute = await getJson<WorkoutBundle>(owner.token, `${BASE}/workout?id=${workout.id}&${GOAL_QUERY}`);
   assert.deepEqual(viaRoute, buildWorkoutBundle(history, { asOf: today(), goal: GOAL }, workout.id));
   assert.ok(viaRoute.fields.exercises.length > 0 && viaRoute.hevy_derived);
+});
+
+test('los ejercicios: la lista, y la historia de uno igual que en el motor; el ajeno o el que no existe, 404', async () => {
+  const { exercises } = await getJson<ExerciseListResponse>(owner.token, `${BASE}/exercises`);
+  assert.deepEqual(exercises, exerciseList(history, today()));
+  const { templateId } = exercises[0]!;
+  assert.deepEqual(await getJson<ExerciseHistory>(owner.token, `${BASE}/exercise?id=${templateId}`), exerciseHistory(history, today(), templateId));
+  assert.equal((await get(owner.token, `${BASE}/exercise`)).status, 400);
+  assert.equal((await get(owner.token, `${BASE}/exercise?id=syn-nunca`)).status, 404);
+  const stranger = testUser('metrics-exercises-stranger');
+  assert.deepEqual(await getJson<ExerciseListResponse>(stranger.token, `${BASE}/exercises`), { exercises: [] });
+  assert.equal((await get(stranger.token, `${BASE}/exercise?id=${templateId}`)).status, 404);
+});
+
+test('un entreno de hace más de METRICS_HISTORY_DAYS también tiene su página, y su mejor marca sigue contando para los récords', async () => {
+  const { userId, token } = testUser('metrics-old');
+  const old = syntheticHistory({ seed: 4, start: addDays(weekStartOf(today()), -METRICS_HISTORY_DAYS - 70), weeks: 2, profile: PROFILE });
+  storeHistory(userId, old);
+  const first = old.workouts[0]!;
+  const { fields } = await getJson<WorkoutBundle>(token, `${BASE}/workout?id=${first.id}`);
+  assert.equal(fields.workout?.value.date, first.date);
+  assert.equal(fields.exercises.length, first.exercises.length);
 });
 
 test('sin objetivo, mantenimiento; la semana en curso por defecto; sin hevy no entra nada de hevy', async () => {

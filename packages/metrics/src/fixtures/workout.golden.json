@@ -1,6 +1,6 @@
 {
   "schema": "workout_bundle/1",
-  "metricsVersion": "metrics/1",
+  "metricsVersion": "metrics/2",
   "asOf": "2026-11-29",
   "fields": {
     "workout": {
@@ -33,6 +33,8 @@
               "loadKg": 41,
               "reps": 5,
               "rpe": null,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": null,
               "method": null
             },
@@ -45,6 +47,8 @@
               "loadKg": 61.5,
               "reps": 5,
               "rpe": null,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": null,
               "method": null
             },
@@ -57,6 +61,8 @@
               "loadKg": 102.5,
               "reps": 7,
               "rpe": 6,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 126.4,
               "method": "epley"
             },
@@ -69,6 +75,8 @@
               "loadKg": 102.5,
               "reps": 7,
               "rpe": 6,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 126.4,
               "method": "epley"
             },
@@ -81,6 +89,8 @@
               "loadKg": 102.5,
               "reps": 7,
               "rpe": 6,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 126.4,
               "method": "epley"
             },
@@ -93,6 +103,8 @@
               "loadKg": 102.5,
               "reps": 7,
               "rpe": 7,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 138.7,
               "method": "rts"
             }
@@ -119,6 +131,8 @@
               "loadKg": 90,
               "reps": 10,
               "rpe": 6.5,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 140.6,
               "method": "rts"
             },
@@ -131,6 +145,8 @@
               "loadKg": 90,
               "reps": 10,
               "rpe": null,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 120,
               "method": "epley"
             },
@@ -143,6 +159,8 @@
               "loadKg": 90,
               "reps": 10,
               "rpe": 7.5,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 134.9,
               "method": "rts"
             }
@@ -169,6 +187,8 @@
               "loadKg": 92.5,
               "reps": 13,
               "rpe": 6,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 129.5,
               "method": "epley"
             },
@@ -181,6 +201,8 @@
               "loadKg": 92.5,
               "reps": 13,
               "rpe": 7,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 129.5,
               "method": "epley"
             },
@@ -193,6 +215,8 @@
               "loadKg": 92.5,
               "reps": 13,
               "rpe": 7,
+              "durationS": null,
+              "distanceM": null,
               "e1rmKg": 129.5,
               "method": "epley"
             }
@@ -219,6 +243,8 @@
               "loadKg": null,
               "reps": null,
               "rpe": null,
+              "durationS": 51,
+              "distanceM": null,
               "e1rmKg": null,
               "method": null
             },
@@ -231,6 +257,8 @@
               "loadKg": null,
               "reps": null,
               "rpe": null,
+              "durationS": 64,
+              "distanceM": null,
               "e1rmKg": null,
               "method": null
             }
@@ -397,5 +425,5 @@
     ]
   },
   "hevy_derived": true,
-  "hash": "c3960982a1d51861141ba40603b9cd8bb4644a15703be7e9471ce5c5c2facd26"
+  "hash": "35e35da01c16e455742ded0f19c6984e2cc2e5e5c8526b7ad4c5b5863e8e5cf3"
 }

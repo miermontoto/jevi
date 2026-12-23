@@ -1,4 +1,4 @@
-// conexión con hevy (/api/hevy/*): estado, entrenos recientes y desconexión detrás del gate; el start del oauth con
+// conexión con hevy (/api/hevy/*): estado, entrenos (por páginas, o uno por su id en la query) y desconexión detrás del gate; el start del oauth con
 // sesión y solo desde jevi (Sec-Fetch-Site same-origin o none: otra web no puede lanzar un relink); el callback
 // pre-auth valida él mismo la sesión y el state de un solo uso atado a ella (vuelve de hevy como navegación
 // cross-site); start y callback con tope por titular. el webhook pre-auth (máquina) solo se fía de su hmac sobre el
@@ -14,6 +14,7 @@ import {
   HEVY_CONNECTED_PARAM,
   HEVY_ERROR_PARAM,
   HEVY_RELINK_PARAM,
+  HEVY_WORKOUTS_QUERY,
   type HevyConnectError,
   type HevyStatusResponse,
   type HevyWorkoutsResponse,
@@ -21,7 +22,7 @@ import {
 import { config } from '../config.js';
 import { consentInForce } from '../queries/consents.js';
 import { validateSession } from '../services/auth.js';
-import { disconnectHevy, hevyStatus, linkHevyAccount, recentHevyWorkouts, startHevyConnect, takeHevyConnect } from '../services/hevy/connect.js';
+import { disconnectHevy, hevyStatus, hevyWorkoutById, hevyWorkoutsPage, linkHevyAccount, startHevyConnect, takeHevyConnect } from '../services/hevy/connect.js';
 import { WindowLimiter } from '../rate-limit.js';
 import { receiveHevyWorkout } from '../services/hevy/sync.js';
 import { HOST_COOKIE } from './cookies.js';
@@ -30,6 +31,7 @@ import {
   API_ERRORS,
   HEVY_CODE_PATTERN,
   HEVY_CONNECT_LIMIT,
+  HEVY_ID_MAX_CHARS,
   HEVY_SETTINGS_PATH,
   HEVY_SIGNATURE_HEADER,
   HEVY_SIGNATURE_PREFIX,
@@ -43,6 +45,19 @@ import {
 import type { AppEnv } from '../app-env.js';
 
 const log = createLogger('hevy');
+// el cursor: `<ms>.<id>`, o solo `<ms>` para saltar a una fecha
+const CURSOR_RE = /^(\d{1,15})(?:\.(.+))?$/;
+const workoutsQuery = z.object({
+  [HEVY_WORKOUTS_QUERY.id]: z.string().min(1).max(HEVY_ID_MAX_CHARS).optional(),
+  [HEVY_WORKOUTS_QUERY.before]: z
+    .string()
+    .regex(CURSOR_RE)
+    .transform((raw) => {
+      const [, ms, id = ''] = CURSOR_RE.exec(raw)!;
+      return { startTime: new Date(Number(ms)), id };
+    })
+    .optional(),
+});
 const RELINK_ON = '1';
 const CONNECTED_ON = '1';
 const WEBHOOK_EVENT = 'workout.created';
@@ -78,7 +93,12 @@ const hevy = new Hono<AppEnv>();
 
 hevy.get('/', (c) => c.json<HevyStatusResponse>(hevyStatus(c.get('user').id)));
 
-hevy.get('/workouts', requireHealthConsent, (c) => c.json<HevyWorkoutsResponse>({ workouts: recentHevyWorkouts(c.get('user').id) }));
+hevy.get('/workouts', requireHealthConsent, (c) => {
+  const query = workoutsQuery.safeParse(c.req.query());
+  if (!query.success) return c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
+  const userId = c.get('user').id;
+  return c.json<HevyWorkoutsResponse>(query.data.id ? hevyWorkoutById(userId, query.data.id) : hevyWorkoutsPage(userId, query.data.before));
+});
 
 hevy.get('/oauth/start', (c) => {
   if (!START_SITES.has(c.req.header(SEC_FETCH_SITE) ?? '')) return c.json({ error: API_ERRORS.crossSite }, HTTP_STATUS.forbidden);

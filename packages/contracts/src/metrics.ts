@@ -268,6 +268,8 @@ export interface ClassifiedSet {
   loadKg: number | null;
   reps: number | null;
   rpe: number | null;
+  durationS: number | null;
+  distanceM: number | null;
   e1rmKg: number | null;
   method: E1rmMethod | null;
 }
@@ -372,6 +374,40 @@ export interface DayBundle extends BundleMeta<typeof BUNDLE_SCHEMAS.day> {
 }
 
 export type MetricBundle = WeekBundle | WorkoutBundle | DayBundle;
+
+// ---------- ejercicios (solo para la web: ningún agente los lee) ----------
+export interface ExerciseListItem {
+  templateId: string;
+  title: string;
+  sessions: number;
+  lastDate: string;
+  bestE1rmKg: number | null;
+  // el mejor e1rm de las últimas sesiones que lo tienen, en orden cronológico
+  recentE1rmKg: number[];
+}
+
+export interface ExerciseListResponse {
+  exercises: ExerciseListItem[];
+}
+
+export interface ExerciseSession {
+  workoutId: string;
+  workoutTitle: string;
+  date: string;
+  bestE1rmKg: number | null;
+  sets: ClassifiedSet[];
+}
+
+// sesiones y récords, del más reciente al más antiguo
+export interface ExerciseHistory {
+  templateId: string;
+  title: string;
+  type: ExerciseType;
+  bestE1rmKg: number | null;
+  records: PersonalRecord[];
+  progression: Progression | null;
+  sessions: ExerciseSession[];
+}
 
 // ---------- perfil para el bmr (mifflin–st jeor) ----------
 export interface BodyProfile {

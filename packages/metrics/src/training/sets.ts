@@ -71,7 +71,7 @@ export function classifySets(sets: readonly SetInput[], type: ExerciseType, body
     const factor = probableWarmup ? 0 : SET_FACTOR[set.type];
     const rpe = effectiveRpe(set);
     const estimate = factor === 1 && loadKg !== null && set.reps !== null ? e1rm(loadKg, set.reps, rpe) : null;
-    return { index, type: set.type, factor, probableWarmup, weightKg: set.weightKg, loadKg, reps: set.reps, rpe, e1rmKg: estimate?.kg ?? null, method: estimate?.method ?? null };
+    return { index, type: set.type, factor, probableWarmup, weightKg: set.weightKg, loadKg, reps: set.reps, rpe, durationS: set.durationS, distanceM: set.distanceM, e1rmKg: estimate?.kg ?? null, method: estimate?.method ?? null };
   });
 }
 

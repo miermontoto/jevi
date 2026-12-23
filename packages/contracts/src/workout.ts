@@ -25,6 +25,8 @@ export interface WorkoutEvaluationView {
   question: AgentQuestionView | null;
 }
 
+export const WORKOUT_EVALUATIONS_QUERY = { workout: 'workout' } as const;
+
 export interface WorkoutEvaluationsResponse {
   // la petición fija tras cada entreno nuevo
   standing: boolean;
@@ -32,7 +34,7 @@ export interface WorkoutEvaluationsResponse {
   scheduled: boolean;
   // por qué no se puede pedir ahora (consentimiento, runner, la puerta de hevy); null = se puede
   blocked: AgentError | null;
-  // las de los entrenos recientes
+  // las de los entrenos recientes, o la del pedido (WORKOUT_EVALUATIONS_QUERY.workout)
   evaluations: WorkoutEvaluationView[];
 }
 

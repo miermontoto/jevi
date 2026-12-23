@@ -5,6 +5,14 @@ export const HOME_PATH = '/';
 export const FOOD_PATH = '/food';
 export const RECIPES_PATH = '/food/recipes';
 export const TRAINING_PATH = '/training';
+export const WORKOUTS_PATH = '/training/workouts';
+export const EXERCISES_PATH = '/training/exercises';
+// un entreno o un ejercicio: su id de hevy va en la query, nunca en la ruta (el access log registra rutas)
+const WORKOUT_PATH = '/training/workout';
+const EXERCISE_PATH = '/training/exercise';
+export const ID_PARAM = 'id';
+export const workoutHref = (id: string): string => `${WORKOUT_PATH}?${ID_PARAM}=${encodeURIComponent(id)}`;
+export const exerciseHref = (id: string): string => `${EXERCISE_PATH}?${ID_PARAM}=${encodeURIComponent(id)}`;
 export const REVIEWS_PATH = '/reviews';
 export const SETTINGS_PATH = '/settings';
 export const SESSIONS_PATH = '/settings/sessions';
@@ -21,7 +29,7 @@ export const OIDC_LOGIN_PATH = '/api/auth/oidc/login';
 // navegación completa (no de la spa): la api redirige a hevy y el callback vuelve a HEVY_SETTINGS_PATH
 export const HEVY_START_PATH = '/api/hevy/oauth/start';
 export const SW_PATH = '/sw.js';
-// día de /food (yyyy-mm-dd) y la dependencia que recarga el día y el peso tras un cambio
+// día de /food (yyyy-mm-dd), hasta el que llega /training/workouts, y la dependencia que recarga el día y el peso tras un cambio
 export const DATE_PARAM = 'date';
 // /food con el alta ya abierta
 export const ADD_PARAM = 'add';

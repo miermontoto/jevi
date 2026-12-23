@@ -17,6 +17,9 @@ const GRAM_DIGITS = 1;
 
 export const browserTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const today = (): string => localDate(Date.now(), browserTimeZone());
+/** el día local de un instante, y el instante en que empieza un día local */
+export const dateOfStart = (ms: number): string => localDate(ms, browserTimeZone());
+export const localMidnight = (date: string): number => new Date(`${date}T00:00`).getTime();
 
 export const defaultSlot = (hour = new Date().getHours()): MealSlot => SLOT_UNTIL_HOUR.find(([until]) => hour < until)?.[1] ?? 'snack';
 

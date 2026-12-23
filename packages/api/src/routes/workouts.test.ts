@@ -46,7 +46,7 @@ const WRITE = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/js
 const cookie = (token: string) => ({ cookie: `${SESSION_COOKIE}=${token}` });
 const send = (token: string, method: string, path: string, body?: unknown) =>
   app.request(path, { method, headers: { ...cookie(token), ...WRITE }, body: body === undefined ? undefined : JSON.stringify(body) });
-const statusOf = async (token: string) => (await (await app.request('/api/workouts/evaluations', { headers: cookie(token) })).json()) as WorkoutEvaluationsResponse;
+const statusOf = async (token: string, query = '') => (await (await app.request(`/api/workouts/evaluations${query}`, { headers: cookie(token) })).json()) as WorkoutEvaluationsResponse;
 const requestWorkout = (token: string, workoutId: string) => send(token, 'POST', '/api/workouts/evaluations', { workoutId });
 const audits = (userId: number, action: AuditAction) => getDb().select().from(auditLog).where(and(eq(auditLog.userId, userId), eq(auditLog.action, action))).all();
 const done = (daemon: FakeDaemon<AgentExt>, run: { id: string; segment: number }) => daemon.result(run.id, { segment: run.segment, status: V0_RESULT_STATUS.done, result: 'ok', model: REPORTED_MODEL });
@@ -111,6 +111,8 @@ test('de punta a punta: el run lee el bundle del entreno, el lint rechaza lo inv
   assert.equal(host.runs.get(user.userId, principal.run!.id)?.status, RUN_STATUS.done);
 
   const [shown] = (await statusOf(user.token)).evaluations;
+  assert.deepEqual((await statusOf(user.token, `?workout=${shown!.workoutId}`)).evaluations, [shown]);
+  assert.deepEqual((await statusOf(user.token, '?workout=otro')).evaluations, []);
   assert.deepEqual([shown!.status, shown!.live, shown!.evaluation?.schema, shown!.evaluation?.summary], ['done', false, 'workout_eval/1', valid.summary]);
   assert.deepEqual(shown!.ai, { model: REPORTED_MODEL, provider: 'firstParty' });
   assert.equal((await send(testUser('workout-e2e-other').token, 'POST', `/api/workouts/evaluations/${view.id}/report`)).status, 404, 'solo el titular');
