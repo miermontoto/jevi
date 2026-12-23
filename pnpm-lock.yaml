@@ -37,7 +37,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^1.19.14
-        version: 1.19.19(hono@4.13.24)
+        version: 1.19.19(hono@4.13.26)
       '@jevi/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -120,8 +120,8 @@ importers:
         specifier: ^0.8.3
         version: 0.8.4
       hono:
-        specifier: ^4.12.19
-        version: 4.13.24
+        specifier: ^4.13.26
+        version: 4.13.26
       jose:
         specifier: ^5.10.0
         version: 5.10.0
@@ -376,7 +376,7 @@ importers:
         version: 22.20.7
       hono:
         specifier: ^4.12.0
-        version: 4.13.24
+        version: 4.13.26
       tsx:
         specifier: ^4.19.0
         version: 4.23.15
@@ -452,7 +452,7 @@ importers:
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3@11.10.0)(kysely@0.28.20)
       hono:
         specifier: ^4.12.0
-        version: 4.13.24
+        version: 4.13.26
       tsx:
         specifier: ^4.19.0
         version: 4.23.15
@@ -554,7 +554,7 @@ importers:
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/better-sqlite3@7.6.13)(better-sqlite3@11.10.0)(kysely@0.28.20)
       hono:
         specifier: ^4.12.0
-        version: 4.13.24
+        version: 4.13.26
       tsx:
         specifier: ^4.19.0
         version: 4.23.15
@@ -3293,6 +3293,10 @@ packages:
     resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
     engines: {node: '>=16.9.0'}
 
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
+    engines: {node: '>=16.9.0'}
+
   idb@7.1.1:
     resolution: {integrity: sha512-gchesWBzyvGHRO9W8tzUWFDycow5gwjvFKfyV9FF32Y7F50yZMp7mP+T2mJIWFx49zicqyC4uefHM17o6xKIVQ==}
 
@@ -5474,6 +5478,10 @@ snapshots:
     dependencies:
       hono: 4.13.24
 
+  '@hono/node-server@1.19.19(hono@4.13.26)':
+    dependencies:
+      hono: 4.13.26
+
   '@inlang/paraglide-js@2.29.3(typescript@5.9.3)(vite@6.4.6(@types/node@22.20.7)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15))':
     dependencies:
       '@inlang/recommend-sherlock': 0.2.2
@@ -6833,6 +6841,8 @@ snapshots:
       function-bind: 1.1.2
 
   hono@4.13.24: {}
+
+  hono@4.13.26: {}
 
   idb@7.1.1: {}
 
