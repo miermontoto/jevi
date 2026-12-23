@@ -11,7 +11,7 @@
     "hevy:types": "tsx scripts/hevy-types.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.14",
+    "@hono/node-server": "^2.1.6",
     "@jevi/contracts": "workspace:*",
     "@jevi/foods": "workspace:*",
     "@jevi/metrics": "workspace:*",
