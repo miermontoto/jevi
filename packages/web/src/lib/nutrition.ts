@@ -52,6 +52,7 @@ export const WEIGHT_SOURCE_LABELS: Record<WeightSource, () => string> = {
 const formatter = (digits: number) => new Intl.NumberFormat(getLocale(), { maximumFractionDigits: digits });
 export const kcal = (value: number): string => m.kcal_value({ kcal: formatter(KCAL_DIGITS).format(value) });
 export const grams = (value: number | null): string => m.grams_value({ grams: formatter(GRAM_DIGITS).format(value ?? 0) });
+export const integer = (value: number): string => formatter(KCAL_DIGITS).format(value);
 export const decimal = (value: number): string => formatter(GRAM_DIGITS).format(value);
 
 // número de un input (acepta coma decimal); null si vacío o no numérico
