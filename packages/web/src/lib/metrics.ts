@@ -13,6 +13,8 @@ import {
   weekStartOf,
   type AnchorDimension,
   type BodyProfile,
+  type ExerciseHistory,
+  type ExerciseListResponse,
   type Goal,
   type GoalKind,
   type GoalResponse,
@@ -26,6 +28,7 @@ import {
   type TdeeStatus,
   type VolumeZone,
   type WeekBundle,
+  type WorkoutBundle,
 } from '@jevi/contracts';
 import { m } from '$lib/paraglide/messages';
 import { API_BASE, apiErrorBody } from '$lib/api';
@@ -38,6 +41,9 @@ const query = (params: Record<string, string>) => new URLSearchParams(params).to
 // la semana va en la query (el access log de la api registra el path); sin objetivo en la query, el guardado
 export const metricsApi = {
   week: (start: string) => get<WeekBundle>(`/api/metrics/week?${query({ [METRICS_QUERY.start]: start })}`),
+  workout: (id: string) => get<WorkoutBundle>(`/api/metrics/workout?${query({ [METRICS_QUERY.id]: id })}`),
+  exercises: () => get<ExerciseListResponse>('/api/metrics/exercises'),
+  exercise: (id: string) => get<ExerciseHistory>(`/api/metrics/exercise?${query({ [METRICS_QUERY.id]: id })}`),
   profile: () => get<BodyProfile>('/api/metrics/profile'),
   setProfile: (profile: BodyProfile) => put<void>('/api/metrics/profile', profile),
   goal: () => get<GoalResponse>('/api/metrics/goal'),
@@ -143,6 +149,15 @@ export const ZONE_LABELS: Record<VolumeZone, () => string> = {
   productive: m.zone_productive,
   high: m.zone_high,
   over: m.zone_over,
+};
+
+// en una fila, junto a su barra
+export const ZONE_SHORT_LABELS: Record<VolumeZone, () => string> = {
+  under: m.zone_short_under,
+  maintenance: m.zone_short_maintenance,
+  productive: m.zone_short_productive,
+  high: m.zone_short_high,
+  over: m.zone_short_over,
 };
 
 export const PR_LABELS: Record<PrStatus, () => string> = { confirmed: m.pr_confirmed, held: m.pr_held, rejected: m.pr_rejected };

@@ -5,8 +5,16 @@ const MS_PER_DAY = 86_400_000;
 const ISO_DATE_LENGTH = 10;
 export const LOCAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const localDate = (ms: number, timeZone: string): string =>
-  new Intl.DateTimeFormat(LOCAL_DATE_LOCALE, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+// crear un formateador cuesta mucho más que usarlo, y el historial formatea cientos de fechas: uno por zona
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const formatterOf = (timeZone: string): Intl.DateTimeFormat => {
+  const known = formatters.get(timeZone);
+  if (known) return known;
+  const created = new Intl.DateTimeFormat(LOCAL_DATE_LOCALE, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  formatters.set(timeZone, created);
+  return created;
+};
+export const localDate = (ms: number, timeZone: string): string => formatterOf(timeZone).format(ms);
 
 // yyyy-mm-dd de un día que existe (no 2026-02-30)
 export const isLocalDate = (value: string): boolean => {

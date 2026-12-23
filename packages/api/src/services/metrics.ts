@@ -13,6 +13,8 @@ import {
   localDate,
   SET_TYPES,
   weekStartOf,
+  type ExerciseHistory,
+  type ExerciseListItem,
   type ExerciseType,
   type Goal,
   type GoalKind,
@@ -30,6 +32,8 @@ import {
   buildWeekBundle,
   buildWorkoutBundle,
   checkTargets,
+  exerciseHistory,
+  exerciseList,
   type DayInput,
   type ExerciseInput,
   type History,
@@ -48,8 +52,10 @@ import type { UserGoalRow } from '../db/schema.js';
 import { oneLine } from './agent/untrusted.js';
 import { AGENT_TEXT_MAX } from '../constants.js';
 
-// dos años: de sobra para el kalman y los récords, y acota cada petición
+// dos años de peso e ingesta: de sobra para el kalman, y acota cada petición
 export const METRICS_HISTORY_DAYS = 728;
+// los entrenos, todos: un récord lo es de siempre, y es el mismo en la semana, el entreno y el ejercicio
+const HISTORY_START = '1970-01-01';
 const HEVY_WEIGHT: WeightSource = 'hevy';
 const DEFAULT_EXERCISE: ExerciseType = 'weight_reps';
 const DEFAULT_SET: SetType = 'normal';
@@ -60,11 +66,8 @@ const WEEK_LAST_DAY = 6;
 const DECIMALS = 10;
 const tenth = (n: number): number => Math.round(n * DECIMALS) / DECIMALS;
 
-const num = z
-  .number()
-  .finite()
-  .nullish()
-  .transform((value) => value ?? null);
+// sin transform: triplica el coste de leer un historial entero (miles de series)
+const num = z.number().finite().nullish();
 const setSchema = z.object({ type: z.string().nullish(), weight_kg: num, reps: num, rpe: num, distance_meters: num, duration_seconds: num, rep_range: z.object({ start: num, end: num }).nullish() });
 const exerciseSchema = z.object({ exercise_template_id: z.string().min(1), title: z.string().nullish(), sets: z.array(z.unknown()).nullish() });
 const payloadSchema = z.object({ exercises: z.array(z.unknown()).nullish() });
@@ -96,11 +99,11 @@ function exercisesOf(payloadJson: string | null): { templateId: string; title: s
 
 const setInput = (set: ParsedSet): SetInput => ({
   type: oneOf(SET_TYPES, set.type, DEFAULT_SET),
-  weightKg: set.weight_kg,
-  reps: set.reps,
-  rpe: set.rpe,
-  durationS: set.duration_seconds,
-  distanceM: set.distance_meters,
+  weightKg: set.weight_kg ?? null,
+  reps: set.reps ?? null,
+  rpe: set.rpe ?? null,
+  durationS: set.duration_seconds ?? null,
+  distanceM: set.distance_meters ?? null,
 });
 
 // el rango de la rutina más reciente que tenga el ejercicio: del menor inicio al mayor final de sus series
@@ -126,12 +129,12 @@ function daysOf(userId: number, from: string, to: string): DayInput[] {
   });
 }
 
-export function loadHistory(userId: number, timezone: string, from: string, to: string, { hevy = true } = {}): History {
+export function loadHistory(userId: number, timezone: string, from: string, to: string, { hevy = true, workoutsFrom = from } = {}): History {
   const keep = <T extends { hevyDerived: boolean }>(rows: T[]) => rows.filter((row) => hevy || !row.hevyDerived);
-  const workouts = keep(listMetricsWorkouts(userId, new Date(Date.parse(from) - TZ_MARGIN_MS))).flatMap((row): WorkoutInput[] => {
+  const workouts = keep(listMetricsWorkouts(userId, new Date(Date.parse(workoutsFrom) - TZ_MARGIN_MS))).flatMap((row): WorkoutInput[] => {
     const startMs = row.startTime!.getTime();
     const date = localDate(startMs, timezone);
-    if (date < from || date > to) return [];
+    if (date < workoutsFrom || date > to) return [];
     const exercises = exercisesOf(row.payloadJson).map(({ sets, ...exercise }): ExerciseInput => ({ ...exercise, sets: sets.map(setInput) }));
     const durationMin = row.endTime ? Math.max(0, Math.round((row.endTime.getTime() - startMs) / MS_PER_MINUTE)) : 0;
     return [{ id: row.id, title: titleOf(row.title), date, startMs, durationMin, exercises, hevy_derived: row.hevyDerived }];
@@ -162,15 +165,23 @@ export function loadHistory(userId: number, timezone: string, from: string, to: 
 /** la semana iso de `weekStart` vista hoy (o al acabar, si ya acabó), con el historial que pide el motor */
 export function weekBundle(userId: number, timezone: string, weekStart: string, goal: Goal, today: string, { hevy = true } = {}): WeekBundle {
   const weekEnd = addDays(weekStart, WEEK_LAST_DAY);
-  const history = loadHistory(userId, timezone, addDays(weekStart, -METRICS_HISTORY_DAYS), today < weekEnd ? today : weekEnd, { hevy });
+  const history = loadHistory(userId, timezone, addDays(weekStart, -METRICS_HISTORY_DAYS), today < weekEnd ? today : weekEnd, { hevy, workoutsFrom: HISTORY_START });
   return buildWeekBundle(history, { asOf: today, goal }, weekStart);
 }
 
 /** el entreno `workoutId` visto hoy, con el historial que pide el motor; null si no existe */
 export function workoutBundle(userId: number, timezone: string, workoutId: string, goal: Goal, today: string): WorkoutBundle | null {
-  const history = loadHistory(userId, timezone, addDays(today, -METRICS_HISTORY_DAYS), today);
+  const history = loadHistory(userId, timezone, addDays(today, -METRICS_HISTORY_DAYS), today, { workoutsFrom: HISTORY_START });
   return buildWorkoutBundle(history, { asOf: today, goal }, workoutId);
 }
+
+/** los ejercicios del titular, del último entrenado al más antiguo */
+export const exercises = (userId: number, timezone: string, today: string): ExerciseListItem[] =>
+  exerciseList(loadHistory(userId, timezone, addDays(today, -METRICS_HISTORY_DAYS), today, { workoutsFrom: HISTORY_START }), today);
+
+/** la historia entera de un ejercicio; null si nunca lo hizo */
+export const exercise = (userId: number, timezone: string, templateId: string, today: string): ExerciseHistory | null =>
+  exerciseHistory(loadHistory(userId, timezone, addDays(today, -METRICS_HISTORY_DAYS), today, { workoutsFrom: HISTORY_START }), today, templateId);
 
 /** el objetivo guardado; mantener si nunca eligió */
 export const goalOf = (row: UserGoalRow | null): Goal => (row ? { kind: row.kind, ratePctPerWeek: row.ratePct } : DEFAULT_GOAL);

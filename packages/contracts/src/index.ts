@@ -157,9 +157,13 @@ export interface HevyWorkoutSummary {
   url: string;
 }
 
+// del más reciente al más antiguo; next, el cursor (`before`) de la página siguiente, null en la última
 export interface HevyWorkoutsResponse {
   workouts: HevyWorkoutSummary[];
+  next: string | null;
 }
+// before: `<ms del inicio>.<id>` del último visto (sin id, todo lo anterior a ese instante); id: solo ese entreno
+export const HEVY_WORKOUTS_QUERY = { before: 'before', id: 'id' } as const;
 
 export interface PublicUser {
   id: number;

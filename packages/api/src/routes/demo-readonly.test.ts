@@ -36,6 +36,8 @@ const DEMO_READS = new Set([
   'GET /api/metrics/week',
   'GET /api/metrics/day',
   'GET /api/metrics/workout',
+  'GET /api/metrics/exercises',
+  'GET /api/metrics/exercise',
   'GET /api/metrics/profile',
   'GET /api/metrics/goal',
   'GET /api/weights',

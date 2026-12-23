@@ -1,9 +1,9 @@
-// la evaluación de entrenos (/api/workouts): las de los entrenos recientes con la petición fija, el botón «evalúa este
+// la evaluación de entrenos (/api/workouts): las de los entrenos recientes (o la de uno) con la petición fija, el botón «evalúa este
 // entreno» (el id de hevy va en el cuerpo, nunca en la ruta) e informar de una evaluación. todo bajo el consentimiento
 // de salud; pedir, además, bajo el de ia, con un runner confirmado y la puerta de ia de hevy abierta
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { TERMS_CONSENT, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
+import { TERMS_CONSENT, WORKOUT_EVALUATIONS_QUERY, type WorkoutEvaluationsResponse, type WorkoutEvaluationView } from '@jevi/contracts';
 import { config } from '../config.js';
 import { hasActiveConsent } from '../queries/consents.js';
 import { setAgentOptIn } from '../queries/weekly.js';
@@ -13,7 +13,9 @@ import { AGENT_ERROR_STATUS, API_ERRORS, HEVY_ID_MAX_CHARS, HTTP_STATUS } from '
 import { requireHealthConsent } from './guards.js';
 import type { AppEnv } from '../app-env.js';
 
-const requestSchema = z.object({ workoutId: z.string().min(1).max(HEVY_ID_MAX_CHARS) }).strict();
+const workoutIdSchema = z.string().min(1).max(HEVY_ID_MAX_CHARS);
+const requestSchema = z.object({ workoutId: workoutIdSchema }).strict();
+const statusQuery = z.object({ [WORKOUT_EVALUATIONS_QUERY.workout]: workoutIdSchema.optional() });
 const standingSchema = z.object({ enabled: z.boolean() }).strict();
 
 const invalid = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.invalid }, HTTP_STATUS.badRequest);
@@ -22,7 +24,10 @@ const notFound = (c: Context<AppEnv>) => c.json({ error: API_ERRORS.notFound }, 
 const workouts = new Hono<AppEnv>();
 workouts.use('*', requireHealthConsent);
 
-workouts.get('/evaluations', (c) => c.json<WorkoutEvaluationsResponse>(workoutStatus(c.get('user').id)));
+workouts.get('/evaluations', (c) => {
+  const query = statusQuery.safeParse(c.req.query());
+  return query.success ? c.json<WorkoutEvaluationsResponse>(workoutStatus(c.get('user').id, query.data.workout)) : invalid(c);
+});
 
 // bajo HEVY_AI_APPROVAL on_demand no hay petición fija: solo el botón
 workouts.put('/standing', async (c) => {

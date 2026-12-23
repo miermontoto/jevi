@@ -20,13 +20,15 @@ import { recordAudit } from '../../queries/audit.js';
 import { hasActiveConsent } from '../../queries/consents.js';
 import {
   findHevyConnectionByHevyUser,
+  findHevyWorkout,
   getHevyConnection,
   listHevyWorkouts,
   purgeHevyData,
   saveHevyLink,
   touchHevyActivity,
+  type WorkoutCursor,
 } from '../../queries/hevy.js';
-import { HEALTH_DATA_CONSENT, type HevyStatusResponse, type HevyWorkoutSummary } from '@jevi/contracts';
+import { HEALTH_DATA_CONSENT, type HevyStatusResponse, type HevyWorkoutsResponse, type HevyWorkoutSummary } from '@jevi/contracts';
 import { cancelAgentRuns } from '../agent/revoke.js';
 import { createHevyApi, HevyHttpError, HevyShapeError, requestHevyTokens } from './client.js';
 import { enqueueHevySync } from './sync.js';
@@ -134,13 +136,24 @@ interface StoredWorkout {
   exercises?: { title?: string | null }[];
 }
 
-/** entrenos recientes, solo lectura, con su enlace a hevy */
-export const recentHevyWorkouts = (userId: number): HevyWorkoutSummary[] =>
-  listHevyWorkouts(userId, HEVY_RECENT_WORKOUTS).map((row) => ({
-    id: row.id,
-    title: row.title ?? '',
-    startTime: row.startTime?.getTime() ?? 0,
-    endTime: row.endTime?.getTime() ?? 0,
-    exercises: ((JSON.parse(row.payloadJson ?? '{}') as StoredWorkout).exercises ?? []).flatMap((exercise) => (exercise.title ? [exercise.title] : [])),
-    url: `${HEVY_WORKOUT_URL}${encodeURIComponent(row.id)}`,
-  }));
+const workoutSummary = (row: ReturnType<typeof listHevyWorkouts>[number]): HevyWorkoutSummary => ({
+  id: row.id,
+  title: row.title ?? '',
+  startTime: row.startTime?.getTime() ?? 0,
+  endTime: row.endTime?.getTime() ?? 0,
+  exercises: ((JSON.parse(row.payloadJson ?? '{}') as StoredWorkout).exercises ?? []).flatMap((exercise) => (exercise.title ? [exercise.title] : [])),
+  url: `${HEVY_WORKOUT_URL}${encodeURIComponent(row.id)}`,
+});
+
+/** una página de entrenos, solo lectura, con su enlace a hevy: los más recientes o los anteriores a `before` */
+export function hevyWorkoutsPage(userId: number, before?: WorkoutCursor): HevyWorkoutsResponse {
+  const rows = listHevyWorkouts(userId, HEVY_RECENT_WORKOUTS + 1, before);
+  const page = rows.slice(0, HEVY_RECENT_WORKOUTS);
+  const last = page.at(-1);
+  return { workouts: page.map(workoutSummary), next: rows.length > page.length && last?.startTime ? `${last.startTime.getTime()}.${last.id}` : null };
+}
+
+export const hevyWorkoutById = (userId: number, id: string): HevyWorkoutsResponse => {
+  const row = findHevyWorkout(userId, id);
+  return { workouts: row ? [workoutSummary(row)] : [], next: null };
+};

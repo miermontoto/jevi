@@ -8,14 +8,14 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { ACCOUNT_ERRORS, CONSENT_VERSIONS, type ConsentTextResponse, type HevyStatusResponse, type HevyWorkoutsResponse } from '@jevi/contracts';
 import app from '../app.js';
 import { getDb } from '../db/connection.js';
-import { authSession, consents, deletionLedger, hevyConnection, routineProposal } from '../db/schema.js';
+import { authSession, consents, deletionLedger, hevyConnection, hevyWorkout, routineProposal } from '../db/schema.js';
 import { getHevyConnection, listDueHevyConnections } from '../queries/hevy.js';
 import { hevySyncIdle, syncHevy } from '../services/hevy/sync.js';
 import { createWorkoutEvaluation } from '../queries/workout.js';
 import { applyRoutineProposal } from '../services/routines.js';
 import { consentRequest, hevyDerivedCounts, hevyTestEnv, TEST_CLIENT, TEST_ORIGIN, testUser, totalOf } from '../testing/hevy-env.js';
 import { makeRoutine, makeWorkout } from '../testing/fake-hevy.js';
-import { HEVY_POLL, HEVY_ROUTINE_WRITE, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
+import { HEVY_POLL, HEVY_RECENT_WORKOUTS, HEVY_ROUTINE_WRITE, HEVY_STATE_COOKIE, HEVY_WEBHOOK_MAX_BYTES, HEVY_WEBHOOK_PATH, SESSION_COOKIE } from '../constants.js';
 
 const { fake, cleanup } = hevyTestEnv('jevi-hevy-routes-');
 after(cleanup);
@@ -138,6 +138,30 @@ test('callback: enlaza con los tokens sellados y el hevy_user_id del perfil, y a
   assert.equal(workouts[0]?.id, 'ok1');
   assert.deepEqual(workouts[0]?.exercises, ['bench', 'squat']);
   assert.equal(workouts[0]?.url, 'https://hevy.com/workout/ok1');
+});
+
+test('entrenos: las páginas los traen todos una vez y en orden, también con el mismo instante; uno por su id; los ajenos, no', async () => {
+  const { userId, token } = testUser('pages-sub');
+  const total = HEVY_RECENT_WORKOUTS * 2 + 5;
+  const stamp = new Date();
+  // de tres en tres empiezan a la vez: el corte de página cae dentro de un empate
+  const rows = Array.from({ length: total }, (_, i) => ({ userId, id: `pg-${String(i).padStart(3, '0')}`, title: `Entreno ${i}`, startTime: new Date(now - Math.floor(i / 3) * DAY), endTime: null, updatedAt: stamp, payloadJson: '{}', syncedAt: stamp }));
+  getDb().insert(hevyWorkout).values(rows).run();
+  const read = async (as: string, query = '') => (await (await app.request(`/api/hevy/workouts${query}`, { headers: { cookie: session(as) } })).json()) as HevyWorkoutsResponse;
+  const seen: string[] = [];
+  let next: string | null = null;
+  do {
+    const page: HevyWorkoutsResponse = await read(token, next ? `?before=${encodeURIComponent(next)}` : '');
+    seen.push(...page.workouts.map((w) => w.id));
+    next = page.next;
+  } while (next);
+  const expected = [...rows].sort((a, b) => b.startTime.getTime() - a.startTime.getTime() || (a.id < b.id ? 1 : -1)).map((row) => row.id);
+  assert.deepEqual(seen, expected);
+  const jumped = await read(token, `?before=${now - 5 * DAY}`);
+  assert.equal(jumped.workouts[0]?.startTime, now - 6 * DAY, 'solo con el instante, lo anterior a él');
+  assert.deepEqual((await read(token, '?id=pg-004')).workouts.map((w) => w.title), ['Entreno 4']);
+  assert.deepEqual((await read(testUser('pages-other').token, '?id=pg-004')).workouts, []);
+  assert.equal((await app.request('/api/hevy/workouts?before=ayer', { headers: { cookie: session(token) } })).status, 400);
 });
 
 test('una cuenta de hevy enlazada a otro titular pide confirmar; al confirmar se mueve y el anterior pierde sus datos', async () => {

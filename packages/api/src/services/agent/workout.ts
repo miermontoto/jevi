@@ -80,15 +80,15 @@ export function requestWorkoutEvaluation(userId: number, workoutId: string, trig
   }
 }
 
-/** lo que enseña la pestaña de entreno: la petición fija y las evaluaciones de los entrenos recientes */
-export function workoutStatus(userId: number): WorkoutEvaluationsResponse {
-  const recent = listRecentHevyWorkoutIds(userId, HEVY_RECENT_WORKOUTS);
+/** lo que enseña la web: la petición fija y las evaluaciones de los entrenos recientes, o la de `workoutId` */
+export function workoutStatus(userId: number, workoutId?: string): WorkoutEvaluationsResponse {
+  const workouts = workoutId === undefined ? listRecentHevyWorkoutIds(userId, HEVY_RECENT_WORKOUTS) : [workoutId];
   const ready = workoutReady(userId);
   return {
     standing: hasAgentOptIn(userId, 'workout'),
     scheduled: config.hevyAiApproval !== 'on_demand',
     blocked: 'error' in ready ? ready.error : null,
-    evaluations: listWorkoutEvaluations(userId, recent).map(workoutEvaluationView),
+    evaluations: listWorkoutEvaluations(userId, workouts).map(workoutEvaluationView),
   };
 }
 

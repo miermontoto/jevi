@@ -5,6 +5,7 @@ export type { BuildOptions, DayInput, ExerciseInput, History, RepRangeInput, Set
 export { buildWeekBundle } from './bundles/week.js';
 export { buildWorkoutBundle } from './bundles/workout.js';
 export { buildDayBundle } from './bundles/day.js';
+export { exerciseHistory, exerciseList } from './exercises.js';
 export { nutritionOnly, verifyHash } from './bundles/fields.js';
 export { canonicalJson, sha256Hex } from './hash.js';
 export { syntheticHistory, SYNTHETIC_PREFIX, SYNTHETIC_TDEE, type SyntheticOptions } from './synthetic.js';

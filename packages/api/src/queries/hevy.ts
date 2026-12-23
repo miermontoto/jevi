@@ -1,6 +1,6 @@
 // filas de hevy por titular. cada escritura de la sync va en una transacción que antes comprueba que el titular
 // sigue enlazado a esa cuenta de hevy: una sync en vuelo no reescribe nada tras una desconexión o un re-enlace
-import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import { CONSENT_VERSIONS, HEALTH_DATA_CONSENT, isoWeekStart, type DeletionScope, type HevyConnectionStatus, type WeightSource } from '@jevi/contracts';
 import { getDb } from '../db/connection.js';
 import {
@@ -371,14 +371,35 @@ export const latestSyncedWorkout = (userId: number, since: Date, startedSince: D
     .limit(1)
     .get()?.id ?? null;
 
-export const listHevyWorkouts = (userId: number, limit: number) =>
+export interface WorkoutCursor {
+  startTime: Date;
+  id: string;
+}
+
+const WORKOUT_COLUMNS = { id: hevyWorkout.id, title: hevyWorkout.title, startTime: hevyWorkout.startTime, endTime: hevyWorkout.endTime, payloadJson: hevyWorkout.payloadJson };
+
+// del más reciente al más antiguo; con `before`, los que van detrás de él en ese orden
+export const listHevyWorkouts = (userId: number, limit: number, before?: WorkoutCursor) =>
   getDb()
-    .select({ id: hevyWorkout.id, title: hevyWorkout.title, startTime: hevyWorkout.startTime, endTime: hevyWorkout.endTime, payloadJson: hevyWorkout.payloadJson })
+    .select(WORKOUT_COLUMNS)
     .from(hevyWorkout)
-    .where(and(eq(hevyWorkout.userId, userId), isNull(hevyWorkout.deletedAt)))
-    .orderBy(desc(hevyWorkout.startTime))
+    .where(
+      and(
+        eq(hevyWorkout.userId, userId),
+        isNull(hevyWorkout.deletedAt),
+        before && or(lt(hevyWorkout.startTime, before.startTime), and(eq(hevyWorkout.startTime, before.startTime), lt(hevyWorkout.id, before.id))),
+      ),
+    )
+    .orderBy(desc(hevyWorkout.startTime), desc(hevyWorkout.id))
     .limit(limit)
     .all();
+
+export const findHevyWorkout = (userId: number, id: string) =>
+  getDb()
+    .select(WORKOUT_COLUMNS)
+    .from(hevyWorkout)
+    .where(and(eq(hevyWorkout.userId, userId), eq(hevyWorkout.id, id), isNull(hevyWorkout.deletedAt)))
+    .get() ?? null;
 
 // los ids de los mismos entrenos, sin su payload: lo que sondea la pestaña de entreno
 export const listRecentHevyWorkoutIds = (userId: number, limit: number): string[] =>
@@ -386,7 +407,7 @@ export const listRecentHevyWorkoutIds = (userId: number, limit: number): string[
     .select({ id: hevyWorkout.id })
     .from(hevyWorkout)
     .where(and(eq(hevyWorkout.userId, userId), isNull(hevyWorkout.deletedAt)))
-    .orderBy(desc(hevyWorkout.startTime))
+    .orderBy(desc(hevyWorkout.startTime), desc(hevyWorkout.id))
     .limit(limit)
     .all()
     .map((row) => row.id);

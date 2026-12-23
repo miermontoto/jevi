@@ -1,7 +1,7 @@
 // métricas (/api/metrics): los bundles del motor sobre lo guardado del titular, calculados en cada petición (nada se
 // guarda: los mismos datos dan el mismo bundle y el mismo hash), el perfil corporal del prior del tdee, el objetivo
 // (guardado; goal y rate en la query lo sustituyen en esa petición) y los objetivos propios. todo bajo el
-// consentimiento de salud; fechas, ids y objetivo van en la query o el cuerpo, que no llegan a los spans
+// consentimiento de salud, y los ejercicios con su historia (solo para la web); fechas, ids y objetivo van en la query o el cuerpo, que no llegan a los spans
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import {
@@ -18,6 +18,8 @@ import {
   weekStartOf,
   type BodyProfile,
   type DayBundle,
+  type ExerciseHistory,
+  type ExerciseListResponse,
   type Goal,
   type GoalResponse,
   type TargetsErrorResponse,
@@ -27,7 +29,7 @@ import {
 import { buildDayBundle } from '@jevi/metrics';
 import { getBodyProfile, updateBodyProfile } from '../queries/users.js';
 import { getUserGoal, saveUserGoal, saveUserTargets } from '../queries/weekly.js';
-import { goalOf, goalView, loadHistory, METRICS_HISTORY_DAYS, setUserTargets, weekBundle, workoutBundle } from '../services/metrics.js';
+import { exercise, exercises, goalOf, goalView, loadHistory, METRICS_HISTORY_DAYS, setUserTargets, weekBundle, workoutBundle } from '../services/metrics.js';
 import { localDateSchema } from './nutrition-schemas.js';
 import { API_ERRORS, HEVY_ID_MAX_CHARS, HTTP_STATUS } from '../constants.js';
 import { requireHealthConsent } from './guards.js';
@@ -55,7 +57,8 @@ const targetsSchema = z
   .strict();
 const weekQuery = z.object({ start: localDateSchema.optional(), ...goalQuery });
 const dayQuery = z.object({ date: localDateSchema.optional(), ...goalQuery });
-const workoutQuery = z.object({ id: z.string().min(1).max(HEVY_ID_MAX_CHARS), ...goalQuery });
+const exerciseQuery = z.object({ id: z.string().min(1).max(HEVY_ID_MAX_CHARS) });
+const workoutQuery = exerciseQuery.extend(goalQuery);
 const profileSchema = z
   .object({
     sex: z.enum(BMR_SEXES).nullable(),
@@ -102,6 +105,19 @@ metrics.get('/workout', (c) => {
   if (!query.success) return invalid(c);
   const bundle = workoutBundle(c.get('user').id, timezone, query.data.id, goalFor(c, query.data), today);
   return bundle ? c.json<WorkoutBundle>(bundle) : c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
+});
+
+metrics.get('/exercises', (c) => {
+  const timezone = timezoneOf(c);
+  return c.json<ExerciseListResponse>({ exercises: exercises(c.get('user').id, timezone, localDate(Date.now(), timezone)) });
+});
+
+metrics.get('/exercise', (c) => {
+  const query = exerciseQuery.safeParse(c.req.query());
+  if (!query.success) return invalid(c);
+  const timezone = timezoneOf(c);
+  const history = exercise(c.get('user').id, timezone, query.data.id, localDate(Date.now(), timezone));
+  return history ? c.json<ExerciseHistory>(history) : c.json({ error: API_ERRORS.notFound }, HTTP_STATUS.notFound);
 });
 
 metrics.get('/profile', (c) => c.json<BodyProfile>(getBodyProfile(c.get('user').id) ?? EMPTY_BODY_PROFILE));
