@@ -1,25 +1,37 @@
-/* tokens de jevi y su mapeo a los --ui-* de @platform/ui. layouts con gap, nunca márgenes de un solo lado */
+/* tokens de jevi y su mapeo a los --ui-* de @platform/ui. pensado para oscuro, con su versión clara. layouts con gap,
+   nunca márgenes de un solo lado */
 :root {
   color-scheme: light dark;
-  --bg: #f5f7f6;
+  --bg: #f3f6f4;
   --surface: #ffffff;
-  --text: #121614;
-  --muted: #5b6660;
-  --rule: #dde3df;
-  --accent: #19894a;
+  --raised: #edf1ee;
+  --text: #101513;
+  --muted: #56615b;
+  --rule: #dbe2dd;
+  --accent: #15803d;
   --accent-ink: #ffffff;
   --danger: #b42318;
   --warn-bg: #fde68a;
   --warn-ink: #3f2a04;
+  /* macros: validados entre sí (daltonismo incluido) y contra --surface en claro y en oscuro */
+  --protein: #2a78d6;
+  --carbs: #c98500;
+  --fat: #d5457a;
   --radius: 10px;
+  --radius-lg: 18px;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
+  --sp-5: 20px;
   --sp-6: 24px;
   --content-w: 720px;
-  --tabbar-h: 56px;
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --content-wide: 1080px;
+  --rail-w: 220px;
+  --tabbar-h: 60px;
+  --touch: 44px;
+  --font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-num: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
 
   --ui-text: var(--text);
   --ui-text-strong: var(--text);
@@ -40,13 +52,17 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f1412;
-    --surface: #161c19;
-    --text: #e6ece8;
-    --muted: #94a19a;
-    --rule: #27312c;
+    --surface: #171e1a;
+    --raised: #212a25;
+    --text: #eef4f0;
+    --muted: #9aa8a0;
+    --rule: #28322d;
     --accent: #3ccf7a;
     --accent-ink: #07130c;
     --danger: #f97066;
+    --protein: #3987e5;
+    --carbs: #c98500;
+    --fat: #d55181;
   }
 }
 
@@ -60,19 +76,42 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 h1,
 h2,
+h3,
 p,
 dl,
 dd {
   margin: 0;
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--font-num);
+  line-height: 1.1;
+}
+
+h1 {
+  font-size: 2.25rem;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
 a {
   color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .view {
@@ -81,28 +120,57 @@ a {
   gap: var(--sp-4);
   width: min(100%, var(--content-w));
   justify-self: center;
-  padding: max(var(--sp-4), var(--safe-top)) max(var(--sp-4), var(--safe-right)) var(--sp-4) max(var(--sp-4), var(--safe-left));
+  padding: max(var(--sp-4), var(--safe-top)) max(var(--sp-4), var(--safe-right)) var(--sp-6) max(var(--sp-4), var(--safe-left));
+}
+
+/* una página en dos columnas pide más ancho que las de lectura */
+.view:has(> .dashboard) {
+  width: min(100%, var(--content-wide));
 }
 
 .card {
   display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
+  gap: var(--sp-4);
+  align-content: start;
+  padding: var(--sp-5);
   background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 
-.card h2 {
-  font-size: 0.8rem;
+/* cabecera de una tarjeta: título y, a la derecha, su enlace o su estado */
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.card-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* cifras: la familia condensada; .num.big, la que manda en su tarjeta */
+.num {
+  font-family: var(--font-num);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+  line-height: 1;
+}
+
+.num.big {
+  font-size: 2.75rem;
+  font-weight: 700;
 }
 
 .muted {
   color: var(--muted);
+}
+
+.small {
+  font-size: 0.875rem;
 }
 
 .error {
@@ -112,7 +180,10 @@ a {
 .button {
   display: inline-flex;
   justify-content: center;
-  padding: var(--sp-3) var(--sp-4);
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-4);
   border: 0;
   border-radius: var(--radius);
   background: var(--accent);
@@ -123,10 +194,13 @@ a {
   cursor: pointer;
 }
 
+.button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
 .button.secondary {
-  background: var(--surface);
+  background: var(--raised);
   color: var(--text);
-  border: 1px solid var(--rule);
 }
 
 .button.danger {
@@ -134,7 +208,7 @@ a {
 }
 
 .button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -155,17 +229,18 @@ input:not([type='checkbox']):not([type='radio']),
 select {
   width: 100%;
   min-width: 0;
+  min-height: var(--touch);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
   font: inherit;
 }
 
 .badge {
   display: inline-block;
-  padding: 0 var(--sp-2);
+  padding: 1px var(--sp-2);
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
@@ -177,4 +252,16 @@ select {
 .badge.neutral {
   background: color-mix(in srgb, var(--muted) 16%, transparent);
   color: var(--muted);
+}
+
+@media (min-width: 900px) {
+  :root {
+    --bottom-chrome: var(--safe-bottom);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

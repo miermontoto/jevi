@@ -3,6 +3,7 @@
   // franja con sus líneas (cambiar gramos, quitar) y guardarlas para repetirlas, el alta de alimentos, el enlace a
   // las recetas y, con un runner, la estimación con ia; sin consentimiento de salud, el que lo pide
   import { goto, invalidate } from '$app/navigation';
+  import { page } from '$app/state';
   import {
     addDays,
     MAX_ITEM_KCAL,
@@ -17,7 +18,7 @@
   import { m } from '$lib/paraglide/messages';
   import { api, apiErrorCode } from '$lib/api';
   import { getLocale } from '$lib/i18n';
-  import { DATE_PARAM, DAY_DEPENDENCY, FOOD_PATH, RECIPES_PATH } from '$lib/paths';
+  import { ADD_PARAM, DATE_PARAM, DAY_DEPENDENCY, FOOD_PATH, RECIPES_PATH } from '$lib/paths';
   import { grams as gramsLabel, kcal, parseAmount, SLOT_LABELS, SOURCE_LABELS, today } from '$lib/nutrition';
   import AddFood from '$lib/components/food/AddFood.svelte';
   import DayTotals from '$lib/components/food/DayTotals.svelte';
@@ -30,7 +31,7 @@
   const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' };
   const dayFormat = new Intl.DateTimeFormat(getLocale(), DAY_FORMAT);
 
-  let adding = $state(false);
+  let adding = $state(page.url.searchParams.has(ADD_PARAM));
   let editing = $state<{ id: number; amount: string } | null>(null);
   let busy = $state(false);
   let failure = $state<string | null>(null);

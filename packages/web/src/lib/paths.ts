@@ -23,6 +23,8 @@ export const HEVY_START_PATH = '/api/hevy/oauth/start';
 export const SW_PATH = '/sw.js';
 // día de /food (yyyy-mm-dd) y la dependencia que recarga el día y el peso tras un cambio
 export const DATE_PARAM = 'date';
+// /food con el alta ya abierta
+export const ADD_PARAM = 'add';
 export const DAY_DEPENDENCY = 'jevi:day';
 // el estado de los agentes (máquinas y avisos de vinculación) que carga el layout raíz
 export const AGENT_DEPENDENCY = 'jevi:agent';

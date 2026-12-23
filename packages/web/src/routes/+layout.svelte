@@ -2,12 +2,14 @@
   // safe areas de ios como tokens; el resto del tema en app.css
   import '@platform/ui/base.css';
   import '@platform/ui/safe-area.css';
+  import '../fonts.css';
   import '../app.css';
   import { onMount } from 'svelte';
   import { dev } from '$app/environment';
   import { page } from '$app/state';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { trackNavigations } from '@platform/observability/browser';
+  import Brand from '$lib/components/Brand.svelte';
   import PairingNotices from '$lib/components/PairingNotices.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TermsGate from '$lib/components/TermsGate.svelte';
@@ -62,16 +64,14 @@
   {@render children()}
 {:else}
   <div class="app">
-    <header class="appbar">
-      <div class="brand"><strong>{m.app_name()}</strong> <span class="badge">{m.app_beta()}</span></div>
+    <header class="appbar"><Brand /></header>
+    <main class="view">
       {#if data.demo}
         <p class="notice demo" role="status">
           <span>{m.demo_banner()}</span>
           <button type="button" class="link" disabled={leaving} onclick={exitDemo}>{m.demo_exit()}</button>
         </p>
       {/if}
-    </header>
-    <main class="view">
       {#if hevyBroken}<p class="notice" role="alert">{m.hevy_banner_broken()} <a href={HEVY_SETTINGS_PATH}>{m.hevy_reconnect()}</a></p>{/if}
       {#if data.agent?.notices.length}<PairingNotices notices={data.agent.notices} readonly={data.readonly} />{/if}
       {@render children()}
@@ -87,20 +87,7 @@
     min-height: 100dvh;
   }
   .appbar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: grid;
-    gap: var(--sp-2);
-    width: min(100%, var(--content-w));
-    justify-self: center;
-    padding: max(var(--sp-2), var(--safe-top)) max(var(--sp-4), var(--safe-right)) 0 max(var(--sp-4), var(--safe-left));
-    background: var(--bg);
-  }
-  .brand {
-    display: flex;
-    gap: var(--sp-2);
-    align-items: center;
+    padding: max(var(--sp-3), var(--safe-top)) max(var(--sp-4), var(--safe-right)) 0 max(var(--sp-4), var(--safe-left));
   }
   .demo {
     display: flex;
@@ -121,5 +108,21 @@
   }
   .app .view {
     padding-top: var(--sp-4);
+  }
+  /* escritorio: la navegación pasa a un raíl a la izquierda, con la marca */
+  @media (min-width: 900px) {
+    .app {
+      grid-template: 'nav main' 1fr / var(--rail-w) minmax(0, 1fr);
+    }
+    .app :global(.tabbar) {
+      grid-area: nav;
+    }
+    .appbar {
+      display: none;
+    }
+    .app .view {
+      grid-area: main;
+      padding: max(var(--sp-6), var(--safe-top)) max(var(--sp-6), var(--safe-right)) var(--sp-6) var(--sp-6);
+    }
   }
 </style>
